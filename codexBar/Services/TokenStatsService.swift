@@ -35,8 +35,12 @@ enum TokenStatsRange: String, CaseIterable, Identifiable {
 
 @MainActor
 final class TokenStatsService: ObservableObject {
-    static let shared = TokenStatsService()
-    private init() {}
+    static let shared = TokenStatsService(platform: .codex)
+    static let antigravity = TokenStatsService(platform: .antigravity)
+    let platform: UsagePlatform
+    @Published private(set) var readFailed = false
+
+    init(platform: UsagePlatform) { self.platform = platform }
 
     @Published var range: TokenStatsRange = .today
     @Published var stat: CodexStatsDB.WindowStat?
@@ -62,15 +66,20 @@ final class TokenStatsService: ObservableObject {
     func refresh() {
         currentTask?.cancel()
         let since = range.since
+        let platform = self.platform
         // 热力图固定窗口：近 ~17 周
         let heatSince = Calendar(identifier: .gregorian).date(byAdding: .day, value: -119, to: Date()) ?? since
         loading = true
         currentTask = Task(priority: .userInitiated) { [weak self] in
             let snapshot = await Task.detached(priority: .userInitiated) {
-                CodexStatsDB.snapshot(statSince: since, dailySince: heatSince)
+                switch platform {
+                case .codex: CodexStatsDB.snapshot(statSince: since, dailySince: heatSince)
+                case .antigravity: AntigravityUsageIndex.shared.snapshot(statSince: since, dailySince: heatSince)
+                }
             }.value
 
             guard !Task.isCancelled, let self else { return }
+            self.readFailed = snapshot == nil
             if let snapshot {
                 self.cachedSnapshot = snapshot
                 let stat = snapshot.windowStat(since: self.range.since)
