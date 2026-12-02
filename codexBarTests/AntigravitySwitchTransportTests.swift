@@ -36,6 +36,29 @@ struct AntigravitySwitchTransportTests {
         #expect(switcher.confirmedAccount(in: store) == nil)
     }
 
+    @Test func earlierCatalogCannotOverwriteThePostSwitchRead() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "tests.catalog-race.\(UUID().uuidString)"))
+        let before = try AntigravityAccountDirectory.decode(AntigravitySwitchTests.catalog)
+        let after = AntigravityAccountDirectory(accounts: before.accounts, managerAccountID: "B")
+        var reads = 0
+        var stale: CheckedContinuation<AntigravityAccountDirectory, Never>?
+        let store = AntigravityStore(defaults: defaults, cacheURL: nil, readKey: { _ in nil }, saveKey: { _,_ in }, list: { _ in
+            reads += 1
+            if reads == 1 { return before }
+            if reads == 2 { return await withCheckedContinuation { stale = $0 } }
+            return after
+        })
+        try await store.connect(port: 8045, key: "test")
+        let oldRead = Task { await store.refresh(includeLiveQuota: false) }
+        while stale == nil { await Task.yield() }
+        let switcher = AntigravityDesktopSwitch(desktopOwnsPort: { _ in true }, perform: { _,_ in })
+        await switcher.select("B", in: store)
+        stale?.resume(returning: before)
+        await oldRead.value
+        #expect(store.directory?.managerAccountID == "B")
+        #expect(!store.refreshing)
+    }
+
     @Test func repeatedRequestDispatchesOnceAndUncertainOutcomeWaitsForDesktop() async throws {
         let store = try await store()
         var pending: CheckedContinuation<Void, Never>?

@@ -19,6 +19,8 @@ final class AntigravityStore: ObservableObject {
     private var client: AntigravityToolsClient?
     private(set) var revision: UInt64 = 0
     private(set) var selectionRevision: UInt64 = 0
+    private var readGeneration: UInt64 = 0
+    private var lastLiveAccountID: String?
     private var lastLiveRead: Date?
     private var retryAfter: Date?
     private struct Cache: Codable { let date: Date; let port: Int; let directory: AntigravityAccountDirectory }
@@ -91,27 +93,36 @@ final class AntigravityStore: ObservableObject {
         return restored
     }
 
+    func invalidateQuotaRead() {
+        readGeneration &+= 1
+        refreshing = false
+        lastLiveAccountID = nil
+        lastLiveRead = nil
+    }
+
     func refresh(force: Bool = false, accountID: String? = nil, includeLiveQuota: Bool = true) async {
         guard enabled, !refreshing else { return }
         if !force, let retryAfter, Date() < retryAfter { return }
         let attempt = revision
+        let reading = readGeneration
         refreshing = true
-        defer { if attempt == revision { refreshing = false } }
+        defer { if attempt == revision && reading == readGeneration { refreshing = false } }
         do {
             let local = try configuredClient()
             var catalog = try await list(local)
-            guard revision == attempt, !Task.isCancelled else { return }
+            guard revision == attempt, readGeneration == reading, !Task.isCancelled else { return }
             let selected = accountID ?? catalog.managerAccountID
             if includeLiveQuota, let selected, let index = catalog.accounts.firstIndex(where: { $0.id == selected && $0.canSelect }),
-               force || lastLiveRead.map({ Date().timeIntervalSince($0) >= 300 }) ?? true {
+               force || selected != lastLiveAccountID || lastLiveRead.map({ Date().timeIntervalSince($0) >= 300 }) ?? true {
                 do {
                     let data = try await local.data(["accounts", selected, "quota"])
                     let quota = try JSONDecoder().decode(AntigravityQuota.self, from: data)
-                    guard revision == attempt, !Task.isCancelled else { return }
+                    guard revision == attempt, readGeneration == reading, !Task.isCancelled else { return }
                     catalog.accounts[index].quota = quota
+                    lastLiveAccountID = selected
                     lastLiveRead = Date()
                 } catch {
-                    guard revision == attempt, !Task.isCancelled else { return }
+                    guard revision == attempt, readGeneration == reading, !Task.isCancelled else { return }
                     accept(catalog)
                     recordFailure(error)
                     return
@@ -119,7 +130,7 @@ final class AntigravityStore: ObservableObject {
             }
             accept(catalog)
         } catch {
-            if revision == attempt, !Task.isCancelled { recordFailure(error) }
+            if revision == attempt, readGeneration == reading, !Task.isCancelled { recordFailure(error) }
         }
     }
 

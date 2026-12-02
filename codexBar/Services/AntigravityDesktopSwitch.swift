@@ -69,6 +69,7 @@ final class AntigravityDesktopSwitch: ObservableObject {
             return
         }
         guard store.revision == revision, store.enabled else { return }
+        store.invalidateQuotaRead()
         do {
             try await perform(store.configuredClient(), id)
             guard store.revision == revision, store.enabled else { return }
@@ -84,7 +85,10 @@ final class AntigravityDesktopSwitch: ObservableObject {
                 state = .waiting(id)
             }
         }
-        if case .waiting = state { await store.refresh(includeLiveQuota: false) }
+        if case .waiting = state {
+            store.invalidateQuotaRead()
+            await store.refresh(includeLiveQuota: false)
+        }
     }
 
     private static func verifyListener(_ port: Int) async -> Bool {
