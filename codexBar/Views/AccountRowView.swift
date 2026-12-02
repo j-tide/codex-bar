@@ -281,6 +281,7 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
     let inset: Bool
     let compact: Bool
     var inspected: Bool? = nil
+    var inspectionLabel: String? = nil
     var plan: AccountPlanBadge?
     var onSelect: (() -> Void)? = nil
     @ViewBuilder var badges: () -> Badges
@@ -306,7 +307,10 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
                     }
                 }
                 if inspected == true && !isActive {
-                    AccountCardBadge(color: PopupLayout.accent) { Text(L.zh ? "查看中" : "Viewing") }
+                    AccountCardBadge(color: PopupLayout.accent) {
+                        Image(systemName: "checkmark")
+                        Text(inspectionLabel ?? (L.zh ? "已选中" : "Selected"))
+                    }
                 }
                 Spacer(minLength: PopupSpacing.compact)
                 actions()
@@ -366,6 +370,7 @@ struct AccountCardActions: View {
     var refreshLabel: String = L.refreshUsage
     var reauthorize: (() -> Void)? = nil
     let activate: (() -> Void)?
+    var secondaryActivationTitle: String? = nil
     var removeFromList = false
     let delete: () -> Void
 
@@ -391,6 +396,7 @@ struct AccountCardActions: View {
     var body: some View {
         if compact {
             Menu {
+                if let secondaryActivationTitle, let activate { Button(secondaryActivationTitle, action: activate) }
                 Button(refreshLabel) { refresh?() }.disabled(refreshing || refresh == nil)
                 if let reauthorize { Button(L.reauth, action: reauthorize) }
                 Divider()
@@ -418,8 +424,8 @@ struct AccountCardActions: View {
         if let reauthorize {
             Button(L.reauth, action: reauthorize)
                 .font(.system(size: 10, weight: .medium)).popupGlassButton(tint: .orange, compact: true)
-        } else if let activate {
-            Button(L.switchBtn, action: activate)
+        } else if let activate, !compact || secondaryActivationTitle == nil {
+            Button(secondaryActivationTitle ?? L.switchBtn, action: activate)
                 .font(.system(size: 11)).popupGlassButton(tint: PopupLayout.accent, compact: true)
         }
     }

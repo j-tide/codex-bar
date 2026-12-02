@@ -5,13 +5,15 @@ import SwiftUI
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
     var now = Date()
-    @State private var inspectedID: String?
+    @AppStorage("antigravity.inspectedAccount") private var inspectedID: String?
+    @State private var expandedID: String?
     @State private var authorizationCode = ""
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
     @Environment(\.popupLiveUpdates) private var liveUpdates
 
     var body: some View {
         let availability = store.accounts.map { $0.quota?.isAvailable(at: now) }
+        let selectedID = store.accountForInspection(inspectedID)?.id
         PopupSection(title: L.zh ? "Antigravity 额度" : "Antigravity quota", spacing: 8) {
             Spacer()
             AccountAvailabilitySummary(available: availability.filter { $0 == true }.count,
@@ -25,7 +27,7 @@ struct AntigravityPanel: View {
                     VStack(alignment: .leading, spacing: 8) {
                         LazyVStack(spacing: 7) {
                             ForEach(orderedAccounts) { account in
-                                accountRow(account, expanded: inspected?.id == account.id)
+                                accountRow(account, selected: selectedID == account.id)
                             }
                         }
                         if store.login.intent != nil || store.problem != nil { loginStatus }
@@ -48,32 +50,42 @@ struct AntigravityPanel: View {
             }
             if !Task.isCancelled { await store.checkDesktop(interactive: false) }
         }
-        .onChange(of: store.login) { _, stage in
+        .onChange(of: store.login) { previous, stage in
             if case .waiting(_, .authorizationCode) = stage {} else { authorizationCode = "" }
+            if case .activate(let target) = previous.intent, stage == .idle, store.currentAccount?.identity == target {
+                inspectedID = nil
+                expandedID = nil
+            }
         }
-        .onDisappear { authorizationCode = "" }
-    }
-
-    private var inspected: AntigravityAccount? {
-        if let selected = store.accounts.first(where: { $0.id == inspectedID }) { return selected }
-        return store.accounts.count < 3 ? store.currentAccount ?? store.accounts.first : nil
+        .onDisappear {
+            authorizationCode = ""
+            expandedID = nil
+        }
     }
 
     private var orderedAccounts: [AntigravityAccount] {
-        guard let current = store.currentAccount else { return store.accounts }
-        return [current] + store.accounts.filter { $0.id != current.id }
+        guard let first = store.accountForInspection() else { return [] }
+        return [first] + store.accounts.filter { $0.id != first.id }
     }
 
-    private func accountRow(_ account: AntigravityAccount, expanded: Bool) -> some View {
+    private func accountRow(_ account: AntigravityAccount, selected: Bool) -> some View {
         let isCurrent = store.currentAccount?.identity == account.identity
+        let selectedInTools = store.currentAccount == nil && store.toolsSelection == account.identity
+        let toolsLabel = L.zh ? "Tools 已选" : "Tools selected"
         let available = account.quota?.isAvailable(at: now)
         let color = available.map { $0 ? CodexStatusPalette.ok : CodexStatusPalette.unavailable } ?? Color.secondary
         let plan = account.displayPlan.map { AccountPlanBadge(antigravity: $0) }
         let compact = store.accounts.count >= 3
+        let expanded = selected && (!compact || expandedID == account.id)
         return AccountCard(title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
-                           inset: true, compact: compact, inspected: expanded ? true : nil, plan: plan,
-                           onSelect: { inspectedID = inspectedID == account.id ? nil : account.id }) {
-            EmptyView()
+                           inset: true, compact: compact, inspected: selected,
+                           inspectionLabel: selectedInTools ? toolsLabel : nil, plan: plan, onSelect: {
+                               inspectedID = account.id
+                               expandedID = expandedID == account.id ? nil : account.id
+                           }) {
+            if selectedInTools && !selected {
+                AccountCardBadge(color: .secondary) { Text(toolsLabel) }
+            }
         } actions: {
             AccountCardActions(accountName: account.email, compact: compact && !expanded, refreshing: store.refreshing,
                                refresh: {
@@ -81,7 +93,8 @@ struct AntigravityPanel: View {
                                }, refreshLabel: L.zh ? "读取桌面额度" : "Read desktop quota",
                                activate: isCurrent ? nil : {
                                    AntigravitySwitchPrompt.request(account) { Task { await store.begin(.activate(account.identity)) } }
-                               }, removeFromList: true, delete: { store.forget(account.identity) })
+                               }, secondaryActivationTitle: selectedInTools ? (L.zh ? "在桌面使用" : "Use on desktop") : nil,
+                               removeFromList: true, delete: { store.forget(account.identity) })
                 .disabled(store.login != .idle)
         } metadata: {
             Group {

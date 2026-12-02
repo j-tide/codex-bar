@@ -31,6 +31,7 @@ final class AntigravityStore: ObservableObject {
     @Published private(set) var accounts: [AntigravityAccount]
     @Published private(set) var verified: AntigravityLoginIdentity?
     @Published private(set) var verifiedAt: Date?
+    @Published private(set) var toolsSelection: AntigravityLoginIdentity?
     @Published private(set) var login = Login.idle
     @Published private var desktopProblem: DesktopProblem?
     var problem: String? { desktopProblem?.description }
@@ -43,6 +44,7 @@ final class AntigravityStore: ObservableObject {
     private let quotaSource: any AntigravityQuotaSource
     private let toolsCache: AntigravityToolsQuotaCache?
     private var lastCacheRead: (identities: Set<AntigravityLoginIdentity>, date: Date)?
+    private var cacheReadSequence = 0
     private let now: () -> Date
     private var generation = 0
     private var readSequence = 0
@@ -73,6 +75,13 @@ final class AntigravityStore: ObservableObject {
         return accounts.first { $0.identity == verified }
     }
     var fetchedAt: Date? { currentAccount?.quota?.observedAt }
+
+    func accountForInspection(_ preferredID: String? = nil) -> AntigravityAccount? {
+        if let preferredID, let preferred = accounts.first(where: { $0.id == preferredID }) { return preferred }
+        if let currentAccount { return currentAccount }
+        if let toolsSelection, let selected = accounts.first(where: { $0.identity == toolsSelection }) { return selected }
+        return accounts.first
+    }
 
     func begin(_ intent: Intent, onAccessibilityRequired: (@MainActor () -> Void)? = nil) async {
         guard login == .idle else { return }
@@ -221,6 +230,7 @@ final class AntigravityStore: ObservableObject {
             try library.forget(identity)
             accounts = library.entries
             if verified == identity { verified = nil; verifiedAt = nil }
+            if toolsSelection == identity { toolsSelection = nil }
         } catch { desktopProblem = DesktopProblem(error) }
     }
 
@@ -239,9 +249,14 @@ final class AntigravityStore: ObservableObject {
         if !force, let lastCacheRead, lastCacheRead.identities == identities,
            (0..<30).contains(date.timeIntervalSince(lastCacheRead.date)) { return }
         lastCacheRead = (identities, date)
-        let snapshots = await toolsCache.read(for: identities, at: date)
+        cacheReadSequence &+= 1
+        let read = cacheReadSequence
+        let snapshot = await toolsCache.read(for: identities, at: date)
+        guard read == cacheReadSequence else { return }
+        let selection = snapshot.selectedAccount.flatMap { id in accounts.contains(where: { $0.identity == id }) ? id : nil }
+        if toolsSelection != selection { toolsSelection = selection }
         do {
-            try library.applyQuotas(snapshots)
+            try library.applyQuotas(snapshot.quotas)
             if accounts != library.entries { accounts = library.entries }
         } catch { quotaProblem = error.localizedDescription }
     }
