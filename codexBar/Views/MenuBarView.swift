@@ -314,12 +314,18 @@ struct MenuBarView: View {
                     .focusable(false)
                     .help(quotaDisplay.amountHelpText)
 
-                    Menu {
-                        Picker(L.zh ? "菜单栏额度" : "Menu bar quotas", selection: $menuSource) {
-                            ForEach(MenuQuotaSource.allCases) { Text($0.label).tag($0) }
-                        }
-                    } label: { Image(systemName: "menubar.rectangle") }
-                    .menuStyle(.borderlessButton).fixedSize().help(L.zh ? "菜单栏额度来源" : "Menu bar quota source")
+                    let bothAvailable = !store.accounts.isEmpty && antigravity.enabled
+                    Button { menuSource = menuSource.next } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "menubar.rectangle").font(.system(size: 11))
+                            Text(menuSource.label(bothAvailable: bothAvailable)).font(.system(size: 10, weight: .medium))
+                        }.fixedSize().frame(height: 18)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("quota-menu-source")
+                    .accessibilityLabel(L.zh ? "菜单栏额度来源" : "Menu bar quota source")
+                    .accessibilityValue(menuSource.label(bothAvailable: bothAvailable))
+                    .help((L.zh ? "下次显示：" : "Show next: ") + menuSource.next.label(bothAvailable: bothAvailable))
 
                     Button {
                         quotaDisplay.toggleStatusLights()

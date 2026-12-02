@@ -4,6 +4,20 @@ import Testing
 
 @MainActor
 struct MenuQuotaPresentationTests {
+    @Test func sourceCyclesInOneClickAndPersistsSeparatelyFromPanelSelection() throws {
+        let domain = "tests.quota-cycle.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        defaults.set(UsagePlatform.antigravity.rawValue, forKey: "viewedUsagePlatform")
+        var source = MenuQuotaSource.automatic
+        for next in [MenuQuotaSource.codex, .antigravity, .automatic] {
+            source = source.next
+            defaults.set(source.rawValue, forKey: "quotaMenuSource")
+            #expect(MenuQuotaSource(rawValue: defaults.string(forKey: "quotaMenuSource") ?? "") == next)
+            #expect(defaults.string(forKey: "viewedUsagePlatform") == "antigravity")
+        }
+        #expect(source.label(bothAvailable: true) != source.label(bothAvailable: false))
+    }
     @Test func automaticAndPinnedProviderModesAreIndependentOfPanelSelection() {
         #expect(MenuQuotaSource.automatic.platforms(hasCodex: true, hasAntigravity: true) == [.codex,.antigravity])
         #expect(MenuQuotaSource.automatic.platforms(hasCodex: false, hasAntigravity: true) == [.antigravity])

@@ -4,9 +4,13 @@ import Foundation
 enum MenuQuotaSource: String, CaseIterable, Identifiable {
     case automatic, codex, antigravity
     var id: Self { self }
-    var label: String {
+    var next: Self {
+        switch self { case .automatic: .codex; case .codex: .antigravity; case .antigravity: .automatic }
+    }
+
+    func label(bothAvailable: Bool) -> String {
         switch self {
-        case .automatic: return L.zh ? "自动" : "Automatic"
+        case .automatic: return bothAvailable ? (L.zh ? "双平台" : "Both") : (L.zh ? "自动" : "Auto")
         case .codex: return "Codex"
         case .antigravity: return "Antigravity"
         }
