@@ -14,6 +14,15 @@ class AntigravityContractTests(unittest.TestCase):
         self.assertNotIn("desktop_account_id", catalog)
         self.assertNotIn("desktop_verified_at", catalog)
 
+    def test_available_buckets_keep_fraction_and_window_separate(self):
+        quota = json.loads((FIXTURES / "group-quota.json").read_text())
+        first, second = quota["quota_groups"]
+        self.assertEqual([(row["window"], row["remaining_fraction"]) for row in first["buckets"]],
+                         [("5h", 0.62), ("weekly", 0.81)])
+        self.assertEqual(len(second["buckets"]), 1)
+        self.assertEqual(second["buckets"][0]["remaining_fraction"], 0)
+        self.assertEqual(quota["models"][0]["percentage"], 62)
+
 
 if __name__ == "__main__":
     unittest.main()
