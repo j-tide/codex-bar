@@ -42,6 +42,8 @@ struct MenuBarView: View {
     @AppStorage("viewedUsagePlatform") private var platform: UsagePlatform = .codex
     @State private var chromeHeight: CGFloat = 108
     @State private var isRefreshing = false
+    @State private var refreshingAntigravity = false
+    @State private var antigravityActionError: String?
     @State private var showError: String?
     @State private var showSuccess: String?
     @State private var now = Date()
@@ -96,8 +98,16 @@ struct MenuBarView: View {
 
     private var availableCount: Int { store.accounts.filter(\.isAvailable).count }
 
+    private var selectedLastUpdate: Date? {
+        platform == .codex ? store.accounts.compactMap(\.lastChecked).max() : antigravity.fetchedAt
+    }
+
+    private var selectedRefreshing: Bool {
+        platform == .codex ? isRefreshing : (refreshingAntigravity || antigravity.refreshing)
+    }
+
     private var refreshHelpText: String {
-        if let lastUpdate = store.accounts.compactMap({ $0.lastChecked }).max() {
+        if let lastUpdate = selectedLastUpdate {
             return "\(L.refreshUsage) · \(relativeTime(lastUpdate))"
         }
         return L.refreshUsage
@@ -135,15 +145,15 @@ struct MenuBarView: View {
                 .padding(.bottom, PopupSpacing.section)
             }
             Divider()
-                .overlay { HeaderRefreshSweep(isRefreshing: isRefreshing) }
+                .overlay { HeaderRefreshSweep(isRefreshing: selectedRefreshing) }
             VStack(spacing: 0) {
                 if platform == .codex {
                     HStack(alignment: .top, spacing: 0) {
-                    TaskActivityListView(
-                        onOpenNotificationSettings: onOpenNotificationSettings,
-                        onInstallHooks: installCodexHooks
-                    )
-                    .popupEntrance()
+                        TaskActivityListView(
+                            onOpenNotificationSettings: onOpenNotificationSettings,
+                            onInstallHooks: installCodexHooks
+                        )
+                        .popupEntrance()
                         .frame(width: PopupLayout.columnWidth)
                         Divider().frame(width: 1)
                         accountSection.popupEntrance(delay: 0.04).frame(width: PopupLayout.columnWidth)
@@ -164,7 +174,7 @@ struct MenuBarView: View {
             }
             .frame(height: contentHeight)
 
-            if let success = showSuccess {
+            if platform == .codex, let success = showSuccess {
                 Divider()
                 HStack {
                     Image(systemName: "checkmark.circle.fill")
@@ -177,7 +187,7 @@ struct MenuBarView: View {
                 .padding(.vertical, PopupSpacing.regular)
             }
 
-            if let error = showError {
+            if let error = platform == .codex ? showError : antigravityActionError {
                 Divider()
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -187,7 +197,7 @@ struct MenuBarView: View {
                         .lineLimit(2)
                     Spacer()
                     Button {
-                        showError = nil
+                        if platform == .codex { showError = nil } else { antigravityActionError = nil }
                     } label: {
                         Image(systemName: "xmark")
                     }
@@ -202,55 +212,66 @@ struct MenuBarView: View {
 
             // 底部操作栏
             HStack(alignment: .center, spacing: 0) {
-                HStack(spacing: PopupSpacing.regular) {
-                    Button {
-                        showError = nil
-                        oauth.startOAuth { result in
-                            switch result {
-                            case .success(let tokens):
-                                let account = AccountBuilder.build(from: tokens)
-                                do {
-                                    let key = try store.commitOAuthAccount(account)
-                                    Task { await WhamService.shared.refreshOne(key: key, store: store, forceSubscriptionRefresh: true) }
-                                } catch {
+                if platform == .codex {
+                    HStack(spacing: PopupSpacing.regular) {
+                        Button {
+                            showError = nil
+                            oauth.startOAuth { result in
+                                switch result {
+                                case .success(let tokens):
+                                    let account = AccountBuilder.build(from: tokens)
+                                    do {
+                                        let key = try store.commitOAuthAccount(account)
+                                        Task { await WhamService.shared.refreshOne(key: key, store: store, forceSubscriptionRefresh: true) }
+                                    } catch {
+                                        showError = error.localizedDescription
+                                    }
+                                case .failure(let error):
+                                    if case OAuthError.cancelled = error { break }
                                     showError = error.localizedDescription
                                 }
-                            case .failure(let error):
-                                if case OAuthError.cancelled = error { break }
-                                showError = error.localizedDescription
-                            }
-                    }
-                } label: {
-                    Label(oauth.isAuthorizing ? (L.zh ? "重新授权" : "Restart sign-in") : (L.zh ? "添加" : "Add"), systemImage: "person.badge.key")
-                        .font(.system(size: 12))
-                        .frame(height: 18, alignment: .center)
-                }
-                    .buttonStyle(.borderless)
-                    .focusable(false)
-                    .help(oauth.isAuthorizing ? (L.zh ? "结束上一轮授权并打开新的授权网页" : "End the previous attempt and open a new sign-in page") : L.addAccount)
-
-                    if oauth.isAuthorizing {
-                        Button {
-                            oauth.cancelOAuth()
-                            showError = nil
-                        } label: {
-                            Label(L.zh ? "取消授权" : "Cancel sign-in", systemImage: "xmark.circle")
-                                .font(.system(size: 11))
                         }
-                        .buttonStyle(.borderless).focusable(false)
-                        .help(L.zh ? "关闭授权网页后，可在这里取消等待" : "Cancel the pending attempt after closing the browser page")
-                    }
-
-                    Button {
-                        importAccounts()
                     } label: {
-                        Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
+                        Label(oauth.isAuthorizing ? (L.zh ? "重新授权" : "Restart sign-in") : (L.zh ? "添加" : "Add"), systemImage: "person.badge.key")
                             .font(.system(size: 12))
                             .frame(height: 18, alignment: .center)
                     }
-                    .buttonStyle(.borderless)
-                    .focusable(false)
-                    .help(L.importAccount)
+                        .buttonStyle(.borderless)
+                        .focusable(false)
+                        .help(oauth.isAuthorizing ? (L.zh ? "结束上一轮授权并打开新的授权网页" : "End the previous attempt and open a new sign-in page") : L.addAccount)
+
+                        if oauth.isAuthorizing {
+                            Button {
+                                oauth.cancelOAuth()
+                                showError = nil
+                            } label: {
+                                Label(L.zh ? "取消授权" : "Cancel sign-in", systemImage: "xmark.circle")
+                                    .font(.system(size: 11))
+                            }
+                            .buttonStyle(.borderless).focusable(false)
+                            .help(L.zh ? "关闭授权网页后，可在这里取消等待" : "Cancel the pending attempt after closing the browser page")
+                        }
+
+                        Button {
+                            importAccounts()
+                        } label: {
+                            Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
+                                .font(.system(size: 12))
+                                .frame(height: 18, alignment: .center)
+                        }
+                        .buttonStyle(.borderless)
+                        .focusable(false)
+                        .help(L.importAccount)
+                    }
+                } else {
+                    Button {
+                        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.lbjlaq.antigravity-tools") {
+                            NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
+                                if let error { Task { @MainActor in antigravityActionError = error.localizedDescription } }
+                            }
+                        } else { antigravityActionError = L.zh ? "未找到 Antigravity Tools。" : "Antigravity Tools is unavailable." }
+                    } label: { Label(L.zh ? "管理账号" : "Manage accounts", systemImage: "person.2") }
+                        .buttonStyle(.borderless).font(.system(size: 12))
                 }
 
                 Divider().frame(height: 14).padding(.horizontal, 12)
@@ -391,8 +412,15 @@ struct MenuBarView: View {
             // Relative labels only show minutes; do not invalidate the entire
             // glass panel once per second just to update an invisible clock.
             if tickDate.timeIntervalSince(now) >= 60 { now = tickDate }
-            guard liveUpdates, menuVisible,
-                  let active = store.accounts.first(where: { $0.isActive }),
+            guard liveUpdates, menuVisible else { return }
+            if platform == .antigravity {
+                if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval {
+                    lastVisibleRefresh = tickDate
+                    TokenStatsService.antigravity.refreshIfNeeded()
+                }
+                return
+            }
+            guard let active = store.accounts.first(where: { $0.isActive }),
                   !active.weeklyExhausted else { return }
             guard tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval else { return }
             lastVisibleRefresh = tickDate
@@ -430,19 +458,19 @@ struct MenuBarView: View {
                 ForEach(UsagePlatform.allCases) { Text($0.name).tag($0) }
             }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
             if platform == .codex { CodexResetWindowTipView() }
-            if isRefreshing {
+            if selectedRefreshing {
                 Text(L.refreshing).font(.system(size: 11)).foregroundStyle(.secondary)
-            } else if let checked = store.accounts.compactMap({ $0.lastChecked }).max() {
+            } else if let checked = selectedLastUpdate {
                 Circle().fill(CodexStatusPalette.ok).frame(width: 6, height: 6)
                 Text(relativeTime(checked)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Button { Task { await refresh() } } label: {
-                HeaderRefreshGlyph(isRefreshing: isRefreshing)
+                HeaderRefreshGlyph(isRefreshing: selectedRefreshing)
             }
-            .popupGlassButton(iconOnly: true, busy: isRefreshing)
-            .disabled(isRefreshing).help(refreshHelpText)
+            .popupGlassButton(iconOnly: true, busy: selectedRefreshing)
+            .disabled(selectedRefreshing).help(refreshHelpText)
             .accessibilityLabel(L.refreshUsage)
-            .accessibilityValue(isRefreshing ? L.refreshing : "")
+            .accessibilityValue(selectedRefreshing ? L.refreshing : "")
         }
         .padding(.horizontal, 16).frame(height: 48)
     }
@@ -601,6 +629,16 @@ struct MenuBarView: View {
     }
 
     private func refresh() async {
+        if platform == .antigravity {
+            guard !refreshingAntigravity else { return }
+            refreshingAntigravity = true
+            defer { refreshingAntigravity = false }
+            async let quotas: Void = antigravity.refresh(force: true)
+            async let scores: Void = GeminiRadarService.shared.refresh()
+            TokenStatsService.antigravity.refresh()
+            _ = await (quotas, scores)
+            return
+        }
         let accountIDs = Set(store.accounts.map(\.id))
         isRefreshing = true
         refreshingAccounts.formUnion(accountIDs)
