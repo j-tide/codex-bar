@@ -2,17 +2,11 @@ import Foundation
 
 @MainActor
 final class AntigravityAccountLibrary {
-    struct Entry: Codable, Equatable {
-        let identity: AntigravityLoginIdentity
-        var lastSeen: Date
-        var quota: AntigravityQuota?
-    }
-
-    private(set) var entries: [Entry]
+    private(set) var entries: [AntigravityAccount]
     private let file: URL?
     init(file: URL? = AntigravityAccountLibrary.defaultFile) {
         self.file = file
-        if let file, let data = try? Data(contentsOf: file), let values = try? JSONDecoder().decode([Entry].self, from: data) {
+        if let file, let data = try? Data(contentsOf: file), let values = try? JSONDecoder().decode([AntigravityAccount].self, from: data) {
             var seen = Set<String>()
             entries = values.filter { AntigravityLoginIdentity($0.identity.email) == $0.identity && seen.insert($0.identity.email).inserted }
         } else { entries = [] }
@@ -43,7 +37,7 @@ final class AntigravityAccountLibrary {
         try save(entries.filter { $0.identity != identity })
     }
 
-    private func save(_ updated: [Entry]) throws {
+    private func save(_ updated: [AntigravityAccount]) throws {
         if let file {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(updated).write(to: file, options: .atomic)

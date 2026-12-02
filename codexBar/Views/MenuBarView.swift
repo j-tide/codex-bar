@@ -44,7 +44,6 @@ struct MenuBarView: View {
     @State private var chromeHeight: CGFloat = 108
     @State private var isRefreshing = false
     @State private var refreshingAntigravity = false
-    @State private var antigravityActionError: String?
     @State private var showError: String?
     @State private var showSuccess: String?
     @State private var now = Date()
@@ -188,7 +187,7 @@ struct MenuBarView: View {
                 .padding(.vertical, PopupSpacing.regular)
             }
 
-            if let error = platform == .codex ? showError : antigravityActionError {
+            if platform == .codex, let error = showError {
                 Divider()
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -198,7 +197,7 @@ struct MenuBarView: View {
                         .lineLimit(2)
                     Spacer()
                     Button {
-                        if platform == .codex { showError = nil } else { antigravityActionError = nil }
+                        showError = nil
                     } label: {
                         Image(systemName: "xmark")
                     }
@@ -265,13 +264,9 @@ struct MenuBarView: View {
                         .help(L.importAccount)
                     }
                 } else {
-                    Button {
-                        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.lbjlaq.antigravity-tools") {
-                            NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
-                                if let error { Task { @MainActor in antigravityActionError = error.localizedDescription } }
-                            }
-                        } else { antigravityActionError = L.zh ? "未找到 Antigravity Tools。" : "Antigravity Tools is unavailable." }
-                    } label: { Label(L.zh ? "管理账号" : "Manage accounts", systemImage: "person.2") }
+                    Button { Task { await antigravity.begin(.add) } } label: {
+                        Label(L.zh ? "添加账号" : "Add account", systemImage: "person.badge.plus")
+                    }.disabled(antigravity.login != .idle)
                         .buttonStyle(.borderless).font(.system(size: 12))
                 }
 
