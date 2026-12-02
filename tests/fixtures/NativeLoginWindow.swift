@@ -8,9 +8,10 @@ final class LoginWindow: NSObject, NSApplicationDelegate {
     let stateFile = URL(fileURLWithPath: CommandLine.arguments[1])
     var account = "alpha@example.test"
     var mode = "account"
+    private weak var codeField: NSSecureTextField?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window.title = "Local account acceptance"
+        window.title = "Antigravity"
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.level = .floating
@@ -59,6 +60,7 @@ final class LoginWindow: NSObject, NSApplicationDelegate {
             field.placeholderString = "Authorization code"
             field.setAccessibilityLabel("Authorization code")
             stack.addArrangedSubview(field)
+            codeField = field
             stack.addArrangedSubview(control("Submit code",#selector(complete)))
         case "models":
             let title = NSTextField(labelWithString: "GEMINI MODELS")
@@ -75,6 +77,8 @@ final class LoginWindow: NSObject, NSApplicationDelegate {
     @objc func logout() { mode="signedOut";render() }
     @objc func signin() { mode="code";render() }
     @objc func complete() {
+        guard codeField?.stringValue == "synthetic-code" else { return }
+        codeField?.stringValue = ""
         account = account == "alpha@example.test" ? "beta@example.test" : "alpha@example.test"
         mode="account";render()
     }
