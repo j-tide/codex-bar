@@ -21,4 +21,12 @@ struct GeminiRadarTests {
         let changed = String(decoding: Self.sample, as: UTF8.self).replacingOccurrences(of: #""schema":1"#, with: #""schema":2"#)
         #expect(throws: (any Error).self) { try GeminiRadarRound.decode(Data(changed.utf8)) }
     }
+
+    @MainActor @Test func matrixPreservesNewColumnsAndRanksOnlyScoredCells() throws {
+        let matrix = try GeminiRadarRound.decode(Self.sample).matrix
+        #expect(matrix.columns.map(\.id) == ["medium", "new", "low"])
+        #expect(matrix.rows[1].cell(for: "new") == nil)
+        #expect(matrix.rows[1].cell(for: "low")?.score == 0)
+        #expect(matrix.rankedCellIDs == ["carbon-medium", "argon-low"])
+    }
 }
