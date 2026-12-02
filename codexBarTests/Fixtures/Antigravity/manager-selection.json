@@ -1,0 +1,7 @@
+{
+  "accounts": [
+    { "id": "work", "email": "work@example.test", "is_current": true, "disabled": false, "banned": false },
+    { "id": "personal", "email": "home@example.test", "is_current": false, "disabled": false, "banned": false }
+  ],
+  "current_account_id": "work"
+}
