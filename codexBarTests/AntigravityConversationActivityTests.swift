@@ -36,7 +36,7 @@ struct AntigravityConversationActivityTests {
             node("AXGroup", 1),
             node("AXTextArea", 2, "Message input"),
         ]
-        let running = AntigravityScreen(items: sidebar + [node("AXButton", 2, "停止生成")])
+        let running = AntigravityScreen(items: sidebar + [node("AXButton", 2, "Cancel (⌃C)")])
         let finished = AntigravityScreen(items: sidebar + [node("AXButton", 2, "发送")])
 
         #expect(running.runningConversations == [.init(id: second, title: "Current task")])

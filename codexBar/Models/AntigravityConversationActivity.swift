@@ -59,7 +59,7 @@ extension AntigravityScreen {
             let controls = descendants(of: container)
             guard !controls.contains(sidebar.lowerBound) else { return false }
             return controls.contains { index in
-                items[index].role == "AXButton" && items[index].matches(Self.stopLabels)
+                items[index].role == "AXButton" && items[index].matches(Self.stopLabels + ["Cancel (⌃C)", "取消 (⌃C)", "取消（⌃C）"])
             }
         }
     }
