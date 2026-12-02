@@ -39,6 +39,7 @@ struct MenuBarView: View {
     @EnvironmentObject var appUpdater: AppUpdateService
     @ObservedObject var radar = CodexRadarService.shared
     @ObservedObject var antigravity = AntigravityStore.shared
+    var antigravityConversations = AntigravityConversations.shared
     @AppStorage("viewedUsagePlatform") private var platform: UsagePlatform = .codex
     @AppStorage("quotaMenuSource") private var menuSource: MenuQuotaSource = .automatic
     @State private var chromeHeight: CGFloat = 108
@@ -146,20 +147,25 @@ struct MenuBarView: View {
             Divider()
                 .overlay { HeaderRefreshSweep(isRefreshing: selectedRefreshing) }
             VStack(spacing: 0) {
-                if platform == .codex {
-                    HStack(alignment: .top, spacing: 0) {
-                        TaskActivityListView(
-                            onOpenNotificationSettings: onOpenNotificationSettings,
-                            onInstallHooks: installCodexHooks
-                        )
-                        .popupEntrance()
-                        .frame(width: PopupLayout.columnWidth)
-                        Divider().frame(width: 1)
-                        accountSection.popupEntrance(delay: 0.04).frame(width: PopupLayout.columnWidth)
-                    }.frame(height: activityViewportHeight)
-                } else {
-                    AntigravityPanel(store: antigravity).frame(height: activityViewportHeight)
-                }
+                HStack(alignment: .top, spacing: 0) {
+                    Group {
+                        if platform == .codex {
+                            TaskActivityListView(onOpenNotificationSettings: onOpenNotificationSettings,
+                                                 onInstallHooks: installCodexHooks)
+                        } else {
+                            AntigravityConversationListView(conversations: antigravityConversations)
+                        }
+                    }
+                    .popupEntrance()
+                    .frame(width: PopupLayout.columnWidth)
+                    Divider().frame(width: 1)
+                    Group {
+                        if platform == .codex { accountSection }
+                        else { AntigravityPanel(store: antigravity) }
+                    }
+                    .popupEntrance(delay: 0.04)
+                    .frame(width: PopupLayout.columnWidth)
+                }.frame(height: activityViewportHeight)
                 Divider()
                 HStack(alignment: .top, spacing: 0) {
                     Group {
@@ -464,17 +470,13 @@ struct MenuBarView: View {
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(L.zh ? "Codex 额度" : "Codex quota").font(.system(size: 13, weight: .medium))
+                Text(L.zh ? "账号" : "Accounts").font(.system(size: 13, weight: .medium))
                 Spacer()
                 AccountAvailabilitySummary(available: availableCount,
                                            unavailable: store.accounts.count - availableCount)
             }.frame(height: 25)
             if store.accounts.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle.badge.plus").font(.system(size: 28))
-                    Text(L.noAccounts)
-                    Text(L.addAccountHint).font(.caption)
-                }.foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(L.zh ? "暂无账号" : "No accounts").font(.caption).foregroundStyle(.secondary)
             } else {
                 if let current = store.accounts.first(where: \.isActive) { accountRow(current) }
                 if store.accounts.count <= 2 || (store.accounts.count == 3 && accountSectionHeight >= 290) {
