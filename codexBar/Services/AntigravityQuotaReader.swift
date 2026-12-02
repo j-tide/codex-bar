@@ -17,31 +17,15 @@ actor AntigravityQuotaReader: AntigravityQuotaSource {
 
     func read(expected: AntigravityLoginIdentity, openDesktop: Bool) async throws -> AntigravityQuotaObservation {
         if openDesktop {
-            guard try await desktop.observe(interactive: true) == .signedIn(expected) else {
-                throw AntigravityQuotaReadError.mismatchedAccount
-            }
-            let models = try await desktop.visibleModels(open: true)
-            let observed = Date()
-            guard models.modelQuotaVisible else { throw AntigravityQuotaReadError.unavailable }
-            let report = try AntigravityNativeQuota.display(models.items.flatMap { $0.labels.uniquedValues },
-                sampled: observed, expected: expected.email, verifiedDesktopAccount: expected.email)
-            guard try await desktop.observe(interactive: true) == .signedIn(expected) else {
-                throw AntigravityQuotaReadError.mismatchedAccount
-            }
-            return report
+            let labels = try await desktop.sampleModelQuota(expected: expected)
+            return try AntigravityNativeQuota.display(labels, sampled: Date(), expected: expected.email,
+                                                       verifiedDesktopAccount: expected.email)
         }
         let bytes = try await execute()
         try Task.checkCancellation()
         let date = Date()
         if bytes.first == 123 { return try AntigravityNativeQuota.statusLine(bytes, sampled: date, expected: expected.email) }
         return try AntigravityNativeQuota.display([String(decoding: bytes, as: UTF8.self)], sampled: date, expected: expected.email)
-    }
-}
-
-private extension Array where Element == String {
-    nonisolated var uniquedValues: [String] {
-        var found = Set<String>()
-        return filter { found.insert($0).inserted }
     }
 }
 
