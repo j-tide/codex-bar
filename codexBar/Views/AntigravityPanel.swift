@@ -40,10 +40,17 @@ struct AntigravityPanel: View {
             HStack {
                 Text(L.zh ? "模型组额度" : "Model group quotas").font(.system(size: 13, weight: .medium))
                 Spacer()
+                Button { Task { await store.refresh(force: true, openDesktop: true) } } label: { Image(systemName: "macwindow") }
+                    .buttonStyle(.borderless).disabled(store.refreshing || store.login != .idle)
+                    .help(L.zh ? "读取桌面额度" : "Read desktop quota").accessibilityLabel(L.zh ? "读取桌面额度" : "Read desktop quota")
                 Text(amount.amountMode.shortLabel).font(.caption2).foregroundStyle(.secondary)
             }
+            if let issue = store.quotaProblem { Text(issue).font(.caption2).foregroundStyle(.secondary).lineLimit(2).help(issue) }
             if let inspected {
-                Text(inspected.email).lineLimit(1).truncationMode(.middle).font(.caption2).foregroundStyle(.secondary)
+                HStack {
+                    Text(inspected.email).lineLimit(1).truncationMode(.middle)
+                    if inspected.identity != store.verified { Text(L.zh ? "上次读数" : "Last reading") }
+                }.font(.caption2).foregroundStyle(.secondary)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         if let quota = inspected.quota {

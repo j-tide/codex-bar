@@ -22,8 +22,8 @@ nonisolated enum AntigravityQuotaReadError: LocalizedError, Equatable {
 }
 
 nonisolated enum AntigravityNativeQuota {
-    private struct Status: Decodable {
-        struct Bucket: Decodable {
+    private struct Status: Codable {
+        struct Bucket: Codable {
             let remaining_fraction: Double?
             let reset_time: String?
             let reset_in_seconds: Double?
@@ -32,6 +32,12 @@ nonisolated enum AntigravityNativeQuota {
         let email: String?
         let quota: [String: Bucket]
         let plan_tier: String?
+    }
+
+    static func projectStatusLine(_ data: Data) throws -> Data {
+        _ = try statusLine(data, sampled: Date())
+        let status = try JSONDecoder().decode(Status.self, from: data)
+        return try JSONEncoder().encode(status)
     }
 
     private static func identity(_ text: String?) -> String? {

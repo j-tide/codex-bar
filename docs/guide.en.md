@@ -19,13 +19,15 @@
 
 ## Using both platforms
 
-Choose Codex or Antigravity at the top of the panel to browse that platform. Model intelligence is on the lower left and local token usage on the lower right. Today starts at local midnight, the week starts on Monday and the month starts on its first day. Antigravity usage comes from native desktop sessions on this Mac. Its public model scores come from GeminiRadar. Both can be viewed independently of the Tools connection. [GeminiRadar leaderboard](https://geminiradar.com/model-iq/)
+The top platform selector uses the same segmented control as the language selector. It changes the page you are browsing. Click the quota source in the footer to cycle through Auto (Both when both platforms are available), Codex and Antigravity. The Used / Remaining setting is separate.
 
-Enable the management service in Antigravity Tools, then enter its local port and admin key on the Antigravity page. The default port is 8045. The app stores the key in macOS Keychain. Select an account to inspect its quotas and pin the model group you want in the menu bar. Per-model readings appear when that is what Tools supplies. [Tools management API](https://github.com/lbjlaq/Antigravity-Manager/blob/v5.0.4/docs/API_REFERENCE.md)
+On the Antigravity page, choose **Add Google account**. The app opens the official desktop account settings. It can remember the signed-in account, select a saved account in a supported chooser, or initiate Google's sign-in. Grant codex-bar Accessibility access in macOS Privacy & Security when prompted. On a single-account desktop, confirming a switch signs out and starts Google sign-in. The desktop, CLI and IDE can share the resulting login. [Google authentication](https://antigravity.google/docs/install/)
 
-Choose **Switch…** to request a desktop account switch. Tools may restart the app or its background processes. Open Antigravity, check the actual email and use **Record desktop account…** to confirm it. The menu bar shows an em dash for an unconfirmed identity and an asterisk for stale readings. Choose automatic or pin one platform. In dual mode, each row shows its most constrained available window. Antigravity uses the pinned group. Codex keeps its existing switch-only and switch-and-restart actions.
+If the browser returns an authorization code, enter it in the original official sign-in window. When a supported code field is detected, the panel also offers **Authorization code → Submit code**. A code is used only for the current submission. The app marks an account active after the desktop shows the target email. Cancel stops the local attempt. Changes already applied in the desktop remain governed by its observed state.
 
-Output speed appears at the top right of the usage card. Live tok/s needs successive output counts from the same generation. Concurrent streams share one measurement window. A completed single model call with verifiable output and timing can show a last average. A final token count alone still contributes to historical usage.
+Choose **Read desktop quota** to verify the account, read the official Models settings, then verify the identity again. Refresh can also read the official signed-in agy CLI's /usage and status line. Quotas are tied to the account, model group, reset time and observation time. Inactive accounts retain their last observations. Pin a group for the menu bar. [Official quota panel](https://antigravity.google/docs/cli/commands/usage) · [Status line fields](https://antigravity.google/docs/cli/statusline/)
+
+Model intelligence appears at bottom left, and local token usage at bottom right. Live speed uses consecutive generation samples. A completed request can provide a last average when output and timing are both available.
 
 ## Quick start
 

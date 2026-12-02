@@ -21,6 +21,12 @@ nonisolated struct AntigravityScreen: Sendable {
         index(AntigravityAccountLabels.account) != nil &&
             (index(AntigravityAccountLabels.general) != nil || index(AntigravityAccountLabels.models) != nil)
     }
+    var modelQuotaVisible: Bool {
+        items.flatMap(\.labels).contains { label in
+            let lower = label.lowercased()
+            return lower.contains("limit remaining") || lower.contains("额度剩余") || lower.contains("剩余额度")
+        }
+    }
     var isAccountPage: Bool {
         guard isSettings || index(AntigravityAccountLabels.account) != nil else { return false }
         return button(AntigravityAccountLabels.logout) != nil || items.contains {

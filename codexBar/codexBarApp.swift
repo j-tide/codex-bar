@@ -9,6 +9,11 @@ import SwiftUI
 struct codexBarApp: App {
     @NSApplicationDelegateAdaptor(CallbackApplicationDelegate.self) private var applicationDelegate
     init() {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.count == 3, arguments[1] == AntigravityQuotaCapture.argument {
+            do { try AntigravityQuotaCapture.receive(directoryName: arguments[2]); exit(0) }
+            catch { exit(1) }
+        }
         // 单元测试会把测试包注入应用进程；此时禁止启动真实刷新、hooks 和更新任务。
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
 
@@ -361,7 +366,7 @@ private final class AppStatusBarController: NSObject {
         let platforms = mode.platforms(hasCodex: !store.accounts.isEmpty, hasAntigravity: antigravity.enabled)
         let summary = PlatformQuotaSummary.make(platforms: platforms, codex: store.accounts.first(where: \.isActive),
             desktop: antigravity.currentAccount, pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
-            amount: quotaDisplay.amountMode, sourceUnavailable: antigravity.problem != nil, desktopChecked: antigravity.verifiedAt)
+            amount: quotaDisplay.amountMode, sourceUnavailable: antigravity.quotaProblem != nil || antigravity.problem != nil, desktopChecked: antigravity.verifiedAt)
         let quotaState: StatusBarQuotaState
         if platforms == [.codex] {
             quotaState = Self.quotaState(from: store, amountMode: quotaDisplay.amountMode)
