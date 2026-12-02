@@ -16,4 +16,12 @@ struct MenuQuotaPresentationTests {
         }
         #expect(Set(widths).count == 1)
     }
+
+    @Test func twoLinesExposeTheirValuesToAccessibility() {
+        let view = PlatformQuotaLinesView(frame: NSRect(x: 0, y: 0, width: 78, height: 22))
+        view.setRows([.init(prefix: "C", window: "5h", value: "38%"), .init(prefix: "A", window: "G·7d", value: "—")])
+        #expect(view.accessibilityValue() as? String == "C 5h 38%, A G·7d —")
+        view.setRows([])
+        #expect(!view.isAccessibilityElement())
+    }
 }

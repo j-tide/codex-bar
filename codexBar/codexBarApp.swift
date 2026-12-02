@@ -285,9 +285,15 @@ private final class AppStatusBarController: NSObject {
         Task { @MainActor [weak self] in
             defer { self?.isRefreshingFromMenu = false }
             async let radarRefresh: Void = CodexRadarService.shared.refresh()
+            async let antigravityRefresh: Void = AntigravityStore.shared.refresh(force: true)
+            if AntigravityStore.shared.enabled || UserDefaults.standard.string(forKey: "viewedUsagePlatform") == UsagePlatform.antigravity.rawValue {
+                TokenStatsService.antigravity.refresh()
+                await GeminiRadarService.shared.refresh()
+            }
             await RefreshService.shared.refreshExpiring(store: store)
             await WhamService.shared.refreshAll(store: store)
             await radarRefresh
+            await antigravityRefresh
             TokenStatsService.shared.refresh()
             self?.taskCenter?.refresh()
         }
@@ -316,6 +322,15 @@ private final class AppStatusBarController: NSObject {
             .sink { [weak self] _ in self?.updateStatusItem() }
             .store(in: &cancellables)
 
+        AntigravityStore.shared.objectWillChange
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
+        AntigravityDesktopSwitch.shared.objectWillChange
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .map { _ in [UserDefaults.standard.string(forKey: "quotaMenuSource"), UserDefaults.standard.string(forKey: "antigravity.pinnedGroup")] }
+            .removeDuplicates().receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
+
         taskCenter.$snapshot
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusItem() }
@@ -343,8 +358,21 @@ private final class AppStatusBarController: NSObject {
               let quotaDisplay,
               let taskCenter,
               let codexHookInstaller else { return }
-        let quotaState = Self.quotaState(from: store, amountMode: quotaDisplay.amountMode)
-        let iconName = Self.iconName(from: store)
+        let tools = AntigravityStore.shared
+        let switcher = AntigravityDesktopSwitch.shared
+        let mode = MenuQuotaSource(rawValue: UserDefaults.standard.string(forKey: "quotaMenuSource") ?? "") ?? .automatic
+        let platforms = mode.platforms(hasCodex: !store.accounts.isEmpty, hasAntigravity: tools.enabled)
+        let summary = PlatformQuotaSummary.make(platforms: platforms, codex: store.accounts.first(where: \.isActive),
+            desktop: switcher.confirmedAccount(in: tools), pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
+            amount: quotaDisplay.amountMode, toolsOffline: tools.connectionError != nil, desktopChecked: switcher.confirmation?.date)
+        let quotaState: StatusBarQuotaState
+        if platforms == [.codex] {
+            quotaState = Self.quotaState(from: store, amountMode: quotaDisplay.amountMode)
+        } else {
+            quotaState = .init(text: summary.lines.map(\.text).joined(separator: " · "), fiveHourDisplayPercent: nil,
+                              fiveHourUsedPercent: nil, weeklyDisplayPercent: nil, weeklyUsedPercent: nil, platformRows: summary.lines)
+        }
+        let iconName = platforms.contains(.codex) ? Self.iconName(from: store) : "codexappbar"
         let light: CodexSessionLight = codexHookInstaller.state.needsAction
             ? .offline
             : taskCenter.snapshot.aggregateLight
@@ -355,12 +383,13 @@ private final class AppStatusBarController: NSObject {
             quotaState: quotaState,
             light: light,
             snapshot: taskCenter.snapshot,
-            showStatusLights: quotaDisplay.showStatusLights
+            showStatusLights: quotaDisplay.showStatusLights && (!tools.enabled || !store.accounts.isEmpty)
         )
-        button.toolTip = Self.taskStatusToolTip(
-            snapshot: taskCenter.snapshot,
-            hookState: codexHookInstaller.state
-        )
+        let tasks = Self.taskStatusToolTip(snapshot: taskCenter.snapshot, hookState: codexHookInstaller.state)
+        let details = platforms.contains(.codex) || !store.accounts.isEmpty ? summary.details + "\n\nCodex · " + tasks : summary.details
+        button.toolTip = details
+        button.setAccessibilityLabel("codex-bar · " + quotaState.text)
+        button.setAccessibilityHelp(details)
     }
 
     private func showMenuPopover() {
