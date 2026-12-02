@@ -7,12 +7,13 @@ nonisolated struct AntigravityAccount: Codable, Identifiable, Equatable, Sendabl
     let disabled: Bool?
     let banned: Bool?
     let validationBlocked: Bool?
+    var quota: AntigravityQuota?
 
     enum CodingKeys: String, CodingKey {
-        case id, email, name, disabled, banned, validationBlocked = "validation_blocked"
+        case id, email, name, disabled, banned, quota, validationBlocked = "validation_blocked"
     }
 
-    var canSelect: Bool { disabled != true && banned != true && validationBlocked != true }
+    var canSelect: Bool { disabled != true && banned != true && validationBlocked != true && quota?.isForbidden != true }
     var displayName: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? email }
 }
 
