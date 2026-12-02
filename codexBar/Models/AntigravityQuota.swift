@@ -28,6 +28,9 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         var shortName: String {
             switch id { case "gemini": "G"; case "3p": "3P"; default: String(displayName.prefix(3)) }
         }
+        var compactName: String {
+            switch id { case "gemini": "Gemini"; case "3p": "Claude/GPT"; default: displayName }
+        }
     }
     struct Model: Codable, Identifiable, Equatable, Sendable {
         let name: String
@@ -42,8 +45,17 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
     let lastUpdated: Int64?
     let subscriptionTier: String?
     let isForbidden: Bool?
+    var rawTier: String? = nil
+    enum Source: String, Codable, Sendable { case toolsCache }
+    var source: Source? = nil
     enum CodingKeys: String, CodingKey {
         case groups = "quota_groups", models, lastUpdated = "last_updated", subscriptionTier = "subscription_tier", isForbidden = "is_forbidden"
+        case rawTier = "raw_tier", source
+    }
+    var plan: AntigravityPlan? { AntigravityPlan.resolve(rawTier: rawTier, name: subscriptionTier) }
+    var hasReadings: Bool {
+        isForbidden == true || groups?.contains { $0.buckets.contains { $0.remaining != nil } } == true ||
+            models?.contains { $0.remaining != nil } == true
     }
     var observedAt: Date? {
         guard let lastUpdated, lastUpdated > 0 else { return nil }

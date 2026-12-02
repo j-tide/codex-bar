@@ -21,6 +21,16 @@ struct AccountPlanBadge {
     let title: String
     let tone: Tone
 
+    init(antigravity plan: AntigravityPlan) {
+        title = plan.title
+        switch plan {
+        case .ultra20x, .ultra: tone = .purple
+        case .ultra5x: tone = .indigo
+        case .pro, .plus: tone = .teal
+        case .free, .other: tone = .secondary
+        }
+    }
+
     init(planType: String) {
         let normalized = planType
             .lowercased()

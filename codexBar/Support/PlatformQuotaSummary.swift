@@ -37,6 +37,7 @@ struct PlatformQuotaSummary {
                         name += "\n\(L.zh ? "桌面上次核对" : "Desktop last checked") \(checked.formatted(date: .abbreviated, time: .shortened))"
                     }
                     date = desktop.quota?.observedAt
+                    if desktop.quota?.source == .toolsCache { name += " · " + (L.zh ? "Tools 缓存" : "Tools cache") }
                     if let group = desktop.quota?.groups?.first(where: { $0.id == pinnedGroup }) {
                         name += " · " + group.displayName
                         compactGroup = group.shortName + "·"

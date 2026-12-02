@@ -84,17 +84,23 @@ nonisolated enum AntigravityNativeQuota {
         var window: String?
         var readNextIdentity = false
         var lastBucket: (String,Int)?
+        var planLabels = Set<String>()
         for raw in strings {
             let cleaned = raw.replacingOccurrences(of: #"\u001B\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
             for row in cleaned.split(whereSeparator: \.isNewline) {
                 let text = row.trimmingCharacters(in: .whitespacesAndNewlines)
                 let lower = text.lowercased()
                 if readNextIdentity { if let email = identity(text) { matches.insert(email) }; readNextIdentity = false }
-                if let colon = text.firstIndex(where: { $0 == ":" || $0 == "：" }),
-                   ["account", "email", "signed in as", "账号", "账户", "邮箱"].contains(lower.prefix(text.distance(from: text.startIndex, to: colon)).trimmingCharacters(in: .whitespaces)) {
-                    let suffix = String(text[text.index(after: colon)...])
-                    if let email = identity(suffix) { matches.insert(email) }
-                    else if suffix.trimmingCharacters(in: .whitespaces).isEmpty { readNextIdentity = true }
+                if let colon = text.firstIndex(where: { $0 == ":" || $0 == "：" }) {
+                    let label = text[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+                    let value = text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                    if ["account", "email", "signed in as", "账号", "账户", "邮箱"].contains(label) {
+                        if let email = identity(value) { matches.insert(email) }
+                        else if value.isEmpty { readNextIdentity = true }
+                    } else if ["plan", "plan tier", "current plan", "subscription plan", "套餐", "当前套餐"].contains(label),
+                              let plan = AntigravityPlan.resolve(rawTier: nil, name: value) {
+                        planLabels.insert(plan.title)
+                    }
                 }
                 let header = lower.trimmingCharacters(in: CharacterSet(charactersIn: ":： "))
                 if ["gemini models","gemini","gemini 模型"].contains(header) {
@@ -134,7 +140,7 @@ nonisolated enum AntigravityNativeQuota {
         let groups = ["gemini","3p"].compactMap { key in
             buckets[key].map { AntigravityQuota.Group(displayName: key == "gemini" ? "Gemini" : "Claude / GPT", buckets: $0) }
         }
-        return try observation(email: email, groups: groups, plan: nil, date: sampled)
+        return try observation(email: email, groups: groups, plan: planLabels.count == 1 ? planLabels.first : nil, date: sampled)
     }
 
     private static func resetDate(in text: String, relativeTo date: Date) -> Date? {

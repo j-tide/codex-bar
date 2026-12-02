@@ -65,8 +65,8 @@ struct NativeAntigravityIdentityTests {
         await store.checkDesktop(interactive: false)
         let export = Data(#"[{"email":" FIRST@EXAMPLE.TEST ","refresh_token":"fixture-first"},{"email":"two@example.test","refresh_token":"fixture-second"},{"email":"three@example.test","refresh_token":"fixture-third"}]"#.utf8)
 
-        #expect(try store.importToolsAccounts(export) == 2)
-        #expect(try store.importToolsAccounts(export) == 0)
+        #expect(try await store.importToolsAccounts(export) == 2)
+        #expect(try await store.importToolsAccounts(export) == 0)
         #expect(store.accounts.map(\.email) == ["first@example.test", "two@example.test", "three@example.test"])
         #expect(store.currentAccount?.identity == current && store.currentAccount?.quota == quota)
         #expect(AntigravityAccountLibrary(file: file).entries == store.accounts)
@@ -74,7 +74,7 @@ struct NativeAntigravityIdentityTests {
         #expect(!written.contains("refresh_token") && !written.contains("fixture-"))
 
         let malformed = Data(#"[{"email":"new@example.test","refresh_token":"fixture-new"},{"email":"also@example.test","access_token":"wrong-format"}]"#.utf8)
-        #expect(throws: AntigravityAccountImportError.invalidExport) { try store.importToolsAccounts(malformed) }
+        await #expect(throws: AntigravityAccountImportError.invalidExport) { try await store.importToolsAccounts(malformed) }
         #expect(store.accounts.count == 3)
         #expect(try String(contentsOf: file, encoding: .utf8) == written)
     }

@@ -27,7 +27,7 @@ final class AntigravityStore: ObservableObject {
         }
     }
 
-    static let shared = AntigravityStore()
+    static let shared = AntigravityStore(toolsCache: AntigravityToolsQuotaCache())
     @Published private(set) var accounts: [AntigravityAccount]
     @Published private(set) var verified: AntigravityLoginIdentity?
     @Published private(set) var verifiedAt: Date?
@@ -41,6 +41,8 @@ final class AntigravityStore: ObservableObject {
     private let library: AntigravityAccountLibrary
     private let desktop: any AntigravityAccountSurface
     private let quotaSource: any AntigravityQuotaSource
+    private let toolsCache: AntigravityToolsQuotaCache?
+    private var lastCacheRead: (identities: Set<AntigravityLoginIdentity>, date: Date)?
     private let now: () -> Date
     private var generation = 0
     private var readSequence = 0
@@ -53,11 +55,13 @@ final class AntigravityStore: ObservableObject {
     init(library: AntigravityAccountLibrary? = nil,
          desktop: any AntigravityAccountSurface = AntigravityDesktopAccess.shared,
          quotaSource: any AntigravityQuotaSource = AntigravityQuotaReader.shared,
+         toolsCache: AntigravityToolsQuotaCache? = nil,
          pollInterval: Duration = .seconds(2), now: @escaping () -> Date = Date.init) {
         let library = library ?? AntigravityAccountLibrary()
         self.library = library
         self.desktop = desktop
         self.quotaSource = quotaSource
+        self.toolsCache = toolsCache
         self.pollInterval = pollInterval
         self.now = now
         accounts = library.entries
@@ -220,11 +224,26 @@ final class AntigravityStore: ObservableObject {
         } catch { desktopProblem = DesktopProblem(error) }
     }
 
-    func importToolsAccounts(_ data: Data) throws -> Int {
+    func importToolsAccounts(_ data: Data) async throws -> Int {
         guard login == .idle else { throw AntigravityAccountImportError.loginInProgress }
         let added = try library.importToolsAccounts(data, at: now())
         if added > 0 { accounts = library.entries }
+        await refreshToolsCache(force: true)
         return added
+    }
+
+    func refreshToolsCache(force: Bool = false) async {
+        guard let toolsCache, !accounts.isEmpty else { return }
+        let identities = Set(accounts.map(\.identity))
+        let date = now()
+        if !force, let lastCacheRead, lastCacheRead.identities == identities,
+           (0..<30).contains(date.timeIntervalSince(lastCacheRead.date)) { return }
+        lastCacheRead = (identities, date)
+        let snapshots = await toolsCache.read(for: identities, at: date)
+        do {
+            try library.applyQuotas(snapshots)
+            if accounts != library.entries { accounts = library.entries }
+        } catch { quotaProblem = error.localizedDescription }
     }
 
     func refresh(force: Bool = false, openDesktop: Bool = false, expectedAccount: AntigravityLoginIdentity? = nil) async {
@@ -232,6 +251,8 @@ final class AntigravityStore: ObservableObject {
         refreshing = true
         let token = generation
         defer { if token == generation { refreshing = false } }
+        await refreshToolsCache(force: force)
+        guard generation == token, !Task.isCancelled else { return }
         await checkDesktop(interactive: openDesktop)
         guard generation == token, login == .idle, let identity = verified else { return }
         if let expectedAccount, expectedAccount != identity {
@@ -245,7 +266,6 @@ final class AntigravityStore: ObservableObject {
             let snapshot = try await quotaSource.read(expected: identity, openDesktop: openDesktop)
             guard !Task.isCancelled, generation == token, login == .idle, verified == identity else { return }
             guard snapshot.email == identity.email else { throw AntigravityQuotaReadError.mismatchedAccount }
-            if let previousDate = currentAccount?.quota?.observedAt, snapshot.sampled < previousDate { return }
             try library.setQuota(snapshot.quota, for: identity)
             accounts = library.entries
             verifiedAt = now()

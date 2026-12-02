@@ -38,6 +38,9 @@ struct AntigravityPanel: View {
             }
         }
         .frame(width: PopupLayout.columnWidth)
+        .task {
+            if liveUpdates { await store.refreshToolsCache() }
+        }
         .task(id: store.needsAccessibilityPermission) {
             guard liveUpdates, !store.accounts.isEmpty || store.needsAccessibilityPermission else { return }
             while store.needsAccessibilityPermission && !AXIsProcessTrusted() {
@@ -52,7 +55,8 @@ struct AntigravityPanel: View {
     }
 
     private var inspected: AntigravityAccount? {
-        store.accounts.first { $0.id == inspectedID } ?? store.currentAccount ?? store.accounts.first
+        if let selected = store.accounts.first(where: { $0.id == inspectedID }) { return selected }
+        return store.accounts.count < 3 ? store.currentAccount ?? store.accounts.first : nil
     }
 
     private var orderedAccounts: [AntigravityAccount] {
@@ -64,12 +68,11 @@ struct AntigravityPanel: View {
         let isCurrent = store.currentAccount?.identity == account.identity
         let available = account.quota?.isAvailable(at: now)
         let color = available.map { $0 ? CodexStatusPalette.ok : CodexStatusPalette.unavailable } ?? Color.secondary
-        let tier = account.quota?.subscriptionTier?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let plan = tier.flatMap { $0.isEmpty ? nil : AccountPlanBadge(planType: $0) }
+        let plan = account.displayPlan.map { AccountPlanBadge(antigravity: $0) }
         let compact = store.accounts.count >= 3
         return AccountCard(title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
-                           inset: true, compact: compact, inspected: expanded, plan: plan,
-                           onSelect: { inspectedID = account.id }) {
+                           inset: true, compact: compact, inspected: expanded ? true : nil, plan: plan,
+                           onSelect: { inspectedID = inspectedID == account.id ? nil : account.id }) {
             EmptyView()
         } actions: {
             AccountCardActions(accountName: account.email, compact: compact && !expanded, refreshing: store.refreshing,
@@ -83,7 +86,10 @@ struct AntigravityPanel: View {
         } metadata: {
             Group {
                 if let date = account.quota?.observedAt {
-                    Text("\(L.zh ? "上次读取" : "Last read") \(date.formatted(date: .omitted, time: .shortened))")
+                    let origin = account.quota?.source == .toolsCache
+                        ? (L.zh ? "Tools 缓存" : "Tools cache") : (L.zh ? "上次读取" : "Last read")
+                    let day: Date.FormatStyle.DateStyle = Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .numeric
+                    Text("\(origin) \(date.formatted(date: day, time: .shortened))")
                         .help(date.formatted(date: .abbreviated, time: .standard))
                 } else {
                     Text(L.zh ? "待读取" : "Not yet read")
@@ -99,9 +105,9 @@ struct AntigravityPanel: View {
     @ViewBuilder private func quotaDetail(_ account: AntigravityAccount, expanded: Bool) -> some View {
         if let groups = account.quota?.groups, !groups.isEmpty {
             if expanded {
-                ForEach(groups) { group in quotaGroup(group) }
+                ForEach(groups) { group in quotaGroup(group, expanded: true) }
             } else if let group = groups.first(where: { $0.id == pinnedGroup }) ?? groups.first {
-                quotaGroup(group)
+                quotaGroup(group, expanded: false)
             }
         } else if let models = account.quota?.models, !models.isEmpty {
             ForEach(expanded ? models : Array(models.prefix(1))) { model in
@@ -112,29 +118,33 @@ struct AntigravityPanel: View {
         }
     }
 
-    private func quotaGroup(_ group: AntigravityQuota.Group) -> some View {
+    private func quotaGroup(_ group: AntigravityQuota.Group, expanded: Bool) -> some View {
         VStack(alignment: .leading, spacing: PopupSpacing.compact) {
-            HStack {
-                Text(group.displayName).font(.caption.weight(.medium))
-                Spacer()
-                Button { pinnedGroup = group.id } label: {
-                    Image(systemName: pinnedGroup == group.id ? "pin.fill" : "pin")
-                }.buttonStyle(.borderless).help(L.zh ? "菜单栏关注此模型组" : "Pin this group in the menu bar")
+            if expanded {
+                HStack {
+                    Text(group.displayName).font(.caption.weight(.medium))
+                    Spacer()
+                    Button { pinnedGroup = group.id } label: {
+                        Image(systemName: pinnedGroup == group.id ? "pin.fill" : "pin")
+                    }.buttonStyle(.borderless).help(L.zh ? "菜单栏关注此模型组" : "Pin this group in the menu bar")
+                }
             }
             HStack(alignment: .top, spacing: PopupSpacing.regular) {
                 ForEach(group.buckets) { bucket in
-                    quotaColumn(bucket.windowLabel, remaining: bucket.remaining, reset: bucket.resetDate)
+                    let label = expanded ? bucket.windowLabel : group.compactName + " " + bucket.windowLabel
+                    quotaColumn(label, remaining: bucket.remaining, reset: bucket.resetDate,
+                                showReset: store.accounts.count < 3)
                 }
             }
         }
     }
 
-    private func quotaColumn(_ label: String?, remaining: Double?, reset: Date? = nil) -> some View {
+    private func quotaColumn(_ label: String?, remaining: Double?, reset: Date? = nil, showReset: Bool = true) -> some View {
         let resetDescription = reset.map {
             $0.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()) + (L.zh ? " 重置" : " reset")
         } ?? ""
         return AccountQuotaColumn(label: label, usedPercent: remaining.map { 100 - $0 },
-                                  resetDescription: resetDescription, showReset: reset != nil)
+                                  resetDescription: resetDescription, showReset: showReset && reset != nil)
     }
 
     @ViewBuilder private var loginStatus: some View {

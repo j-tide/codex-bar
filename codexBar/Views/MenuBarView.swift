@@ -290,7 +290,7 @@ struct MenuBarView: View {
                             }
                         }
 
-                        Button(action: importAntigravityAccounts) {
+                        Button { Task { await importAntigravityAccounts() } } label: {
                             Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
                         }
                         .disabled(antigravity.login != .idle)
@@ -436,6 +436,7 @@ struct MenuBarView: View {
                 if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval {
                     lastVisibleRefresh = tickDate
                     TokenStatsService.antigravity.refreshIfNeeded()
+                    Task { await antigravity.refreshToolsCache() }
                 }
                 return
             }
@@ -681,11 +682,11 @@ struct MenuBarView: View {
         }
     }
 
-    private func importAntigravityAccounts() {
+    private func importAntigravityAccounts() async {
         guard let url = selectAccountExport(message: L.zh ? "选择 Antigravity Tools 导出的账号 JSON" : "Choose the account JSON exported by Antigravity Tools") else { return }
         let alert = NSAlert()
         do {
-            let count = try antigravity.importToolsAccounts(Data(contentsOf: url))
+            let count = try await antigravity.importToolsAccounts(Data(contentsOf: url))
             alert.messageText = count > 0 ? L.importedCount(count) : (L.zh ? "这些账号已在列表中" : "These accounts are already in the list")
             alert.informativeText = L.zh
                 ? "账号显示在 Antigravity 额度栏。点击邮箱查看额度，点击「切换」在官方桌面登录该账号。"

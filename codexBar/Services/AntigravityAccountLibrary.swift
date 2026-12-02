@@ -71,10 +71,16 @@ final class AntigravityAccountLibrary {
     }
 
     func setQuota(_ quota: AntigravityQuota, for identity: AntigravityLoginIdentity) throws {
-        guard let index = entries.firstIndex(where: { $0.identity == identity }), entries[index].quota != quota else { return }
+        try applyQuotas([identity: quota])
+    }
+
+    func applyQuotas(_ snapshots: [AntigravityLoginIdentity: AntigravityQuota]) throws {
+        guard !snapshots.isEmpty else { return }
         var updated = entries
-        updated[index].quota = quota
-        try save(updated)
+        for index in updated.indices {
+            if let snapshot = snapshots[updated[index].identity] { updated[index].apply(snapshot) }
+        }
+        if updated != entries { try save(updated) }
     }
 
     func forget(_ identity: AntigravityLoginIdentity) throws {
