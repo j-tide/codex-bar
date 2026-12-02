@@ -12,22 +12,7 @@ struct AntigravityPanel: View {
     var body: some View {
         Group {
             if store.accounts.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L.zh ? "添加 Antigravity 账号" : "Add Antigravity account")
-                            .font(.system(size: 13, weight: .medium))
-                        Text(L.zh ? "通过 Google 登录后，可在这里查看模型组额度。" : "Sign in with Google to see your model group quotas here.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if store.login == .idle {
-                            Button(L.zh ? "添加 Google 账号" : "Add Google account") { AntigravitySwitchPrompt.add(to: store) }
-                                .popupGlassButton(tint: PopupLayout.accent)
-                        }
-                        loginStatus
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                }
+                emptyQuotaSection.frame(width: PopupLayout.columnWidth)
             } else {
                 HStack(alignment: .top, spacing: 0) {
                     quotaSection.frame(width: PopupLayout.columnWidth)
@@ -45,6 +30,30 @@ struct AntigravityPanel: View {
 
     private var inspected: AntigravityAccount? {
         store.accounts.first { $0.id == inspectedID } ?? store.currentAccount ?? store.accounts.first
+    }
+
+    private var emptyQuotaSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L.zh ? "Antigravity 额度" : "Antigravity quota")
+                    .font(.system(size: 13, weight: .medium))
+                Spacer()
+                AccountAvailabilitySummary(available: 0, unavailable: 0)
+            }
+            .frame(height: 25)
+
+            if store.login == .idle && store.problem == nil {
+                AccountEmptyState(hint: L.zh ? "点击下方添加 Google 账号" : "Add a Google account below")
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) { loginStatus }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var quotaSection: some View {
@@ -186,13 +195,15 @@ struct AntigravityPanel: View {
                 }.buttonStyle(.borderless).font(.caption)
             }
         }
-        HStack {
-            Button(L.zh ? "核对桌面" : "Check desktop") { Task { await store.checkDesktop(interactive: true) } }
-                .buttonStyle(.borderless)
-            if store.login.intent != nil {
-                Button(L.cancel) { store.cancel() }.buttonStyle(.borderless)
-            }
-        }.font(.caption2)
+        if !store.accounts.isEmpty || store.login.intent != nil {
+            HStack {
+                Button(L.zh ? "核对桌面" : "Check desktop") { Task { await store.checkDesktop(interactive: true) } }
+                    .buttonStyle(.borderless)
+                if store.login.intent != nil {
+                    Button(L.cancel) { store.cancel() }.buttonStyle(.borderless)
+                }
+            }.font(.caption2)
+        }
     }
 
     private func submitCode() {

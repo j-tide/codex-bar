@@ -80,13 +80,15 @@ struct MenuBarView: View {
 
     private var contentBudget: CGFloat { max(0, popupAvailableHeight - chromeHeight - 1) }
 
+    private var showsTaskActivity: Bool { platform == .codex || antigravity.accounts.isEmpty }
+
     private var activityViewportHeight: CGFloat {
         let top: CGFloat
         switch platform {
         case .codex:
             top = max(taskSectionHeight, accountSectionHeight)
         case .antigravity:
-            top = antigravity.accounts.isEmpty && antigravity.login == .idle ? 156 : 245
+            top = showsTaskActivity ? max(taskSectionHeight, 190) : 245
         }
         return min(top, contentBudget * 0.55)
     }
@@ -152,16 +154,22 @@ struct MenuBarView: View {
             Divider()
                 .overlay { HeaderRefreshSweep(isRefreshing: selectedRefreshing) }
             VStack(spacing: 0) {
-                if platform == .codex {
+                if showsTaskActivity {
                     HStack(alignment: .top, spacing: 0) {
                         TaskActivityListView(
                             onOpenNotificationSettings: onOpenNotificationSettings,
-                            onInstallHooks: installCodexHooks
+                            onInstallHooks: installCodexHooks,
+                            showsCodexSource: platform == .antigravity
                         )
                         .popupEntrance()
                         .frame(width: PopupLayout.columnWidth)
                         Divider().frame(width: 1)
-                        accountSection.popupEntrance(delay: 0.04).frame(width: PopupLayout.columnWidth)
+                        Group {
+                            if platform == .codex { accountSection }
+                            else { AntigravityPanel(store: antigravity) }
+                        }
+                        .popupEntrance(delay: 0.04)
+                        .frame(width: PopupLayout.columnWidth)
                     }.frame(height: activityViewportHeight)
                 } else {
                     AntigravityPanel(store: antigravity).frame(height: activityViewportHeight)
@@ -268,6 +276,25 @@ struct MenuBarView: View {
                         .focusable(false)
                         .help(L.importAccount)
                     }
+                    Divider().frame(height: 14).padding(.horizontal, 12)
+                } else if antigravity.accounts.isEmpty {
+                    HStack(spacing: PopupSpacing.regular) {
+                        Button { AntigravitySwitchPrompt.add(to: antigravity) } label: {
+                            Label(L.zh ? "添加" : "Add", systemImage: "person.badge.key")
+                        }
+                        .disabled(antigravity.login != .idle)
+                        .accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
+                        .help(L.zh ? "添加 Google 账号" : "Add Google account")
+
+                        if antigravity.login == .idle {
+                            Button { Task { await antigravity.checkDesktop(interactive: true) } } label: {
+                                Label(L.zh ? "核对桌面" : "Check desktop", systemImage: "macwindow")
+                            }
+                        }
+                    }
+                    .font(.system(size: 12))
+                    .frame(height: 18)
+                    .buttonStyle(.borderless)
                     Divider().frame(height: 14).padding(.horizontal, 12)
                 }
 
@@ -471,11 +498,7 @@ struct MenuBarView: View {
                                            unavailable: store.accounts.count - availableCount)
             }.frame(height: 25)
             if store.accounts.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle.badge.plus").font(.system(size: 28))
-                    Text(L.noAccounts)
-                    Text(L.addAccountHint).font(.caption)
-                }.foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                AccountEmptyState(hint: L.addAccountHint)
             } else {
                 if let current = store.accounts.first(where: \.isActive) { accountRow(current) }
                 if store.accounts.count <= 2 || (store.accounts.count == 3 && accountSectionHeight >= 290) {

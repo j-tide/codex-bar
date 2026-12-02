@@ -41,6 +41,22 @@ struct AccountAvailabilitySummary: View {
 
 }
 
+struct AccountEmptyState: View {
+    let hint: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "person.crop.circle.badge.plus")
+                .font(.system(size: 28))
+                .accessibilityHidden(true)
+            Text(L.noAccounts)
+            Text(hint).font(.caption)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 /// Persistent scroll cues stay visible even when macOS hides its overlay scrollers.
 struct AccountPoolScrollView<Content: View>: View {
     @EnvironmentObject private var language: LanguageSettings
