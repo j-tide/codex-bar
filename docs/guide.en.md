@@ -17,6 +17,16 @@
 | **Native appearance** | A two-column panel with light / dark themes and instant English / Chinese switching. Uses Liquid Glass on macOS 26 and system material fallbacks on earlier versions. |
 | **In-app updates** | Check GitHub Releases, download, verify, and install an update from the panel, with download progress and completion status. |
 
+## Using both platforms
+
+Choose Codex or Antigravity at the top of the panel to browse that platform. Model intelligence is on the lower left and local token usage on the lower right. Today starts at local midnight, the week starts on Monday and the month starts on its first day. Antigravity usage comes from native desktop sessions on this Mac. Its public model scores come from GeminiRadar. Both can be viewed independently of the Tools connection. [GeminiRadar leaderboard](https://geminiradar.com/model-iq/)
+
+Enable the management service in Antigravity Tools, then enter its local port and admin key on the Antigravity page. The default port is 8045. The app stores the key in macOS Keychain. Select an account to inspect its quotas and pin the model group you want in the menu bar. Per-model readings appear when that is what Tools supplies. [Tools management API](https://github.com/lbjlaq/Antigravity-Manager/blob/v5.0.4/docs/API_REFERENCE.md)
+
+Choose **Switch…** to request a desktop account switch. Tools may restart the app or its background processes. Open Antigravity, check the actual email and use **Record desktop account…** to confirm it. The menu bar shows an em dash for an unconfirmed identity and an asterisk for stale readings. Choose automatic or pin one platform. In dual mode, each row shows its most constrained available window. Antigravity uses the pinned group. Codex keeps its existing switch-only and switch-and-restart actions.
+
+Output speed appears at the top right of the usage card. Live tok/s needs successive output counts from the same generation. Concurrent streams share one measurement window. A completed single model call with verifiable output and timing can show a last average. A final token count alone still contributes to historical usage.
+
 ## Quick start
 
 ### 1. Install

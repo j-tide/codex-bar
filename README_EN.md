@@ -6,7 +6,7 @@
 </picture>
 </h1>
 
-<p align="center">A native macOS menu bar companion for Codex.</p>
+<p align="center">View Codex and Antigravity quotas, model scores, and local token usage in the macOS menu bar.</p>
 
 <p align="center">
   <a href="https://github.com/j-tide/codex-bar/releases/latest"><img src="docs/assets/download-en.svg" width="252" height="48" alt="Download for macOS"></a>
