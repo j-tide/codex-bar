@@ -277,18 +277,16 @@ struct MenuBarView: View {
                     Divider().frame(height: 14).padding(.horizontal, 12)
                 } else {
                     HStack(spacing: PopupSpacing.regular) {
-                        if antigravity.accounts.isEmpty {
-                            Button { Task { await AntigravitySwitchPrompt.add(to: antigravity) } } label: {
-                                Label(L.zh ? "添加" : "Add", systemImage: "person.badge.key")
-                            }
-                            .disabled(antigravity.login != .idle)
-                            .accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
-                            .help(L.zh ? "添加 Google 账号" : "Add Google account")
+                        Button { Task { await AntigravitySwitchPrompt.add(to: antigravity) } } label: {
+                            Label(L.zh ? "添加" : "Add", systemImage: "person.badge.key")
+                        }
+                        .disabled(antigravity.login != .idle)
+                        .accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
+                        .help(L.zh ? "添加 Google 账号" : "Add Google account")
 
-                            if antigravity.login == .idle {
-                                Button { Task { await antigravity.checkDesktop(interactive: true) } } label: {
-                                    Label(L.zh ? "核对桌面" : "Check desktop", systemImage: "macwindow")
-                                }
+                        if antigravity.login == .idle {
+                            Button { Task { await antigravity.checkDesktop(interactive: true) } } label: {
+                                Label(L.zh ? "核对桌面" : "Check desktop", systemImage: "macwindow")
                             }
                         }
 
@@ -695,8 +693,8 @@ struct MenuBarView: View {
             let count = try antigravity.importToolsAccounts(Data(contentsOf: url))
             alert.messageText = count > 0 ? L.importedCount(count) : (L.zh ? "这些账号已在列表中" : "These accounts are already in the list")
             alert.informativeText = L.zh
-                ? "已导入账号邮箱。使用账号图标核对或切换官方 Antigravity 桌面的 Google 登录。"
-                : "Account email addresses are imported. Use the account icon to check or switch the Google sign-in in Antigravity desktop."
+                ? "账号显示在 Antigravity 额度栏。点击邮箱查看额度，点击「切换」在官方桌面登录该账号。"
+                : "Accounts appear in the Antigravity quota panel. Select an email to inspect its quota, or choose Switch to sign in through Antigravity desktop."
         } catch {
             alert.messageText = L.zh ? "无法导入 Antigravity 账号" : "Could not import Antigravity accounts"
             alert.informativeText = error.localizedDescription
