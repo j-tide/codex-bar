@@ -21,9 +21,11 @@
 
 Use the Codex / Antigravity control at the top right of the panel to switch pages. The last refresh time appears to its left. Click the menu bar quota source in the footer to cycle through Auto (Both when both platforms are available), Codex and Antigravity. The Used / Remaining setting is separate.
 
-On the Antigravity page, choose **Add** in the footer to connect your first account. Use the account icon in the quota panel to manage saved accounts. The app opens the official desktop account settings. It can remember the signed-in account, select a saved account in a supported chooser, or initiate Google's sign-in. Grant codex-bar Accessibility access in macOS Privacy & Security when prompted. On a single-account desktop, confirming a switch signs out and starts Google sign-in. The desktop, CLI and IDE can share the resulting login. [Google authentication](https://antigravity.google/docs/install/)
+On the Antigravity page, choose **Add** in the footer to connect your first account. Use the account icon in the quota panel to manage saved accounts. The app opens the official desktop account settings. It can remember the signed-in account, select a saved account in a supported chooser, or initiate Google's sign-in. If Accessibility access is missing, **Add** opens the Accessibility pane in System Settings. Allow codex-bar there, then return to the popup and choose **Add** again. On a single-account desktop, confirming a switch signs out and starts Google sign-in. The desktop, CLI and IDE can share the resulting login. [Google authentication](https://antigravity.google/docs/install/)
 
 The activity panel reads running conversations visible in the official Antigravity desktop sidebar. It pauses during account switches and resumes when the window and sidebar are readable.
+
+Choose **Import** in the Antigravity footer and select an account JSON export from Antigravity Tools. Imported email addresses are added to the local account list and duplicates are merged. Quota reads and account switches use the official Antigravity desktop sign-in.
 
 If the browser returns an authorization code, enter it in the original official sign-in window. When a supported code field is detected, the panel also offers **Authorization code → Submit code**. A code is used only for the current submission. The app marks an account active after the desktop shows the target email. Cancel stops the local attempt. Changes already applied in the desktop remain governed by its observed state.
 

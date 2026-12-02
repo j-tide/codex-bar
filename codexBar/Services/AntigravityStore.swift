@@ -51,7 +51,7 @@ final class AntigravityStore: ObservableObject {
     }
     var fetchedAt: Date? { currentAccount?.quota?.observedAt }
 
-    func begin(_ intent: Intent) async {
+    func begin(_ intent: Intent, onAccessibilityRequired: (@MainActor () -> Void)? = nil) async {
         guard login == .idle else { return }
         if case .activate(let target) = intent, !accounts.contains(where: { $0.identity == target }) { return }
         invalidate()
@@ -60,14 +60,14 @@ final class AntigravityStore: ObservableObject {
         problem = nil
         let task = Task { [weak self] in
             guard let self else { return }
-            await perform(intent, sequence: sequence)
+            await perform(intent, sequence: sequence, onAccessibilityRequired: onAccessibilityRequired)
         }
         actionTask = task
         await task.value
         if generation == sequence { actionTask = nil }
     }
 
-    private func perform(_ intent: Intent, sequence: Int) async {
+    private func perform(_ intent: Intent, sequence: Int, onAccessibilityRequired: (@MainActor () -> Void)?) async {
         do {
             let observation = try await desktop.observe(interactive: true)
             guard generation == sequence, !Task.isCancelled else { return }
@@ -92,6 +92,7 @@ final class AntigravityStore: ObservableObject {
             guard generation == sequence, !Task.isCancelled else { return }
             login = .idle
             problem = error.localizedDescription
+            if error as? NativeAntigravityError == .accessibility { onAccessibilityRequired?() }
         }
     }
 
@@ -188,6 +189,13 @@ final class AntigravityStore: ObservableObject {
             accounts = library.entries
             if verified == identity { verified = nil; verifiedAt = nil }
         } catch { problem = error.localizedDescription }
+    }
+
+    func importToolsAccounts(_ data: Data) throws -> Int {
+        guard login == .idle else { throw AntigravityAccountImportError.loginInProgress }
+        let added = try library.importToolsAccounts(data, at: now())
+        if added > 0 { accounts = library.entries }
+        return added
     }
 
     func refresh(force: Bool = false, openDesktop: Bool = false) async {

@@ -50,14 +50,14 @@ nonisolated enum NativeAntigravityError: LocalizedError, Equatable {
 nonisolated enum AntigravityAccountLabels {
     static let settings = ["Settings","Settings…","Preferences","Preferences…","Open settings","User settings","设置","偏好设置","打开设置"]
     static let account = ["Account","Account settings","Accounts","账户","账号","帐号","账户设置","账号设置"]
-    static let models = ["Models","Models & Usage","Models and Usage","Models & Quota","Model quotas","模型","模型与用量","模型和用量","模型与额度"]
+    static let models = ["Models","Models & Usage","Models and Usage","Models & Quota","Model quotas","模型","模型与用量","模型和用量","模型与额度","模型配置"]
     static let general = ["General","Appearance","Keyboard Shortcuts","常规","通用","外观","键盘快捷键"]
     static let chooser = ["Switch account","Switch accounts","Change account","Choose an account","切换账号","切换帐号","切换账户","选择账号","选择帐号","选择账户"]
     static let add = ["Add account","Add another account","Use another account","添加账号","添加帐号","添加账户","使用其他账号","使用其他帐号"]
     static let login = ["Sign in","Sign in with Google","Continue with Google","Google OAuth","Log in","登录","登入","使用 Google 登录","通过 Google 继续","使用 Google 账号登录"]
     static let codeField = ["Authorization code", "Paste authorization code", "Enter authorization code", "Paste the authorization code here", "Enter the code from your browser", "授权码", "粘贴授权码", "输入授权码", "粘贴浏览器中的授权码"]
     static let logout = ["Sign out","Log out","Sign out of Antigravity","退出登录","登出","注销账号"]
-    static let identity = ["Signed in as","Logged in as","Account email","Email address","当前账号","当前账户","登录邮箱","电子邮件地址"]
+    static let identity = ["Signed in as","Logged in as","Account email","Email address","当前账号","当前账户","登录邮箱","电子邮件地址","电子邮箱"]
 
     static func normalized(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 enum AntigravitySwitchPrompt {
-    static func add(to store: AntigravityStore) {
+    static func add(to store: AntigravityStore, openSettings: @escaping @MainActor () -> Void = { AntigravitySwitchPrompt.openAccessibilitySettings() }) async {
         if !store.accounts.isEmpty {
             let alert = NSAlert()
             alert.messageText = L.zh ? "添加另一个 Google 账号？" : "Add another Google account?"
@@ -11,7 +11,11 @@ enum AntigravitySwitchPrompt {
             alert.addButton(withTitle: L.zh ? "继续添加" : "Continue")
             guard PopupModalPresenter.run({ alert.runModal() }) == .alertSecondButtonReturn else { return }
         }
-        Task { await store.begin(.add) }
+        await store.begin(.add, onAccessibilityRequired: openSettings)
+    }
+
+    static func openAccessibilitySettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
 
     static func request(_ account: AntigravityAccount, decide: (AntigravityAccount) -> Bool = confirm,

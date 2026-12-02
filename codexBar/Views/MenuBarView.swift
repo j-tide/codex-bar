@@ -275,20 +275,28 @@ struct MenuBarView: View {
                         .help(L.importAccount)
                     }
                     Divider().frame(height: 14).padding(.horizontal, 12)
-                } else if antigravity.accounts.isEmpty {
+                } else {
                     HStack(spacing: PopupSpacing.regular) {
-                        Button { AntigravitySwitchPrompt.add(to: antigravity) } label: {
-                            Label(L.zh ? "添加" : "Add", systemImage: "person.badge.key")
-                        }
-                        .disabled(antigravity.login != .idle)
-                        .accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
-                        .help(L.zh ? "添加 Google 账号" : "Add Google account")
+                        if antigravity.accounts.isEmpty {
+                            Button { Task { await AntigravitySwitchPrompt.add(to: antigravity) } } label: {
+                                Label(L.zh ? "添加" : "Add", systemImage: "person.badge.key")
+                            }
+                            .disabled(antigravity.login != .idle)
+                            .accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
+                            .help(L.zh ? "添加 Google 账号" : "Add Google account")
 
-                        if antigravity.login == .idle {
-                            Button { Task { await antigravity.checkDesktop(interactive: true) } } label: {
-                                Label(L.zh ? "核对桌面" : "Check desktop", systemImage: "macwindow")
+                            if antigravity.login == .idle {
+                                Button { Task { await antigravity.checkDesktop(interactive: true) } } label: {
+                                    Label(L.zh ? "核对桌面" : "Check desktop", systemImage: "macwindow")
+                                }
                             }
                         }
+
+                        Button(action: importAntigravityAccounts) {
+                            Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
+                        }
+                        .disabled(antigravity.login != .idle)
+                        .help(L.zh ? "导入 Antigravity Tools 账号 JSON" : "Import Antigravity Tools accounts from JSON")
                     }
                     .font(.system(size: 12))
                     .frame(height: 18)
@@ -664,12 +672,7 @@ struct MenuBarView: View {
     }
 
     private func importAccounts() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.message = L.importAccount
-        guard PopupModalPresenter.run({ panel.runModal() }) == .OK, let url = panel.url,
+        guard let url = selectAccountExport(message: L.importAccount),
               let data = try? Data(contentsOf: url) else { return }
         do {
             let accounts = try AccountImporter.parse(data)
@@ -683,6 +686,32 @@ struct MenuBarView: View {
         } catch {
             showError = error.localizedDescription
         }
+    }
+
+    private func importAntigravityAccounts() {
+        guard let url = selectAccountExport(message: L.zh ? "选择 Antigravity Tools 导出的账号 JSON" : "Choose the account JSON exported by Antigravity Tools") else { return }
+        let alert = NSAlert()
+        do {
+            let count = try antigravity.importToolsAccounts(Data(contentsOf: url))
+            alert.messageText = count > 0 ? L.importedCount(count) : (L.zh ? "这些账号已在列表中" : "These accounts are already in the list")
+            alert.informativeText = L.zh
+                ? "已导入账号邮箱。使用账号图标核对或切换官方 Antigravity 桌面的 Google 登录。"
+                : "Account email addresses are imported. Use the account icon to check or switch the Google sign-in in Antigravity desktop."
+        } catch {
+            alert.messageText = L.zh ? "无法导入 Antigravity 账号" : "Could not import Antigravity accounts"
+            alert.informativeText = error.localizedDescription
+            alert.alertStyle = .warning
+        }
+        PopupModalPresenter.run { alert.runModal() }
+    }
+
+    private func selectAccountExport(message: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = message
+        return PopupModalPresenter.run { panel.runModal() } == .OK ? panel.url : nil
     }
 
     private func refreshAccount(_ account: TokenAccount) async {

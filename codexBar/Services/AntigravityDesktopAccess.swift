@@ -26,8 +26,26 @@ nonisolated struct AntigravityScreen: Sendable {
     }
     func index(_ names: [String]) -> Int? { items.firstIndex { $0.matches(names) } }
     var isSettings: Bool {
-        button(AntigravityAccountLabels.account) != nil &&
-            (index(AntigravityAccountLabels.general) != nil || index(AntigravityAccountLabels.models) != nil)
+        guard index(AntigravityAccountLabels.general) != nil || index(AntigravityAccountLabels.models) != nil else { return false }
+        return button(AntigravityAccountLabels.account) != nil || items.contains { item in
+            guard item.role == "AXWebArea", let url = item.url, let host = url.host,
+                  ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) else { return false }
+            return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .contains { $0.name == "settingsOpen" && $0.value == "true" } == true
+        }
+    }
+
+    var accountSettingsButton: Int? {
+        if let namedButton = button(AntigravityAccountLabels.account) { return namedButton }
+        guard isSettings else { return nil }
+        let profiles = items.indices.filter { index in
+            let item = items[index]
+            guard item.actionable, item.role == "AXButton" else { return false }
+            return items.dropFirst(index + 1).prefix(while: { $0.depth > item.depth }).contains { child in
+                child.role == "AXStaticText" && child.labels.contains { AntigravityLoginIdentity($0) != nil }
+            }
+        }
+        return profiles.count == 1 ? profiles.first : nil
     }
     var isAccountPage: Bool {
         guard isSettings || index(AntigravityAccountLabels.account) != nil else { return false }
@@ -213,9 +231,9 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
             frame = try await wait(application) { $0.isSettings || $0.evidence != .unavailable }
         }
         if frame.view.evidence == .unavailable, frame.view.isSettings,
-           let tab = frame.view.button(AntigravityAccountLabels.account) {
+           let tab = frame.view.accountSettingsButton {
             try press(frame.elements[tab])
-            frame = try await wait(application) { $0.evidence != .unavailable || $0.isAccountPage }
+            frame = try await wait(application) { $0.evidence != .unavailable }
         }
         return frame
     }

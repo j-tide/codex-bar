@@ -139,7 +139,7 @@ struct AntigravityPanel: View {
             HStack {
                 Text(L.zh ? "Antigravity 账号" : "Antigravity accounts").font(.system(size: 13, weight: .medium))
                 Spacer()
-                Button { AntigravitySwitchPrompt.add(to: store) } label: { Image(systemName: "person.badge.plus") }
+                Button { Task { await AntigravitySwitchPrompt.add(to: store) } } label: { Image(systemName: "person.badge.plus") }
                     .buttonStyle(.borderless).disabled(store.login != .idle).accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
             }
             loginStatus
@@ -200,9 +200,8 @@ struct AntigravityPanel: View {
         if let issue = store.problem {
             Text(issue).font(.caption2).foregroundStyle(.secondary)
             if issue == NativeAntigravityError.accessibility.localizedDescription {
-                Button(L.zh ? "打开辅助功能设置" : "Open Accessibility settings") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-                }.buttonStyle(.borderless).font(.caption)
+                Button(L.zh ? "打开辅助功能设置" : "Open Accessibility settings", action: AntigravitySwitchPrompt.openAccessibilitySettings)
+                    .buttonStyle(.borderless).font(.caption)
             }
         }
         if !store.accounts.isEmpty || store.login.intent != nil {
