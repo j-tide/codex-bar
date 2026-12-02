@@ -24,15 +24,18 @@ struct PlatformPanelLayoutTests {
         await local.checkDesktop(interactive: false)
         let codex = TokenStore(poolURL: root.appendingPathComponent("pool.json"), authURL: root.appendingPathComponent("auth.json"), autoLoad: false)
         let tasks = TaskCenterService(repository: TaskActivityRepository(sessionsURL: root, legacyStatusURL: root.appendingPathComponent("legacy.json")), notificationService: TaskNotificationService(), now: Date.init)
-        for platform in UsagePlatform.allCases {
-            defaults.set(platform.rawValue, forKey: "viewedUsagePlatform")
-            let content = MenuBarView(liveUpdates: false, antigravity: local)
+        func content(antigravity: AntigravityStore) -> some View {
+            MenuBarView(liveUpdates: false, antigravity: antigravity)
                 .environmentObject(codex).environmentObject(OAuthManager.shared)
                 .environmentObject(LanguageSettings.shared).environmentObject(RefreshFrequencySettings.shared)
                 .environmentObject(QuotaDisplaySettings.shared).environmentObject(tasks)
                 .environmentObject(CodexHookInstallerService.shared).environmentObject(AppUpdateService.shared)
                 .defaultAppStorage(defaults)
-            let host = NSHostingView(rootView: content)
+        }
+
+        for platform in UsagePlatform.allCases {
+            defaults.set(platform.rawValue, forKey: "viewedUsagePlatform")
+            let host = NSHostingView(rootView: content(antigravity: local))
             let size = host.fittingSize
             #expect(abs(size.width - PopupLayout.width) <= 1)
             #expect(size.height > 300 && size.height < 710)
@@ -52,5 +55,12 @@ struct PlatformPanelLayoutTests {
                 window.orderOut(nil)
             }
         }
+
+        defaults.set(UsagePlatform.antigravity.rawValue, forKey: "viewedUsagePlatform")
+        let disconnected = AntigravityStore(library: .init(file: nil), desktop: TestAntigravityDesktop(.signedOut))
+        let connectedSize = NSHostingView(rootView: content(antigravity: local)).fittingSize
+        let disconnectedSize = NSHostingView(rootView: content(antigravity: disconnected)).fittingSize
+        #expect(abs(disconnectedSize.width - connectedSize.width) <= 1)
+        #expect(disconnectedSize.height < connectedSize.height)
     }
 }

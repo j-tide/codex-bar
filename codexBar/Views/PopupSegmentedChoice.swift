@@ -4,6 +4,7 @@ struct PopupSegmentedChoice<Choice: Hashable>: View {
     let choices: [Choice]
     @Binding var selection: Choice
     let minimumWidth: CGFloat
+    var segmentHeight: CGFloat = 20
     let text: (Choice) -> String
     let accessibleName: (Choice) -> String
     @Namespace private var indicator
@@ -19,7 +20,7 @@ struct PopupSegmentedChoice<Choice: Hashable>: View {
                         .foregroundStyle(selected ? PopupLayout.accent : Color.secondary)
                         .lineLimit(1)
                         .padding(.horizontal, 6)
-                        .frame(minWidth: minimumWidth, minHeight: 20)
+                        .frame(minWidth: minimumWidth, minHeight: segmentHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

@@ -19,7 +19,7 @@
 
 ## Using both platforms
 
-Use the Codex / Antigravity control at the far left of the footer to switch pages. Click the menu bar quota source in the footer to cycle through Auto (Both when both platforms are available), Codex and Antigravity. The Used / Remaining setting is separate.
+Use the Codex / Antigravity control at the top right of the panel to switch pages. The last refresh time appears to its left. Click the menu bar quota source in the footer to cycle through Auto (Both when both platforms are available), Codex and Antigravity. The Used / Remaining setting is separate.
 
 On the Antigravity page, choose **Add Google account**. The app opens the official desktop account settings. It can remember the signed-in account, select a saved account in a supported chooser, or initiate Google's sign-in. Grant codex-bar Accessibility access in macOS Privacy & Security when prompted. On a single-account desktop, confirming a switch signs out and starts Google sign-in. The desktop, CLI and IDE can share the resulting login. [Google authentication](https://antigravity.google/docs/install/)
 

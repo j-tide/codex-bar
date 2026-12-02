@@ -198,7 +198,7 @@ struct CodexRadarTableView: View {
     @AppStorage("languageOverride") private var chinese = L.systemIsChinese
     @Environment(\.colorScheme) private var colorScheme
     let matrix: CodexRadarMatrix
-    private let modelWidth: CGFloat = 76
+    var modelWidth: CGFloat = 76
     static func height(rowCount: Int) -> CGFloat { 20 + CGFloat(rowCount) * 24 }
 
     var body: some View {
@@ -288,7 +288,7 @@ struct CodexRadarTableView: View {
     }
 }
 
-private enum RadarQualityStyle {
+enum RadarQualityStyle {
     static let accent = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(calibratedRed: 0.32, green: 0.80, blue: 0.84, alpha: 1)

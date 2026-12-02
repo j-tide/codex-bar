@@ -81,7 +81,13 @@ struct MenuBarView: View {
     private var contentBudget: CGFloat { max(0, popupAvailableHeight - chromeHeight - 1) }
 
     private var activityViewportHeight: CGFloat {
-        let top = platform == .codex ? max(taskSectionHeight, accountSectionHeight) : CGFloat(245)
+        let top: CGFloat
+        switch platform {
+        case .codex:
+            top = max(taskSectionHeight, accountSectionHeight)
+        case .antigravity:
+            top = antigravity.accounts.isEmpty && antigravity.login == .idle ? 156 : 245
+        }
         return min(top, contentBudget * 0.55)
     }
 
@@ -211,11 +217,6 @@ struct MenuBarView: View {
 
             // 底部操作栏
             HStack(alignment: .center, spacing: 0) {
-                PopupSegmentedChoice(choices: UsagePlatform.allCases, selection: $platform, minimumWidth: 54,
-                                     text: { $0.name }, accessibleName: { L.zh ? "查看 \($0.name)" : "View \($0.name)" })
-
-                Divider().frame(height: 14).padding(.horizontal, PopupSpacing.regular)
-
                 if platform == .codex {
                     HStack(spacing: PopupSpacing.regular) {
                         Button {
@@ -267,14 +268,9 @@ struct MenuBarView: View {
                         .focusable(false)
                         .help(L.importAccount)
                     }
-                } else {
-                    Button { AntigravitySwitchPrompt.add(to: antigravity) } label: {
-                        Label(L.zh ? "添加账号" : "Add account", systemImage: "person.badge.plus")
-                    }.disabled(antigravity.login != .idle)
-                        .buttonStyle(.borderless).font(.system(size: 12))
+                    Divider().frame(height: 14).padding(.horizontal, 12)
                 }
 
-                Divider().frame(height: 14).padding(.horizontal, 12)
                 PopupSegmentedChoice(choices: ["zh", "en"], selection: Binding(
                     get: { language.identity }, set: { language.selectChinese($0 == "zh") }
                 ), minimumWidth: 32, text: { $0 == "zh" ? "中" : "EN" },
@@ -453,6 +449,8 @@ struct MenuBarView: View {
                 Circle().fill(CodexStatusPalette.ok).frame(width: 6, height: 6)
                 Text(relativeTime(checked)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
+            PopupSegmentedChoice(choices: UsagePlatform.allCases, selection: $platform, minimumWidth: 54,
+                                 text: { $0.name }, accessibleName: { L.zh ? "查看 \($0.name)" : "View \($0.name)" })
             Button { Task { await refresh() } } label: {
                 HeaderRefreshGlyph(isRefreshing: selectedRefreshing)
             }

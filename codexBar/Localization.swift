@@ -375,7 +375,7 @@ enum L {
     }
     static var codexResetWindowFallback: String { zh ? "速蹬窗口已开启" : "Speedrun window is open" }
     static var codexResetWindowSourceHelp: String { zh ? "打开官方证据" : "Open official source" }
-    static var radarScoreTitle: String { zh ? "模型智商" : "Model intelligence" }
+    static var radarScoreTitle: String { zh ? "雷达分" : "Radar Score" }
     static var radarScoreExplanationTitle: String { zh ? "评分说明" : "About the score" }
     static var radarFourTasks: String { zh ? "四项评测" : "4 tasks" }
     static var radarTestWindow: String { zh ? "本轮测试" : "Test window" }
