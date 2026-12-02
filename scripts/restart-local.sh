@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PROJECT="codexBar.xcodeproj"
 SCHEME="codexBar"
 CONFIGURATION="Debug"
-DERIVED_DATA="/tmp/codexbar-derived"
+DERIVED_DATA="$ROOT_DIR/DerivedData"
+RUN_ROOT="$ROOT_DIR/build/local-run"
 APP_NAME="codexAppBar.app"
 PROCESS_NAME="codexAppBar"
+HELPER_PROCESS_NAME="CodexAppBarNotifier"
 BUILD_ONLY=0
 RUN_ONLY=0
 CLEAN=0
@@ -20,16 +24,20 @@ Options:
   --project PATH       xcodeproj path (default: codexBar.xcodeproj)
   --scheme NAME        scheme name (default: codexBar)
   --config CONFIG      build configuration (default: Debug)
-  --derived-data PATH  derivedData path (default: /tmp/codexbar-derived)
+  --derived-data PATH  build directory (default: <repository>/DerivedData)
   --build-only         only run xcodebuild, do not open app
-  --run-only           only kill and open the existing built app
+  --run-only           validate and launch a copy of the existing built app
   --clean              pass `clean build` before compile
   --skip-kill          do not kill existing app process
   -h, --help           show this help
 
 Note:
-  The build output is expected at:
+  Relative build directories are resolved from the repository root.
+  Build output is expected at:
   <derived-data>/Build/Products/<CONFIG>/<app-name>
+  Each launch uses a validated, independent copy under:
+  <repository>/build/local-run/run.XXXXXX/<app-name>
+  Keep these copies while their app or notification helper is running.
 EOF
 }
 
@@ -84,8 +92,9 @@ if [[ "$BUILD_ONLY" == "1" && "$RUN_ONLY" == "1" ]]; then
   exit 2
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+if [[ "$DERIVED_DATA" != /* ]]; then
+  DERIVED_DATA="$ROOT_DIR/$DERIVED_DATA"
+fi
 APP_PATH="$DERIVED_DATA/Build/Products/$CONFIGURATION/$APP_NAME"
 
 run_build() {
@@ -102,27 +111,54 @@ run_build() {
   (cd "$ROOT_DIR" && "${build_target[@]}")
 }
 
-run_app() {
-  if [[ -d "$APP_PATH" ]]; then
-    if [[ "$SKIP_KILL" == "0" ]]; then
-      pkill -x "$PROCESS_NAME" || true
-      sleep 0.5
-    fi
+validate_app() {
+  local app_path="$1"
+  local hook_path="$app_path/Contents/Resources/codexbar-session-status-hook.py"
+  if [[ ! -r "$app_path/Contents/Info.plist" ||
+        ! -x "$app_path/Contents/MacOS/$PROCESS_NAME" ||
+        ! -r "$hook_path" || ! -s "$hook_path" ]]; then
+    echo "App bundle is incomplete: $app_path" >&2
+    echo "Rebuild without --run-only before restarting; the current app was left running." >&2
+    return 1
+  fi
+  if ! /usr/bin/plutil -lint "$app_path/Contents/Info.plist" >/dev/null ||
+     ! /usr/bin/codesign --verify --deep --strict "$app_path"; then
+    echo "App bundle validation failed: $app_path" >&2
+    echo "Rebuild without --run-only before restarting; the current app was left running." >&2
+    return 1
+  fi
+}
 
-    echo ">> Open: $APP_PATH"
-    open -n "$APP_PATH"
-    sleep 1
-    pgrep -x "$PROCESS_NAME" || true
-    exit 0
+run_app() {
+  validate_app "$APP_PATH"
+  mkdir -p "$RUN_ROOT"
+  local run_directory
+  run_directory="$(mktemp -d "$RUN_ROOT/run.XXXXXX")"
+  local run_app_path="$run_directory/$APP_NAME"
+  # Never run from build output: temporary cleanup and clean builds can remove
+  # resources while the executable stays alive. Unique copies also protect
+  # earlier instances when --skip-kill is used.
+  if ! /usr/bin/ditto "$APP_PATH" "$run_app_path" || ! validate_app "$run_app_path"; then
+    rm -rf "$run_directory"
+    echo "Could not prepare a complete runtime copy; the current app was left running." >&2
+    return 1
   fi
 
-  echo "Built app not found: $APP_PATH" >&2
-  echo "Run build first or set --run-only to false when needed." >&2
-  exit 1
+  if [[ "$SKIP_KILL" == "0" ]]; then
+    pkill -x "$PROCESS_NAME" || true
+    sleep 0.5
+    pkill -x "$HELPER_PROCESS_NAME" || true
+  fi
+
+  echo ">> Open: $run_app_path"
+  open -n "$run_app_path"
+  sleep 1
+  pgrep -x "$PROCESS_NAME" || true
 }
 
 if [[ "$RUN_ONLY" == "1" ]]; then
   run_app
+  exit 0
 fi
 
 run_build
