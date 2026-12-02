@@ -29,4 +29,25 @@ struct GeminiRadarTests {
         #expect(matrix.rows[1].cell(for: "low")?.score == 0)
         #expect(matrix.rankedCellIDs == ["carbon-medium", "argon-low"])
     }
+
+    @MainActor @Test func keepsLastGoodRoundWhenSourceChangesOrGoesOffline() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("round.json")
+        var fail = false
+        let service = GeminiRadarService(cacheURL: url) {
+            if fail { return Data("{}".utf8) }
+            return Self.sample
+        }
+        await service.refresh()
+        #expect(service.report?.round.id == "sample")
+        fail = true
+        await service.refresh()
+        #expect(service.lastError != nil)
+        #expect(service.report?.round.id == "sample")
+        let reopened = GeminiRadarService(cacheURL: url, fetch: { throw URLError(.notConnectedToInternet) })
+        await reopened.refresh()
+        #expect(reopened.report?.round.id == "sample")
+        #expect(reopened.lastError != nil)
+    }
 }

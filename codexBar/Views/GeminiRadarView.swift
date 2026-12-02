@@ -1,6 +1,23 @@
 import AppKit
 import SwiftUI
 
+struct GeminiRadarView: View {
+    @Environment(\.popupLiveUpdates) private var liveUpdates
+    @ObservedObject var service = GeminiRadarService.shared
+
+    var body: some View {
+        GeminiRadarContent(report: service.report, refreshing: service.isRefreshing, error: service.lastError,
+                           refresh: { Task { await service.refresh() } })
+            .task {
+                guard liveUpdates else { return }
+                while !Task.isCancelled {
+                    await service.refresh(force: false)
+                    do { try await Task.sleep(for: .seconds(900)) } catch { return }
+                }
+            }
+    }
+}
+
 extension GeminiRadarRound {
     @MainActor var matrix: CodexRadarMatrix {
         var efforts: [String] = []
