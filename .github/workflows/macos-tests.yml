@@ -1,0 +1,20 @@
+name: macOS tests
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: macos-tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test macOS app
+        run: >-
+          xcodebuild test -quiet -project codexBar.xcodeproj -scheme codexBar
+          -destination 'platform=macOS' -parallel-testing-enabled NO
+          CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+      - name: Test local contracts and Codex hook
+        run: python3 -m unittest discover -s tests

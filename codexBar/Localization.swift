@@ -38,7 +38,7 @@ final class LanguageSettings: ObservableObject {
 /// Bilingual string helper — detects system language at runtime, with user override.
 enum L {
     /// nil only appears for legacy preferences; UI always stores a concrete language.
-    static var languageOverride: Bool? {
+    nonisolated static var languageOverride: Bool? {
         get {
             let d = UserDefaults.standard
             guard d.object(forKey: "languageOverride") != nil else { return nil }
@@ -53,12 +53,12 @@ enum L {
         }
     }
 
-    static var zh: Bool {
+    nonisolated static var zh: Bool {
         if let override = languageOverride { return override }
         return systemIsChinese
     }
 
-    static var systemIsChinese: Bool {
+    nonisolated static var systemIsChinese: Bool {
         let lang = Locale.current.language.languageCode?.identifier ?? ""
         return lang.hasPrefix("zh")
     }
