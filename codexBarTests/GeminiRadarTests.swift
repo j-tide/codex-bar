@@ -50,4 +50,23 @@ struct GeminiRadarTests {
         #expect(reopened.report?.round.id == "sample")
         #expect(reopened.lastError != nil)
     }
+
+    @MainActor @Test func changingPagesDoesNotDiscardAnInFlightPublicRound() async {
+        var waiting: CheckedContinuation<Data, Never>?
+        var calls = 0
+        let service = GeminiRadarService(cacheURL: nil, fetch: {
+            calls += 1
+            return await withCheckedContinuation { waiting = $0 }
+        })
+        let original = Task { await service.refresh() }
+        while waiting == nil { await Task.yield() }
+        original.cancel()
+        let reopened = Task { await service.refresh(force: false) }
+        waiting?.resume(returning: Self.sample)
+        await original.value
+        await reopened.value
+        #expect(calls == 1)
+        #expect(service.report?.round.id == "sample")
+        #expect(!service.isRefreshing)
+    }
 }
