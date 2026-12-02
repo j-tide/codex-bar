@@ -7,6 +7,10 @@ struct TokenStatsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L.tokenTotal).font(.system(size: 13, weight: .medium))
+                Spacer()
+            }
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     if let stat = service.stat {
@@ -16,8 +20,8 @@ struct TokenStatsView: View {
                         Text(service.loading ? (L.zh ? "正在读取…" : "Loading…") : (L.zh ? "暂无用量数据" : "Usage unavailable"))
                             .font(.system(size: 12)).foregroundStyle(.secondary).frame(height: 28)
                     }
-                    Text("\(service.range.label) · \(L.tokenTotal)").font(.system(size: 10)).foregroundStyle(.secondary)
-                        .help(L.zh ? "按本地日期累计的输入与输出 Token，包含缓存输入；统计此设备的 Codex 会话" : "Input and output tokens by local date, including cached input; Codex sessions on this device")
+                    Text("\(service.range.label) · \(service.platform.name)").font(.system(size: 10)).foregroundStyle(.secondary)
+                        .help(L.zh ? "本机 \(service.platform.name) 会话，按本地日历统计输入、缓存与输出。" : "Local \(service.platform.name) sessions, including input, cache and output by calendar date.")
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 5) {
@@ -39,7 +43,12 @@ struct TokenStatsView: View {
                 Text(L.zh ? "固定时间范围" : "Fixed date ranges")
                     .font(.system(size: 8)).foregroundStyle(.secondary)
             }
-            TokenUsageHistoryView(daily: service.daily)
+            if service.stat != nil {
+                TokenUsageHistoryView(daily: service.daily)
+                if service.readFailed { Text(L.zh ? "上次成功读取的用量" : "Last successful usage reading").font(.caption2).foregroundStyle(.secondary) }
+            } else {
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .task {

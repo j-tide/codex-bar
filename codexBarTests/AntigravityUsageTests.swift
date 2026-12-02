@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import codexAppBar
 
@@ -19,6 +21,20 @@ struct AntigravityUsageTests {
         #expect(AntigravityUsageEvent.decode(Self.line(fields: #""model_id":"sample""#))?.total == nil)
         #expect(AntigravityUsageEvent.decode(Self.line(fields: #""output_tokens":0"#))?.total == 0)
         #expect(AntigravityUsageEvent.decode(Self.line(fields: #""output_tokens":-1"#))?.total == nil)
+    }
+
+    @MainActor @Test func bothNativeCardsUseTheirOwnPlatformAndFitOneColumn() {
+        for platform in UsagePlatform.allCases {
+            let service = TokenStatsService(platform: platform)
+            service.stat = .init(threadCount: 2, totalTokens: 42)
+            let view = TokenStatsView(service: service).environmentObject(LanguageSettings.shared)
+                .environment(\.popupLiveUpdates, false).frame(width: PopupLayout.columnWidth, height: 250)
+            let host = NSHostingView(rootView: view)
+            let nativeWidth = host.fittingSize.width
+            #expect(abs(nativeWidth - PopupLayout.columnWidth) <= 0.5)
+            #expect(host.fittingSize.height == 250)
+        }
+        #expect(TokenStatsService.shared !== TokenStatsService.antigravity)
     }
 
     @Test func readsEachDesktopRequestOnceAcrossDaysAndPartialWrites() throws {
