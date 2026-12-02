@@ -39,3 +39,13 @@
 | 2026-12-02 · `2aa3586` | [PR #13 最新 CI](https://github.com/j-tide/codex-bar/actions/runs/46831654996) | `test`、`build` 通过。 |
 | 2026-12-02 · `f3711f7` | [PR #15 最新 CI](https://github.com/j-tide/codex-bar/actions/runs/46831659539) | `test` 通过，末尾的 18 项 Python 测试通过。 |
 | 2026-12-02 · `7e389e4` | [PR #16 最新 CI](https://github.com/j-tide/codex-bar/actions/runs/46831669626) | 202 项 XCTest、38 项 Swift Testing、18 项 Python 测试通过，Release 验收包成功上传。 |
+
+## 下游分支复查
+
+PR #23、#22、#24 从修复前的分支继续开发，最新红灯来自同一组动效回归。沿 PR 的基础分支顺序同步已有修复后，三个分支各自的 16 项本地 Python 测试和最新远端 `build`、`test` 均通过。
+
+| PR | 修复提交 | 最新 CI |
+| --- | --- | --- |
+| #23 | `65e6641` | [通过](https://github.com/j-tide/codex-bar/actions/runs/46835681087) |
+| #22 | `cf58e14` | [通过](https://github.com/j-tide/codex-bar/actions/runs/46835699837) |
+| #24 | `611a9ba` | [通过](https://github.com/j-tide/codex-bar/actions/runs/46836173551) |
