@@ -4,6 +4,7 @@ import SwiftUI
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
     @State private var inspectedID: String?
+    @State private var authorizationCode = ""
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
     @ObservedObject private var amount = QuotaDisplaySettings.shared
     @Environment(\.popupLiveUpdates) private var liveUpdates
@@ -16,7 +17,7 @@ struct AntigravityPanel: View {
                     Text(L.zh ? "通过 Antigravity 官方 Google 登录添加账号，完成后核对桌面身份。" : "Use Antigravity’s Google sign-in, then check the account in the desktop app.")
                         .font(.caption).foregroundStyle(.secondary)
                     if store.login == .idle {
-                        Button(L.zh ? "添加 Google 账号" : "Add Google account") { Task { await store.begin(.add) } }
+                        Button(L.zh ? "添加 Google 账号" : "Add Google account") { AntigravitySwitchPrompt.add(to: store) }
                     }
                     loginStatus
                 }.padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -29,6 +30,10 @@ struct AntigravityPanel: View {
             }
         }
         .task { if liveUpdates, !store.accounts.isEmpty { await store.checkDesktop(interactive: false) } }
+        .onChange(of: store.login) { _, stage in
+            if case .waiting(_, .authorizationCode) = stage {} else { authorizationCode = "" }
+        }
+        .onDisappear { authorizationCode = "" }
     }
 
     private var inspected: AntigravityAccount? {
@@ -101,7 +106,7 @@ struct AntigravityPanel: View {
             HStack {
                 Text(L.zh ? "Antigravity 账号" : "Antigravity accounts").font(.system(size: 13, weight: .medium))
                 Spacer()
-                Button { Task { await store.begin(.add) } } label: { Image(systemName: "person.badge.plus") }
+                Button { AntigravitySwitchPrompt.add(to: store) } label: { Image(systemName: "person.badge.plus") }
                     .buttonStyle(.borderless).disabled(store.login != .idle).accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
             }
             loginStatus
@@ -140,10 +145,24 @@ struct AntigravityPanel: View {
         case .starting: Text(L.zh ? "正在打开桌面账号设置…" : "Opening desktop account settings…").font(.caption2)
         case .waiting(let intent, let step):
             let target = switch intent { case .add: (L.zh ? "新账号" : "the new account"); case .activate(let id): id.email }
-            Text(step == .browser
-                 ? (L.zh ? "请在 Google 页面登录 \(target)，等待桌面确认。" : "Sign in to \(target) on Google, then wait for desktop confirmation.")
-                 : (L.zh ? "请在 Antigravity 完成切换，等待核对 \(target)。" : "Complete the switch in Antigravity to verify \(target)."))
+            let guidance = switch step {
+            case .authorizationCode: (L.zh ? "等待回填授权码。请将浏览器给出的授权码填回发起登录的官方窗口。" : "Waiting for the authorization code. Paste the browser’s code back into the official window that started sign-in.")
+            case .browser: (L.zh ? "请在 Google 页面登录 \(target)，等待桌面确认。" : "Sign in to \(target) on Google, then wait for desktop confirmation.")
+            case .needsDesktop, .selected: (L.zh ? "等待 Antigravity 桌面核对 \(target)。" : "Waiting for the desktop to confirm \(target).")
+            }
+            Text(guidance)
                 .font(.caption2).foregroundStyle(.secondary)
+            if step == .authorizationCode {
+                HStack {
+                    SecureField(L.zh ? "一次性授权码" : "Authorization code", text: $authorizationCode).onSubmit(submitCode)
+                    Button(L.zh ? "提交授权码" : "Submit code", action: submitCode)
+                        .disabled(authorizationCode.isEmpty || store.sendingCode)
+                }
+            }
+            if step == .browser || step == .authorizationCode || step == .needsDesktop {
+                Button(L.zh ? "回官方窗口填写授权码" : "Enter code in official window") { Task { await store.openAuthorizationCode() } }
+                    .buttonStyle(.borderless).font(.caption)
+            }
         }
         if let issue = store.problem {
             Text(issue).font(.caption2).foregroundStyle(.secondary)
@@ -160,5 +179,11 @@ struct AntigravityPanel: View {
                 Button(L.cancel) { store.cancel() }.buttonStyle(.borderless)
             }
         }.font(.caption2)
+    }
+
+    private func submitCode() {
+        let value = authorizationCode
+        authorizationCode = ""
+        Task { await store.submitAuthorizationCode(value) }
     }
 }

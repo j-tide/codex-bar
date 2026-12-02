@@ -2,6 +2,18 @@ import AppKit
 
 @MainActor
 enum AntigravitySwitchPrompt {
+    static func add(to store: AntigravityStore) {
+        if !store.accounts.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = L.zh ? "添加另一个 Google 账号？" : "Add another Google account?"
+            alert.informativeText = L.zh ? "如果桌面只支持单次登录，将先退出当前账号，再打开 Google 登录。进行中的会话可能受到影响。" : "If the desktop supports one login at a time, it will sign out before starting Google sign-in. Active sessions may be affected."
+            alert.addButton(withTitle: L.cancel)
+            alert.addButton(withTitle: L.zh ? "继续添加" : "Continue")
+            guard PopupModalPresenter.run({ alert.runModal() }) == .alertSecondButtonReturn else { return }
+        }
+        Task { await store.begin(.add) }
+    }
+
     static func request(_ account: AntigravityAccount, decide: (AntigravityAccount) -> Bool = confirm,
                         perform: () -> Void) {
         guard decide(account) else { return }
@@ -12,8 +24,8 @@ enum AntigravitySwitchPrompt {
         let alert = NSAlert()
         alert.messageText = L.zh ? "切换 Antigravity 桌面账号？" : "Switch the Antigravity desktop account?"
         alert.informativeText = L.zh
-            ? "目标账号为 \(account.email)。系统可能要求在浏览器重新登录 Google。桌面登录变更也可能影响共享登录的本机 CLI 或 IDE。"
-            : "Switch to \(account.email). Google may require browser sign-in. Local CLI or IDE sessions sharing this sign-in may also be affected."
+            ? "目标账号为 \(account.email)。单账号桌面将先退出当前登录，再在浏览器登录 Google。共用登录的本机 CLI 和 IDE 可能受到影响。"
+            : "Switch to \(account.email). A single-account desktop signs out before browser sign-in. Other local CLI or IDE sessions sharing this sign-in may be affected."
         alert.addButton(withTitle: L.cancel)
         alert.addButton(withTitle: L.zh ? "切换桌面账号" : "Switch desktop account")
         return PopupModalPresenter.run { alert.runModal() } == .alertSecondButtonReturn

@@ -264,7 +264,7 @@ struct MenuBarView: View {
                         .help(L.importAccount)
                     }
                 } else {
-                    Button { Task { await antigravity.begin(.add) } } label: {
+                    Button { AntigravitySwitchPrompt.add(to: antigravity) } label: {
                         Label(L.zh ? "添加账号" : "Add account", systemImage: "person.badge.plus")
                     }.disabled(antigravity.login != .idle)
                         .buttonStyle(.borderless).font(.system(size: 12))

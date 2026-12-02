@@ -10,6 +10,12 @@ actor TestAntigravityDesktop: AntigravityAccountSurface {
     init(_ evidence: AntigravitySessionEvidence) { self.evidence = evidence }
     func observe(interactive: Bool) async throws -> AntigravitySessionEvidence { evidence }
     func show(_ value: AntigravitySessionEvidence) { evidence = value }
+    var submittedCodes = 0
+    func focusAuthorizationCode() async throws -> Bool { evidence == .authorizationCode }
+    func submitAuthorizationCode(_ code: String) async throws {
+        guard evidence == .authorizationCode, code == "isolation-fixture" else { throw NativeAntigravityError.needsLogin }
+        submittedCodes += 1
+    }
     func deferNext() { block = true }
     func resume() { deferred?.resume(returning: .browser); deferred = nil }
     func beginLogin(target: AntigravityLoginIdentity?, replacing: AntigravityLoginIdentity?) async throws -> AntigravityLoginStep {

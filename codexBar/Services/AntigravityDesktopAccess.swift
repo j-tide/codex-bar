@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import Security
 
 nonisolated struct AntigravityScreenItem: Sendable {
     let role: String
@@ -16,6 +17,11 @@ nonisolated struct AntigravityScreen: Sendable {
     func button(_ names: [String]) -> Int? {
         items.firstIndex { $0.actionable && $0.matches(names) }
     }
+    func accountButton(_ names: [String]) -> Int? {
+        items.firstIndex { item in item.actionable && item.labels.contains { label in
+            label.components(separatedBy: .newlines).contains { AntigravityAccountLabels.matches($0, names) }
+        } }
+    }
     func index(_ names: [String]) -> Int? { items.firstIndex { $0.matches(names) } }
     var isSettings: Bool {
         index(AntigravityAccountLabels.account) != nil &&
@@ -27,8 +33,13 @@ nonisolated struct AntigravityScreen: Sendable {
             $0.labels.contains { AntigravityAccountLabels.labeledEmail($0) != nil }
         }
     }
+    var modelQuotaVisible: Bool {
+        let lines = items.flatMap(\.labels).map { $0.lowercased() }
+        return lines.contains { $0.contains("limit remaining") || $0.contains("额度剩余") || $0.contains("剩余额度") }
+    }
 
     var evidence: AntigravitySessionEvidence {
+        if authorizationCodeIndex != nil { return .authorizationCode }
         guard isAccountPage else {
             return button(AntigravityAccountLabels.login) != nil ? .signedOut : .unavailable
         }
@@ -46,11 +57,17 @@ nonisolated struct AntigravityScreen: Sendable {
         guard identities.count == 1, let identity = identities.first else { return .unavailable }
         return .signedIn(identity)
     }
+
+    var authorizationCodeIndex: Int? {
+        items.firstIndex { ($0.role == "AXTextField" || $0.role == "AXSecureTextField") && $0.matches(AntigravityAccountLabels.codeField) }
+    }
 }
 
 actor AntigravityDesktopAccess: AntigravityAccountSurface {
     static let shared = AntigravityDesktopAccess()
-    private static let identifier = "com.google.antigravity"
+    private let identifier: String
+    private var loginProcess: pid_t?
+    init(bundleIdentifier: String = "com.google.antigravity") { identifier = bundleIdentifier }
     private struct Frame {
         let view: AntigravityScreen
         let elements: [AXUIElement]
@@ -64,7 +81,9 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
 
     func beginLogin(target: AntigravityLoginIdentity?, replacing: AntigravityLoginIdentity?) async throws -> AntigravityLoginStep {
         guard let application = try await desktop(open: true) else { throw NativeAntigravityError.missingDesktop }
+        loginProcess = application.processIdentifier
         var frame = try await accountFrame(application, navigate: true)
+        if frame.view.evidence == .authorizationCode { return .authorizationCode }
         if let target, frame.view.evidence == .signedIn(target) { return .selected }
         if case .signedIn(let observed) = frame.view.evidence, let replacing, observed != replacing {
             throw NativeAntigravityError.identityChanged
@@ -72,9 +91,9 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         if frame.view.isAccountPage, let chooser = frame.view.button(AntigravityAccountLabels.chooser) {
             try press(frame.elements[chooser])
             frame = try await wait(application) { screen in
-                screen.button(AntigravityAccountLabels.add) != nil || target.flatMap { screen.button([$0.email]) } != nil
+                screen.button(AntigravityAccountLabels.add) != nil || target.flatMap { screen.accountButton([$0.email]) } != nil
             }
-            if let target, let choice = frame.view.button([target.email]) { try press(frame.elements[choice]); return .selected }
+            if let target, let choice = frame.view.accountButton([target.email]) { try press(frame.elements[choice]); return .selected }
             if let add = frame.view.button(AntigravityAccountLabels.add) { try press(frame.elements[add]); return .browser }
             return .needsDesktop
         }
@@ -95,6 +114,42 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
             return .browser
         }
         return .needsDesktop
+    }
+
+    func focusAuthorizationCode() async throws -> Bool {
+        guard let app = try await desktop(open: true) else { throw NativeAntigravityError.missingDesktop }
+        let frame = try read(app)
+        guard let index = frame.view.authorizationCodeIndex else { return false }
+        AXUIElementSetAttributeValue(frame.elements[index], kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        return true
+    }
+
+    func submitAuthorizationCode(_ code: String) async throws {
+        guard let app = try await desktop(open: false), loginProcess == app.processIdentifier,
+              Self.isGoogleDesktop(app.processIdentifier) else { throw NativeAntigravityError.accountView }
+        let frame = try read(app)
+        guard let index = frame.view.authorizationCodeIndex,
+              let submit = frame.view.button(["Submit authorization code","Submit code","Verify code","Submit","Continue","提交授权码","提交","继续"]) else {
+            throw NativeAntigravityError.needsLogin
+        }
+        try Task.checkCancellation()
+        let field = frame.elements[index]
+        guard AXUIElementSetAttributeValue(field,kAXValueAttribute as CFString,code as CFString) == .success else { throw NativeAntigravityError.needsLogin }
+        do { try press(frame.elements[submit]) }
+        catch {
+            AXUIElementSetAttributeValue(field,kAXValueAttribute as CFString,"" as CFString)
+            throw error
+        }
+    }
+
+    private static func isGoogleDesktop(_ pid: pid_t) -> Bool {
+        var guest: SecCode?
+        var requirement: SecRequirement?
+        let attributes = [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary
+        let rule = "anchor apple generic and identifier \"com.google.antigravity\" and certificate leaf[subject.OU] = \"EQHXZ8M8AV\"" as CFString
+        guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guest) == errSecSuccess, let guest,
+              SecRequirementCreateWithString(rule, [], &requirement) == errSecSuccess, let requirement else { return false }
+        return SecCodeCheckValidity(guest, [], requirement) == errSecSuccess
     }
 
     func visibleModels(open: Bool) async throws -> AntigravityScreen {
@@ -131,16 +186,17 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
 
     private func desktop(open: Bool) async throws -> NSRunningApplication? {
         guard AXIsProcessTrusted() else { throw NativeAntigravityError.accessibility }
-        let app = await MainActor.run { NSRunningApplication.runningApplications(withBundleIdentifier: Self.identifier).first }
+        let target = identifier
+        let app = await MainActor.run { NSRunningApplication.runningApplications(withBundleIdentifier: target).first }
         if let app {
             if open { _ = await MainActor.run { app.activate(options: []) } }
             return app
         }
         guard open else { return nil }
-        return try await Self.launch()
+        return try await Self.launch(target)
     }
 
-    @MainActor private static func launch() async throws -> NSRunningApplication {
+    @MainActor private static func launch(_ identifier: String) async throws -> NSRunningApplication {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) else { throw NativeAntigravityError.missingDesktop }
         return try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
@@ -188,7 +244,14 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         func walk(_ element: AXUIElement, _ depth: Int) {
             guard depth < 48, rows.count < 2200, visited.insert(element).inserted else { return }
             let role = value(element,kAXRoleAttribute) as? String ?? ""
-            guard !["AXTextArea","AXTextField","AXSecureTextField","AXDocument","AXTable","AXOutline"].contains(role) else { return }
+            if role == "AXTextField" || role == "AXSecureTextField" {
+                let labels = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].compactMap { value(element,$0) as? String }
+                if labels.contains(where: { AntigravityAccountLabels.matches($0, AntigravityAccountLabels.codeField) }) {
+                    rows.append(.init(role: role, labels: labels, actionable: false, selected: false)); elements.append(element)
+                }
+                return
+            }
+            guard !["AXTextArea","AXTable","AXOutline"].contains(role) else { return }
             let title = value(element,kAXTitleAttribute) as? String
             let desc = value(element,kAXDescriptionAttribute) as? String
             let help = pressableRoles.contains(role) ? value(element,kAXHelpAttribute) as? String : nil

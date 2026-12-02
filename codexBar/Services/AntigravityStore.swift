@@ -17,6 +17,7 @@ final class AntigravityStore: ObservableObject {
     @Published private(set) var login = Login.idle
     @Published private(set) var problem: String?
     @Published private(set) var refreshing = false
+    @Published private(set) var sendingCode = false
     private let library: AntigravityAccountLibrary
     private let desktop: any AntigravityAccountSurface
     private let now: () -> Date
@@ -98,6 +99,10 @@ final class AntigravityStore: ObservableObject {
             let observation = try await desktop.observe(interactive: interactive)
             guard sequence == generation, readSequence == read, !Task.isCancelled else { return }
             switch observation {
+            case .authorizationCode:
+                if let intent = login.intent { login = .waiting(intent, .authorizationCode) }
+                verified = nil
+                verifiedAt = nil
             case .signedIn(let identity):
                 if case .activate(let wanted) = login.intent, wanted != identity {
                     if interactive { problem = L.zh ? "桌面仍显示 \(identity.email)，目标账号尚未生效。" : "Desktop still shows \(identity.email). The target account is pending." }
@@ -135,6 +140,32 @@ final class AntigravityStore: ObservableObject {
         poll = nil
     }
 
+    func openAuthorizationCode() async {
+        guard let intent = login.intent else { return }
+        let sequence = generation
+        do {
+            let found = try await desktop.focusAuthorizationCode()
+            if generation == sequence, found { login = .waiting(intent, .authorizationCode) }
+        } catch { if generation == sequence { problem = error.localizedDescription } }
+    }
+
+    func submitAuthorizationCode(_ input: String) async {
+        guard case .waiting(let intent, .authorizationCode) = login, !sendingCode else { return }
+        let code = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty, code.utf8.count <= 4096, code.rangeOfCharacter(from: .controlCharacters) == nil else { return }
+        let sequence = generation
+        sendingCode = true
+        defer { if sequence == generation { sendingCode = false } }
+        do {
+            try await desktop.submitAuthorizationCode(code)
+            guard sequence == generation, login.intent == intent else { return }
+            login = .waiting(intent, .selected)
+            await checkDesktop(interactive: false)
+        } catch {
+            if sequence == generation { problem = L.zh ? "未能在原登录窗口提交授权码，请在官方窗口中填写。" : "Enter the code in the original sign-in window to complete authorization." }
+        }
+    }
+
     func cancel() {
         guard login.intent != nil else { return }
         invalidate()
@@ -169,6 +200,7 @@ final class AntigravityStore: ObservableObject {
         poll?.cancel()
         poll = nil
         refreshing = false
+        sendingCode = false
         startingIdentity = nil
     }
 

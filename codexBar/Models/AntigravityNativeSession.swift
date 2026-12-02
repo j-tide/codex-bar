@@ -13,6 +13,7 @@ nonisolated struct AntigravityLoginIdentity: Hashable, Codable, Sendable {
 nonisolated enum AntigravitySessionEvidence: Equatable, Sendable {
     case signedIn(AntigravityLoginIdentity)
     case signedOut
+    case authorizationCode
     case unavailable
 }
 
@@ -20,11 +21,14 @@ nonisolated enum AntigravityLoginStep: Equatable, Sendable {
     case selected
     case browser
     case needsDesktop
+    case authorizationCode
 }
 
 nonisolated protocol AntigravityAccountSurface: Sendable {
     func observe(interactive: Bool) async throws -> AntigravitySessionEvidence
     func beginLogin(target: AntigravityLoginIdentity?, replacing: AntigravityLoginIdentity?) async throws -> AntigravityLoginStep
+    func focusAuthorizationCode() async throws -> Bool
+    func submitAuthorizationCode(_ code: String) async throws
 }
 
 nonisolated enum NativeAntigravityError: LocalizedError, Equatable {
@@ -51,6 +55,7 @@ nonisolated enum AntigravityAccountLabels {
     static let chooser = ["Switch account","Switch accounts","Change account","Choose an account","切换账号","切换帐号","切换账户","选择账号","选择帐号","选择账户"]
     static let add = ["Add account","Add another account","Use another account","添加账号","添加帐号","添加账户","使用其他账号","使用其他帐号"]
     static let login = ["Sign in","Sign in with Google","Continue with Google","Google OAuth","Log in","登录","登入","使用 Google 登录","通过 Google 继续","使用 Google 账号登录"]
+    static let codeField = ["Authorization code", "Paste authorization code", "Enter authorization code", "Paste the authorization code here", "Enter the code from your browser", "授权码", "粘贴授权码", "输入授权码", "粘贴浏览器中的授权码"]
     static let logout = ["Sign out","Log out","Sign out of Antigravity","退出登录","登出","注销账号"]
     static let identity = ["Signed in as","Logged in as","Account email","Email address","当前账号","当前账户","登录邮箱","电子邮件地址"]
 
