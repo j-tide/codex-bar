@@ -30,7 +30,11 @@ struct AntigravityLoopbackTests {
         let client = try store.configuredClient()
         let unauthorized = try AntigravityToolsClient(port: port, key: "wrong-fixture")
         await #expect(throws: AntigravityToolsError.unauthorized) { try await unauthorized.accounts() }
-        let switcher = AntigravityDesktopSwitch(desktopOwnsPort: { $0 == port })
+        #expect(await !AntigravityDesktopSwitch.ownsListener(port: port, processes: [ProcessInfo.processInfo.processIdentifier]))
+        let serverPID = server.processIdentifier
+        let switcher = AntigravityDesktopSwitch(desktopOwnsPort: { candidate in
+            await AntigravityDesktopSwitch.ownsListener(port: candidate, processes: [serverPID])
+        })
         struct Desktop: Decodable { let id: String; let switches: Int }
         func desktop() async throws -> Desktop {
             try JSONDecoder().decode(Desktop.self, from: await client.data(["fixture", "desktop"]))
