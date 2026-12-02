@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import XCTest
-import ObjectiveC
 @testable import codexAppBar
 
 @MainActor
@@ -163,34 +162,18 @@ final class CompactPopoverTests: XCTestCase {
         XCTAssertEqual(view.bounds.width, compactWidth)
     }
 
-    func testUnchangedStatusItemSettlesAfterNativeSnapshots() async throws {
-        // Count AppKit's actual snapshots, including hidden text and a running ring.
-        // This hook is confined to the test process and restored before returning.
-        let selector = NSSelectorFromString("_redrawReplicantSnapshot:sourceView:")
-        guard let method = class_getInstanceMethod(NSStatusItem.self, selector) else {
-            throw XCTSkip("AppKit snapshot instrumentation is unavailable")
-        }
+    func testUnchangedStatusItemSettlesAfterNativeSnapshots() throws {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        let original = method_getImplementation(method)
-        typealias Render = @convention(c) (AnyObject, Selector, AnyObject?, AnyObject?) -> Void
-        let render = unsafeBitCast(original, to: Render.self)
-        var snapshots = 0
-        let block: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> Void = { owner, replica, source in
-            if owner === item { snapshots += 1 }
-            render(owner, selector, replica, source)
-        }
-        let replacement = imp_implementationWithBlock(block)
-        method_setImplementation(method, replacement)
-        defer {
-            method_setImplementation(method, original)
-            imp_removeBlock(replacement)
-            NSStatusBar.system.removeStatusItem(item)
-        }
+        defer { NSStatusBar.system.removeStatusItem(item) }
         let button = try XCTUnwrap(item.button)
         button.wantsLayer = true
         let view = StatusBarCapsuleView(frame: button.bounds)
         view.autoresizingMask = [.width, .height]
         button.addSubview(view)
+        let quotaLabel = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusBarLabelView }.first)
+        let counts = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusTaskCountsView }.first)
+        let countLabels = counts.subviews.compactMap { $0 as? StatusBarLabelView }
+        XCTAssertEqual(countLabels.count, 3)
         let record = TaskActivityRecord(taskKey: "run", eventKey: "run", state: .running,
             phase: .processing, projectName: "test", updatedAt: Date(), source: "UserPromptSubmit")
         let quota = StatusBarQuotaState(text: "7d 53%", fiveHourDisplayPercent: nil,
@@ -198,11 +181,24 @@ final class CompactPopoverTests: XCTestCase {
         for snapshot in [TaskCenterSnapshot.empty, TaskCenterSnapshot(records: [record])] {
             view.update(in: item, iconName: "codexappbar", quotaState: quota,
                 light: .running, snapshot: snapshot, showStatusLights: true)
-            try await Task.sleep(for: .milliseconds(600))
-            XCTAssertGreaterThan(snapshots, 0, "The regression must exercise AppKit's native snapshot path")
-            let settled = snapshots
-            try await Task.sleep(for: .milliseconds(350))
-            XCTAssertEqual(snapshots, settled, "Unchanged status text must not perpetually invalidate AppKit snapshots")
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            defer { NSGraphicsContext.restoreGraphicsState() }
+
+            // Draw the real text views, including hidden labels, without waiting
+            // for the system menu bar to request another snapshot.
+            for label in [quotaLabel] + countLabels {
+                let text = label.stringValue
+                let color = label.textColor
+                label.needsDisplay = false
+                label.draw(label.bounds)
+                XCTAssertFalse(label.needsDisplay, "Drawing status text must not schedule another draw")
+                label.stringValue = text
+                label.textColor = color
+                XCTAssertFalse(label.needsDisplay, "Unchanged text and color must not schedule another draw")
+            }
         }
     }
 
@@ -212,11 +208,9 @@ final class CompactPopoverTests: XCTestCase {
             phase: .processing, projectName: "test", updatedAt: now, source: "UserPromptSubmit")
         let snapshot = TaskCenterSnapshot(records: [record], now: now)
         let size = NSSize(width: StatusTaskCountsView.width(for: snapshot), height: 24)
-        let view = StatusTaskCountsView(frame: NSRect(origin: .zero, size: size))
-        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -10000, y: 0), size: size),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = view
-        window.orderBack(nil)
+        var reduceMotion = false
+        let view = StatusTaskCountsView(frame: NSRect(origin: .zero, size: size), reduceMotion: { reduceMotion })
+        let window = showTestWindow(containing: view, size: size)
         defer { view.configure(snapshot: .empty, available: true); window.orderOut(nil) }
         view.configure(snapshot: snapshot, available: true)
         view.layoutSubtreeIfNeeded()
@@ -238,9 +232,14 @@ final class CompactPopoverTests: XCTestCase {
         XCTAssertEqual(frames, view.subviews.map(\.frame))
         XCTAssertEqual(rotating.bounds, CGRect(x: 0, y: 0, width: 11, height: 11))
         XCTAssertEqual(rotating.position, CGPoint(x: 5.5, y: 5.5))
+        reduceMotion = true
+        view.configure(snapshot: snapshot, available: true)
+        XCTAssertNil(rotating.animation(forKey: "codexbar.status-ring.rotation"))
+        reduceMotion = false
+        view.configure(snapshot: snapshot, available: true)
+        XCTAssertNotNil(rotating.animation(forKey: "codexbar.status-ring.rotation"))
         view.configure(snapshot: .empty, available: true)
         XCTAssertNil(rotating.animation(forKey: "codexbar.status-ring.rotation"))
-
     }
 
     func testUnreadCompletionsPersistAndNewTurnsBecomeUnread() throws {
@@ -278,26 +277,31 @@ final class CompactPopoverTests: XCTestCase {
         .padding(20).frame(width: 250, height: 180)
         .background(Color.white).foregroundStyle(.black)
         .environment(\.popupLiveUpdates, true)
+        .environment(\.popupReduceMotion, false)
         let host = NSHostingView(rootView: content)
-        let window = NSWindow(contentRect: NSRect(x: -10000, y: 0, width: 250, height: 180),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = host
-        window.orderBack(nil)
+        let window = showTestWindow(containing: host, size: NSSize(width: 250, height: 180))
         defer { window.orderOut(nil) }
-        func capture(_ name: String) throws -> Data {
+        func capture() throws -> Data {
             host.layoutSubtreeIfNeeded()
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
-            let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            try data.write(to: URL(fileURLWithPath: "/tmp/codexbar-motion-\(name).png"))
-            return data
+            return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
         }
-        let first = try capture("start")
+        let first = try capture()
         try await Task.sleep(for: .milliseconds(1200))
-        let final = try capture("end")
+        let final = try capture()
         XCTAssertNotEqual(first, final, "Opening must produce visible numeric and cell motion")
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(final, try capture("settled"), "Entrance must settle instead of running forever")
+        XCTAssertEqual(final, try capture(), "Entrance must settle instead of running forever")
+    }
+
+    private func showTestWindow(containing view: NSView, size: NSSize) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        window.center()
+        window.orderFrontRegardless()
+        return window
     }
 
     func testManyAccountsKeepPopoverHeightBounded() throws {

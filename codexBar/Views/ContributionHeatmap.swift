@@ -3,7 +3,7 @@ import SwiftUI
 /// GitHub 风格贡献热力图：展示最近 N 周每天的 token 用量，绿点深浅按对数档位。
 struct ContributionHeatmap: View {
     @AppStorage("languageOverride") private var chinese = L.systemIsChinese
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.popupReduceMotion) private var reduceMotion
     @Environment(\.popupLiveUpdates) private var liveUpdates
     @State private var revealed = false
     private var visible: Bool { revealed || reduceMotion || !liveUpdates }
