@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
+    @ObservedObject var switcher = AntigravityDesktopSwitch.shared
     @State private var editing = false
     @State private var portText = ""
     @State private var key = ""
@@ -125,6 +126,12 @@ struct AntigravityPanel: View {
                 } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
             }
             if let message = error ?? store.connectionError { Text(message).font(.caption2).foregroundStyle(.secondary) }
+            switch switcher.visibleState(in: store) {
+            case .sending: Text(L.zh ? "正在请求桌面切换…" : "Requesting a desktop switch…").font(.caption2)
+            case .waiting: Text(L.zh ? "桌面身份待核对" : "Desktop identity pending").font(.caption2)
+            case .rejected(let reason): Text(reason).font(.caption2).foregroundStyle(.secondary)
+            case .idle: EmptyView()
+            }
             ScrollView {
                 VStack(spacing: 7) {
                     ForEach(store.directory?.accounts ?? []) { account in
@@ -138,6 +145,9 @@ struct AntigravityPanel: View {
                                     }
                                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                             }.buttonStyle(.plain).help(L.zh ? "查看此账号额度" : "Inspect this account’s quota")
+                            Button(L.zh ? "切换…" : "Switch…") {
+                                AntigravitySwitchPrompt.request(account) { id in Task { await switcher.select(id, in: store) } }
+                            }.buttonStyle(.borderless).disabled(!account.canSelect || switchPending)
                             Button { Task { await store.refresh(force: true, accountID: account.id) } } label: {
                                 Image(systemName: "arrow.clockwise")
                             }.buttonStyle(.borderless).disabled(store.refreshing).help(L.refreshUsage)
@@ -150,6 +160,10 @@ struct AntigravityPanel: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }.padding(14).frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var switchPending: Bool {
+        switch switcher.visibleState(in: store) { case .sending, .waiting: true; default: false }
     }
 
     private func openTools() {

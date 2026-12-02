@@ -17,7 +17,7 @@ final class AntigravityStore: ObservableObject {
     private let saveKey: (String?, Int) throws -> Void
     private let list: (AntigravityToolsClient) async throws -> AntigravityAccountDirectory
     private var client: AntigravityToolsClient?
-    private var revision: UInt64 = 0
+    private(set) var revision: UInt64 = 0
     private var lastLiveRead: Date?
     private var retryAfter: Date?
     private struct Cache: Codable { let date: Date; let port: Int; let directory: AntigravityAccountDirectory }
@@ -90,7 +90,7 @@ final class AntigravityStore: ObservableObject {
         return restored
     }
 
-    func refresh(force: Bool = false, accountID: String? = nil) async {
+    func refresh(force: Bool = false, accountID: String? = nil, includeLiveQuota: Bool = true) async {
         guard enabled, !refreshing else { return }
         if !force, let retryAfter, Date() < retryAfter { return }
         let attempt = revision
@@ -101,7 +101,7 @@ final class AntigravityStore: ObservableObject {
             var catalog = try await list(local)
             guard revision == attempt, !Task.isCancelled else { return }
             let selected = accountID ?? catalog.managerAccountID
-            if let selected, let index = catalog.accounts.firstIndex(where: { $0.id == selected && $0.canSelect }),
+            if includeLiveQuota, let selected, let index = catalog.accounts.firstIndex(where: { $0.id == selected && $0.canSelect }),
                force || lastLiveRead.map({ Date().timeIntervalSince($0) >= 300 }) ?? true {
                 do {
                     let data = try await local.data(["accounts", selected, "quota"])
