@@ -211,6 +211,11 @@ struct MenuBarView: View {
 
             // 底部操作栏
             HStack(alignment: .center, spacing: 0) {
+                PopupSegmentedChoice(choices: UsagePlatform.allCases, selection: $platform, minimumWidth: 54,
+                                     text: { $0.name }, accessibleName: { L.zh ? "查看 \($0.name)" : "View \($0.name)" })
+
+                Divider().frame(height: 14).padding(.horizontal, PopupSpacing.regular)
+
                 if platform == .codex {
                     HStack(spacing: PopupSpacing.regular) {
                         Button {
@@ -441,8 +446,6 @@ struct MenuBarView: View {
             }
             Text(appUpdater.currentVersionDisplay).font(.system(size: 11)).foregroundStyle(.secondary)
             Spacer()
-            PopupSegmentedChoice(choices: UsagePlatform.allCases, selection: $platform, minimumWidth: 54,
-                                 text: { $0.name }, accessibleName: { L.zh ? "查看 \($0.name)" : "View \($0.name)" })
             if platform == .codex { CodexResetWindowTipView() }
             if selectedRefreshing {
                 Text(L.refreshing).font(.system(size: 11)).foregroundStyle(.secondary)

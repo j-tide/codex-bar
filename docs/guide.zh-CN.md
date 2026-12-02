@@ -19,7 +19,7 @@
 
 ## 双平台用量和切号
 
-右上角的 Codex / Antigravity 与左下角的中 / EN 共用分段控件。右上只决定浏览的平台。底部的菜单栏来源按钮可以直接点击，依次轮换自动（双平台均可用时显示「双平台」）、Codex 和 Antigravity。旁边的「已用 / 剩余」设置单独生效。
+点击底栏最左侧的 Codex / Antigravity 切换要浏览的平台。底栏的菜单栏额度来源按钮依次轮换自动（双平台均可用时显示「双平台」）、Codex 和 Antigravity。旁边的「已用 / 剩余」设置单独生效。
 
 在 Antigravity 页点「添加 Google 账号」。codex-bar 会打开官方桌面的账号设置，识别当前账号，或发起官方 Google 登录。首次使用时，按系统提示在「隐私与安全性 → 辅助功能」允许 codex-bar 操作桌面账号控件。已记录账号可在列表中切换。若当前版本只提供单账号登录，确认切换后会退出原账号并打开 Google 登录页。Google 的登录状态可能同时用于同机 CLI 和 IDE。[Google 登录说明](https://antigravity.google/docs/install/)
 
