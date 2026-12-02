@@ -3,36 +3,24 @@ import SwiftUI
 
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
-    @ObservedObject var switcher = AntigravityDesktopSwitch.shared
-    @State private var editing = false
-    @State private var portText = ""
-    @State private var key = ""
-    @State private var error: String?
     @State private var inspectedID: String?
+    @State private var authorizationCode = ""
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
     @ObservedObject private var amount = QuotaDisplaySettings.shared
+    @Environment(\.popupLiveUpdates) private var liveUpdates
 
     var body: some View {
         Group {
-            if !store.enabled || editing {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L.zh ? "连接本机 Antigravity Tools" : "Connect local Antigravity Tools").font(.headline)
-                    HStack {
-                        TextField(L.zh ? "本机端口" : "Local port", text: $portText)
-                            .frame(width: 85).accessibilityLabel(L.zh ? "本机端口" : "Local port")
-                        SecureField(L.zh ? "Tools 管理密钥" : "Tools admin key", text: $key)
-                            .frame(maxWidth: 240).onSubmit(connect)
-                        Button(L.zh ? "连接" : "Connect", action: connect)
-                            .disabled(store.refreshing || key.isEmpty || Int(portText) == nil)
-                        if store.enabled { Button(L.cancel) { editing = false; key = ""; error = nil } }
-                    }
-                    Text(L.zh ? "管理服务地址为本机 127.0.0.1，密钥保存在 macOS 钥匙串。" : "Uses the service on 127.0.0.1 and stores its key in macOS Keychain.")
+            if store.accounts.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L.zh ? "添加 Antigravity 账号" : "Add Antigravity account").font(.headline)
+                    Text(L.zh ? "通过 Antigravity 官方 Google 登录添加账号，完成后核对桌面身份。" : "Use Antigravity’s Google sign-in, then check the account in the desktop app.")
                         .font(.caption).foregroundStyle(.secondary)
-                    if let message = error ?? store.connectionError {
-                        Text(message).font(.caption).foregroundStyle(.secondary)
+                    if store.login == .idle {
+                        Button(L.zh ? "添加 Google 账号" : "Add Google account") { AntigravitySwitchPrompt.add(to: store) }
                     }
-                }
-                .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    loginStatus
+                }.padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
                 HStack(alignment: .top, spacing: 0) {
                     quotaSection.frame(width: PopupLayout.columnWidth)
@@ -41,15 +29,15 @@ struct AntigravityPanel: View {
                 }
             }
         }
-        .onAppear { portText = String(store.port) }
-    }
-
-    static func inspectedAccount(id: String?, in directory: AntigravityAccountDirectory?) -> AntigravityAccount? {
-        directory?.account(id) ?? directory?.account(directory?.managerAccountID) ?? directory?.accounts.first
+        .task { if liveUpdates, !store.accounts.isEmpty { await store.checkDesktop(interactive: false) } }
+        .onChange(of: store.login) { _, stage in
+            if case .waiting(_, .authorizationCode) = stage {} else { authorizationCode = "" }
+        }
+        .onDisappear { authorizationCode = "" }
     }
 
     private var inspected: AntigravityAccount? {
-        Self.inspectedAccount(id: inspectedID ?? switcher.confirmedAccount(in: store)?.id, in: store.directory)
+        store.accounts.first { $0.id == inspectedID } ?? store.currentAccount ?? store.accounts.first
     }
 
     private var quotaSection: some View {
@@ -57,10 +45,17 @@ struct AntigravityPanel: View {
             HStack {
                 Text(L.zh ? "模型组额度" : "Model group quotas").font(.system(size: 13, weight: .medium))
                 Spacer()
+                Button { Task { await store.refresh(force: true, openDesktop: true) } } label: { Image(systemName: "macwindow") }
+                    .buttonStyle(.borderless).disabled(store.refreshing || store.login != .idle)
+                    .help(L.zh ? "读取桌面额度" : "Read desktop quota").accessibilityLabel(L.zh ? "读取桌面额度" : "Read desktop quota")
                 Text(amount.amountMode.shortLabel).font(.caption2).foregroundStyle(.secondary)
             }
+            if let issue = store.quotaProblem { Text(issue).font(.caption2).foregroundStyle(.secondary).lineLimit(2).help(issue) }
             if let inspected {
-                Text(inspected.email).lineLimit(1).truncationMode(.middle).font(.caption2).foregroundStyle(.secondary)
+                HStack {
+                    Text(inspected.email).lineLimit(1).truncationMode(.middle)
+                    if inspected.identity != store.verified { Text(L.zh ? "上次读数" : "Last reading") }
+                }.font(.caption2).foregroundStyle(.secondary)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         if let quota = inspected.quota {
@@ -118,104 +113,84 @@ struct AntigravityPanel: View {
             HStack {
                 Text(L.zh ? "Antigravity 账号" : "Antigravity accounts").font(.system(size: 13, weight: .medium))
                 Spacer()
-                Menu {
-                    Button(L.zh ? "打开 Tools 管理账号" : "Manage accounts in Tools", action: openTools)
-                    Button(L.zh ? "连接设置" : "Connection settings") { editing = true; error = nil }
-                    Button(L.zh ? "断开本机连接" : "Disconnect Tools") {
-                        do { try store.disconnect(); inspectedID = nil; key = ""; error = nil }
-                        catch { self.error = error.localizedDescription }
-                    }
-                } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+                Button { AntigravitySwitchPrompt.add(to: store) } label: { Image(systemName: "person.badge.plus") }
+                    .buttonStyle(.borderless).disabled(store.login != .idle).accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
             }
-            if let message = error ?? store.connectionError { Text(message).font(.caption2).foregroundStyle(.secondary) }
-            switch switcher.visibleState(in: store) {
-            case .sending: Text(L.zh ? "正在请求桌面切换…" : "Requesting a desktop switch…").font(.caption2)
-            case .waiting: Text(L.zh ? "桌面身份待核对" : "Desktop identity pending").font(.caption2)
-            case .rejected(let reason): Text(reason).font(.caption2).foregroundStyle(.secondary)
-            case .idle: EmptyView()
-            }
-            if let accounts = store.directory?.accounts, !accounts.isEmpty {
-                HStack {
-                    Button(L.zh ? "打开桌面核对" : "Check in desktop") {
-                        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") else {
-                            error = L.zh ? "未找到 Antigravity 桌面应用。" : "Antigravity desktop app not found."
-                            return
-                        }
-                        NSWorkspace.shared.open(url)
-                    }.buttonStyle(.borderless)
-                    Menu(L.zh ? "记录核对结果…" : "Record desktop account…") {
-                        ForEach(accounts) { account in
-                            Button(account.email) { confirmObserved(account) }
-                        }
-                    }.menuStyle(.borderlessButton).fixedSize()
-                }.font(.caption2)
-            }
+            loginStatus
             ScrollView {
                 VStack(spacing: 7) {
-                    ForEach(store.directory?.accounts ?? []) { account in
+                    ForEach(store.accounts) { account in
                         HStack(spacing: 6) {
                             Button { inspectedID = account.id } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(account.displayName).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                                    if account.displayName != account.email { Text(account.email).font(.caption2).lineLimit(1).truncationMode(.middle) }
-                                    if switcher.confirmedAccount(in: store)?.id == account.id {
-                                        Text(L.zh ? "桌面已人工核对" : "Checked in desktop").font(.caption2).foregroundStyle(.secondary)
-                                    } else if store.directory?.managerAccountID == account.id {
-                                        Text(L.zh ? "Tools 已选" : "Selected in Tools").font(.caption2).foregroundStyle(.secondary)
+                                    Text(account.email).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                                    if store.currentAccount?.identity == account.identity {
+                                        Text(L.zh ? "桌面当前" : "Active in desktop").font(.caption2).foregroundStyle(.secondary)
                                     }
                                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                            }.buttonStyle(.plain).help(L.zh ? "查看此账号额度" : "Inspect this account’s quota")
-                            Button(L.zh ? "切换…" : "Switch…") {
-                                AntigravitySwitchPrompt.request(account) { id in Task { await switcher.select(id, in: store) } }
-                            }.buttonStyle(.borderless).disabled(!account.canSelect || switchPending)
-                            Button { Task { await store.refresh(force: true, accountID: account.id) } } label: {
-                                Image(systemName: "arrow.clockwise")
-                            }.buttonStyle(.borderless).disabled(store.refreshing).help(L.refreshUsage)
+                            }.buttonStyle(.plain).help(L.zh ? "查看此账号额度" : "View this account’s quota")
+                            if store.currentAccount?.identity != account.identity {
+                                Button(L.zh ? "切换…" : "Switch…") {
+                                    AntigravitySwitchPrompt.request(account) { Task { await store.begin(.activate(account.identity)) } }
+                                }.buttonStyle(.borderless).disabled(store.login != .idle)
+                            }
                         }
-                        .padding(6).background(RoundedRectangle(cornerRadius: 6).fill(inspected?.id == account.id ? Color.accentColor.opacity(0.12) : Color.clear))
-                    }
-                    if store.directory?.accounts.isEmpty == true {
-                        Button(L.zh ? "打开 Tools 添加账号" : "Add accounts in Tools", action: openTools)
+                        .padding(6).background(RoundedRectangle(cornerRadius: 6).fill(inspected?.id == account.id ? Color.accentColor.opacity(0.12) : .clear))
+                        .contextMenu {
+                            Button(L.zh ? "从本机列表移除" : "Remove from this list") { store.forget(account.identity) }
+                                .disabled(store.login != .idle)
+                        }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }.padding(14).frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private func confirmObserved(_ account: AntigravityAccount) {
-        let alert = NSAlert()
-        alert.messageText = L.zh ? "已在 Antigravity 桌面看到这个账号？" : "Did you see this account in Antigravity desktop?"
-        alert.informativeText = account.email
-        alert.addButton(withTitle: L.cancel)
-        alert.addButton(withTitle: L.zh ? "已在桌面核对" : "Confirmed in desktop")
-        if PopupModalPresenter.run({ alert.runModal() }) == .alertSecondButtonReturn {
-            switcher.confirmFromDesktop(account.id, in: store)
+    @ViewBuilder private var loginStatus: some View {
+        switch store.login {
+        case .idle: EmptyView()
+        case .starting: Text(L.zh ? "正在打开桌面账号设置…" : "Opening desktop account settings…").font(.caption2)
+        case .waiting(let intent, let step):
+            let target = switch intent { case .add: (L.zh ? "新账号" : "the new account"); case .activate(let id): id.email }
+            let guidance = switch step {
+            case .authorizationCode: (L.zh ? "等待回填授权码。请将浏览器给出的授权码填回发起登录的官方窗口。" : "Waiting for the authorization code. Paste the browser’s code back into the official window that started sign-in.")
+            case .browser: (L.zh ? "请在 Google 页面登录 \(target)，等待桌面确认。" : "Sign in to \(target) on Google, then wait for desktop confirmation.")
+            case .needsDesktop, .selected: (L.zh ? "等待 Antigravity 桌面核对 \(target)。" : "Waiting for the desktop to confirm \(target).")
+            }
+            Text(guidance)
+                .font(.caption2).foregroundStyle(.secondary)
+            if step == .authorizationCode {
+                HStack {
+                    SecureField(L.zh ? "一次性授权码" : "Authorization code", text: $authorizationCode).onSubmit(submitCode)
+                    Button(L.zh ? "提交授权码" : "Submit code", action: submitCode)
+                        .disabled(authorizationCode.isEmpty || store.sendingCode)
+                }
+            }
+            if step == .browser || step == .authorizationCode || step == .needsDesktop {
+                Button(L.zh ? "回官方窗口填写授权码" : "Enter code in official window") { Task { await store.openAuthorizationCode() } }
+                    .buttonStyle(.borderless).font(.caption)
+            }
         }
+        if let issue = store.problem {
+            Text(issue).font(.caption2).foregroundStyle(.secondary)
+            if issue == NativeAntigravityError.accessibility.localizedDescription {
+                Button(L.zh ? "打开辅助功能设置" : "Open Accessibility settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                }.buttonStyle(.borderless).font(.caption)
+            }
+        }
+        HStack {
+            Button(L.zh ? "核对桌面" : "Check desktop") { Task { await store.checkDesktop(interactive: true) } }
+                .buttonStyle(.borderless)
+            if store.login.intent != nil {
+                Button(L.cancel) { store.cancel() }.buttonStyle(.borderless)
+            }
+        }.font(.caption2)
     }
 
-    private var switchPending: Bool {
-        switch switcher.visibleState(in: store) { case .sending, .waiting: true; default: false }
-    }
-
-    private func openTools() {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.lbjlaq.antigravity-tools") else {
-            error = L.zh ? "未找到 Antigravity Tools。" : "Antigravity Tools is unavailable."
-            return
-        }
-        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, failure in
-            if let failure { Task { @MainActor in self.error = failure.localizedDescription } }
-        }
-    }
-
-    private func connect() {
-        guard let port = Int(portText) else { return }
-        error = nil
-        Task {
-            do {
-                try await store.connect(port: port, key: key)
-                key = ""
-                editing = false
-            } catch { self.error = error.localizedDescription }
-        }
+    private func submitCode() {
+        let value = authorizationCode
+        authorizationCode = ""
+        Task { await store.submitAuthorizationCode(value) }
     }
 }

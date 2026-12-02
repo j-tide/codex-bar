@@ -2,50 +2,69 @@ import Foundation
 import Testing
 @testable import codexAppBar
 
+actor TestAntigravityDesktop: AntigravityAccountSurface {
+    var evidence: AntigravitySessionEvidence
+    var requests: [AntigravityLoginIdentity?] = []
+    var block = false
+    var deferred: CheckedContinuation<AntigravityLoginStep, Never>?
+    init(_ evidence: AntigravitySessionEvidence) { self.evidence = evidence }
+    func observe(interactive: Bool) async throws -> AntigravitySessionEvidence { evidence }
+    func show(_ value: AntigravitySessionEvidence) { evidence = value }
+    var submittedCodes = 0
+    func focusAuthorizationCode() async throws -> Bool { evidence == .authorizationCode }
+    func submitAuthorizationCode(_ code: String) async throws {
+        guard evidence == .authorizationCode, code == "isolation-fixture" else { throw NativeAntigravityError.needsLogin }
+        submittedCodes += 1
+    }
+    func deferNext() { block = true }
+    func resume() { deferred?.resume(returning: .browser); deferred = nil }
+    func beginLogin(target: AntigravityLoginIdentity?, replacing: AntigravityLoginIdentity?) async throws -> AntigravityLoginStep {
+        requests.append(target)
+        if block { block = false; return await withCheckedContinuation { deferred = $0 } }
+        return .browser
+    }
+}
+
 @MainActor
 struct AntigravityStoreTests {
-    @Test func connectionPersistsOnlyAfterAuthorizationAndDisconnectDropsSnapshot() async throws {
-        let suite = "tests.tools.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appendingPathComponent("usage.json")
-        var saved: String?
-        var fail = true
-        let directory = try AntigravityAccountDirectory.decode(Data(#"{"accounts":[],"current_account_id":null}"#.utf8))
-        let store = AntigravityStore(defaults: defaults, cacheURL: file, readKey: { _ in saved }, saveKey: { saved = $0; _ = $1 }, list: { _ in
-            if fail { throw AntigravityToolsError.unauthorized }
-            return directory
-        })
-        await #expect(throws: AntigravityToolsError.unauthorized) { try await store.connect(port: 8045, key: "test-only") }
-        #expect(!store.enabled && saved == nil)
-        fail = false
-        try await store.connect(port: 8045, key: "test-only")
-        #expect(store.enabled && saved == "test-only")
-        #expect(store.directory == directory)
-        #expect(try !String(contentsOf: file, encoding: .utf8).contains("test-only"))
-        let reopened = AntigravityStore(defaults: defaults, cacheURL: file)
-        #expect(reopened.directory == directory)
-        fail = true
-        await store.refresh()
-        #expect(store.connectionError != nil && store.directory == directory)
-        try store.disconnect()
-        #expect(!store.enabled && saved == nil && store.directory == nil)
-        #expect(!FileManager.default.fileExists(atPath: file.path))
+    @Test func registeringCurrentAccountAndWaitingForTheRequestedIdentity() async throws {
+        let alpha = try #require(AntigravityLoginIdentity("alpha@example.test"))
+        let beta = try #require(AntigravityLoginIdentity("beta@example.test"))
+        let other = try #require(AntigravityLoginIdentity("other@example.test"))
+        let desktop = TestAntigravityDesktop(.signedIn(alpha))
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(beta, at: .now)
+        let store = AntigravityStore(library: library, desktop: desktop, pollInterval: .seconds(120))
+        await store.begin(.add)
+        #expect(store.currentAccount?.identity == alpha)
+        #expect(await desktop.requests.isEmpty)
+        await store.begin(.activate(beta))
+        #expect(store.currentAccount == nil)
+        #expect(store.login == .waiting(.activate(beta), .browser))
+        await store.begin(.activate(beta))
+        #expect(await desktop.requests == [beta])
+        await desktop.show(.signedIn(other))
+        await store.checkDesktop(interactive: true)
+        #expect(store.currentAccount == nil && store.problem != nil)
+        await desktop.show(.signedIn(beta))
+        await store.checkDesktop(interactive: false)
+        #expect(store.currentAccount?.identity == beta && store.login == .idle)
+        await desktop.show(.signedOut)
+        await store.checkDesktop(interactive: false)
+        #expect(store.currentAccount == nil)
     }
 
-    @Test func lateConnectionCannotReenableAfterDisconnect() async throws {
-        let defaults = try #require(UserDefaults(suiteName: "tests.tools.\(UUID().uuidString)"))
-        var pending: CheckedContinuation<AntigravityAccountDirectory, Never>?
-        let store = AntigravityStore(defaults: defaults, cacheURL: nil, readKey: { _ in nil }, saveKey: { _,_ in }, list: { _ in
-            await withCheckedContinuation { pending = $0 }
-        })
-        let task = Task { try await store.connect(port: 8045, key: "test") }
-        while pending == nil { await Task.yield() }
-        try store.disconnect()
-        pending?.resume(returning: .init(accounts: [], managerAccountID: nil))
-        _ = try? await task.value
-        #expect(!store.enabled && store.directory == nil)
+    @Test func canceledOperationCannotPublishALateResult() async throws {
+        let id = try #require(AntigravityLoginIdentity("work@example.test"))
+        let desktop = TestAntigravityDesktop(.signedOut)
+        let store = AntigravityStore(library: .init(file: nil), desktop: desktop)
+        await desktop.deferNext()
+        let attempt = Task { await store.begin(.add) }
+        while await desktop.deferred == nil { await Task.yield() }
+        store.cancel()
+        await desktop.show(.signedIn(id))
+        await desktop.resume()
+        await attempt.value
+        #expect(store.login == .idle && store.currentAccount == nil && store.accounts.isEmpty)
     }
 }

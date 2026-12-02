@@ -10,10 +10,11 @@ struct PlatformQuotaSummaryTests {
         codex.weeklyUsedPercent = 26
         codex.fiveHourUsedPercent = 62
         codex.lastChecked = now
-        let raw = #"{"accounts":[{"id":"g","email":"g@example.test","quota":{"last_updated":1796176800,"quota_groups":[{"display_name":"Gemini","buckets":[{"bucket_id":"gemini-5h","window":"5h","remaining_fraction":0.62},{"bucket_id":"gemini-weekly","window":"weekly","remaining_fraction":0.81}]},{"display_name":"Claude/GPT","buckets":[{"bucket_id":"3p-weekly","window":"weekly","remaining_fraction":0}]}]}}]}"#
-        let desk = try AntigravityAccountDirectory.decode(Data(raw.utf8)).accounts[0]
+        let raw = #"{"last_updated":1796176800,"quota_groups":[{"display_name":"Gemini","buckets":[{"bucket_id":"gemini-5h","window":"5h","remaining_fraction":0.62},{"bucket_id":"gemini-weekly","window":"weekly","remaining_fraction":0.81}]},{"display_name":"Claude/GPT","buckets":[{"bucket_id":"3p-weekly","window":"weekly","remaining_fraction":0}]}]}"#
+        let id = try #require(AntigravityLoginIdentity("g@example.test"))
+        let desk = AntigravityAccount(identity: id, lastSeen: now, quota: try JSONDecoder().decode(AntigravityQuota.self, from: Data(raw.utf8)))
         return PlatformQuotaSummary.make(platforms: [.codex,.antigravity], codex: codex, desktop: desktopKnown ? desk : nil,
-            pinnedGroup: pinned, amount: mode, toolsOffline: offline, desktopChecked: now, now: now)
+            pinnedGroup: pinned, amount: mode, sourceUnavailable: offline, desktopChecked: now, now: now)
     }
 
     @Test func pinnedGroupAndDirectionKeepTheLimitingWindow() throws {
