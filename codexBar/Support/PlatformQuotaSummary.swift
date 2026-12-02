@@ -10,7 +10,7 @@ struct PlatformQuotaSummary {
     }
 
     static func make(platforms: [UsagePlatform], codex: TokenAccount?, desktop: AntigravityAccount?,
-                     pinnedGroup: String, amount: QuotaAmountMode, toolsOffline: Bool,
+                     pinnedGroup: String, amount: QuotaAmountMode, sourceUnavailable: Bool,
                      desktopChecked: Date?, now: Date = Date()) -> Self {
         var lines: [MenuQuotaLine] = []
         var descriptions: [String] = []
@@ -47,7 +47,7 @@ struct PlatformQuotaSummary {
                         name += " · " + (L.zh ? "关注组无读数" : "Pinned group unavailable")
                     }
                 } else { name += " · " + (L.zh ? "桌面身份待核对" : "Desktop identity unconfirmed") }
-                stale = toolsOffline || (desktop != nil && date == nil)
+                stale = sourceUnavailable || (desktop != nil && date == nil)
             }
             if let date, now.timeIntervalSince(date) >= 600 { stale = true }
             func value(_ remaining: Double) -> String {

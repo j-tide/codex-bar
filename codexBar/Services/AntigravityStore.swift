@@ -3,153 +3,187 @@ import Foundation
 
 @MainActor
 final class AntigravityStore: ObservableObject {
+    enum Intent: Equatable { case add, activate(AntigravityLoginIdentity) }
+    enum Login: Equatable {
+        case idle, starting(Intent), waiting(Intent, AntigravityLoginStep)
+        var intent: Intent? {
+            switch self { case .idle: nil; case .starting(let intent), .waiting(let intent, _): intent }
+        }
+    }
     static let shared = AntigravityStore()
-    @Published private(set) var enabled: Bool
-    @Published private(set) var port: Int
-    @Published private(set) var directory: AntigravityAccountDirectory?
-    @Published private(set) var fetchedAt: Date?
-    @Published private(set) var connectionError: String?
+    @Published private(set) var accounts: [AntigravityAccount]
+    @Published private(set) var verified: AntigravityLoginIdentity?
+    @Published private(set) var verifiedAt: Date?
+    @Published private(set) var login = Login.idle
+    @Published private(set) var problem: String?
     @Published private(set) var refreshing = false
+    private let library: AntigravityAccountLibrary
+    private let desktop: any AntigravityAccountSurface
+    private let now: () -> Date
+    private var generation = 0
+    private var readSequence = 0
+    private var startingIdentity: AntigravityLoginIdentity?
+    private var actionTask: Task<Void, Never>?
+    private var poll: Task<Void, Never>?
+    private let pollInterval: Duration
 
-    private let defaults: UserDefaults
-    private let cacheURL: URL?
-    private let readKey: (Int) throws -> String?
-    private let saveKey: (String?, Int) throws -> Void
-    private let list: (AntigravityToolsClient) async throws -> AntigravityAccountDirectory
-    private var client: AntigravityToolsClient?
-    private(set) var revision: UInt64 = 0
-    private(set) var selectionRevision: UInt64 = 0
-    private var readGeneration: UInt64 = 0
-    private var lastLiveAccountID: String?
-    private var lastLiveRead: Date?
-    private var retryAfter: Date?
-    private struct Cache: Codable { let date: Date; let port: Int; let directory: AntigravityAccountDirectory }
+    init(library: AntigravityAccountLibrary? = nil,
+         desktop: any AntigravityAccountSurface = AntigravityDesktopAccess.shared,
+         pollInterval: Duration = .seconds(2), now: @escaping () -> Date = Date.init) {
+        let library = library ?? AntigravityAccountLibrary()
+        self.library = library
+        self.desktop = desktop
+        self.pollInterval = pollInterval
+        self.now = now
+        accounts = library.entries
+    }
 
-    init(defaults: UserDefaults = .standard,
-         cacheURL: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("codexAppBar/antigravity-quota.json"),
-         readKey: @escaping (Int) throws -> String? = { try AntigravityConnectionKey.read(port: $0) },
-         saveKey: @escaping (String?, Int) throws -> Void = { try AntigravityConnectionKey.set($0, port: $1) },
-         list: @escaping (AntigravityToolsClient) async throws -> AntigravityAccountDirectory = { try await $0.accounts() }) {
-        self.defaults = defaults
-        self.cacheURL = cacheURL
-        self.readKey = readKey
-        self.saveKey = saveKey
-        self.list = list
-        enabled = defaults.bool(forKey: "antigravity.enabled")
-        port = defaults.object(forKey: "antigravity.port") as? Int ?? 8045
-        if enabled, let cacheURL, let data = try? Data(contentsOf: cacheURL),
-           let cache = try? JSONDecoder().decode(Cache.self, from: data), cache.port == port {
-            fetchedAt = cache.date
-            directory = cache.directory
+    var enabled: Bool { !accounts.isEmpty || login.intent != nil }
+    var currentAccount: AntigravityAccount? {
+        guard login.intent == nil, let verified else { return nil }
+        return accounts.first { $0.identity == verified }
+    }
+    var fetchedAt: Date? { currentAccount?.quota?.observedAt }
+
+    func begin(_ intent: Intent) async {
+        guard login == .idle else { return }
+        if case .activate(let target) = intent, !accounts.contains(where: { $0.identity == target }) { return }
+        invalidate()
+        let sequence = generation
+        login = .starting(intent)
+        problem = nil
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await perform(intent, sequence: sequence)
         }
+        actionTask = task
+        await task.value
+        if generation == sequence { actionTask = nil }
     }
 
-    func connect(port newPort: Int, key: String) async throws {
-        let proposed = try AntigravityToolsClient(port: newPort, key: key)
-        revision &+= 1
-        let attempt = revision
-        refreshing = true
-        defer { if attempt == revision { refreshing = false } }
+    private func perform(_ intent: Intent, sequence: Int) async {
         do {
-            let catalog = try await list(proposed)
-            guard attempt == revision else { throw CancellationError() }
-            try saveKey(key, newPort)
-            let oldPort = port
-            client = proposed
-            port = newPort
-            enabled = true
-            defaults.set(newPort, forKey: "antigravity.port")
-            defaults.set(true, forKey: "antigravity.enabled")
-            if oldPort != newPort { try? saveKey(nil, oldPort) }
-            lastLiveRead = nil
-            accept(catalog)
-        } catch {
-            if attempt == revision { connectionError = error.localizedDescription }
-            throw error
-        }
-    }
-
-    func disconnect() throws {
-        try saveKey(nil, port)
-        revision &+= 1
-        enabled = false
-        defaults.set(false, forKey: "antigravity.enabled")
-        client = nil
-        directory = nil
-        fetchedAt = nil
-        lastLiveRead = nil
-        connectionError = nil
-        retryAfter = nil
-        refreshing = false
-        if let cacheURL { try? FileManager.default.removeItem(at: cacheURL) }
-    }
-
-    func configuredClient() throws -> AntigravityToolsClient {
-        guard enabled else { throw AntigravityToolsError.invalidConnection }
-        if let client { return client }
-        guard let key = try readKey(port) else { throw AntigravityToolsError.unauthorized }
-        let restored = try AntigravityToolsClient(port: port, key: key)
-        client = restored
-        return restored
-    }
-
-    func invalidateQuotaRead() {
-        readGeneration &+= 1
-        refreshing = false
-        lastLiveAccountID = nil
-        lastLiveRead = nil
-    }
-
-    func refresh(force: Bool = false, accountID: String? = nil, includeLiveQuota: Bool = true) async {
-        guard enabled, !refreshing else { return }
-        if !force, let retryAfter, Date() < retryAfter { return }
-        let attempt = revision
-        let reading = readGeneration
-        refreshing = true
-        defer { if attempt == revision && reading == readGeneration { refreshing = false } }
-        do {
-            let local = try configuredClient()
-            var catalog = try await list(local)
-            guard revision == attempt, readGeneration == reading, !Task.isCancelled else { return }
-            let selected = accountID ?? catalog.managerAccountID
-            if includeLiveQuota, let selected, let index = catalog.accounts.firstIndex(where: { $0.id == selected && $0.canSelect }),
-               force || selected != lastLiveAccountID || lastLiveRead.map({ Date().timeIntervalSince($0) >= 300 }) ?? true {
-                do {
-                    let data = try await local.data(["accounts", selected, "quota"])
-                    let quota = try JSONDecoder().decode(AntigravityQuota.self, from: data)
-                    guard revision == attempt, readGeneration == reading, !Task.isCancelled else { return }
-                    catalog.accounts[index].quota = quota
-                    lastLiveAccountID = selected
-                    lastLiveRead = Date()
-                } catch {
-                    guard revision == attempt, readGeneration == reading, !Task.isCancelled else { return }
-                    accept(catalog)
-                    recordFailure(error)
+            let observation = try await desktop.observe(interactive: true)
+            guard generation == sequence, !Task.isCancelled else { return }
+            startingIdentity = nil
+            if case .signedIn(let current) = observation {
+                startingIdentity = current
+                if intent == .activate(current) || intent == .add && !accounts.contains(where: { $0.identity == current }) {
+                    try accept(current)
                     return
                 }
             }
-            accept(catalog)
+            let target: AntigravityLoginIdentity?
+            switch intent { case .add: target = nil; case .activate(let id): target = id }
+            verified = nil
+            verifiedAt = nil
+            let step = try await desktop.beginLogin(target: target, replacing: startingIdentity)
+            guard generation == sequence, !Task.isCancelled else { return }
+            login = .waiting(intent, step)
+            await checkDesktop(interactive: false)
+            if generation == sequence, login.intent != nil { startPolling(sequence) }
         } catch {
-            if revision == attempt, readGeneration == reading, !Task.isCancelled { recordFailure(error) }
+            guard generation == sequence, !Task.isCancelled else { return }
+            login = .idle
+            problem = error.localizedDescription
         }
     }
 
-    private func accept(_ catalog: AntigravityAccountDirectory) {
-        if directory?.managerAccountID != catalog.managerAccountID { selectionRevision &+= 1 }
-        connectionError = nil
-        retryAfter = nil
-        if directory != catalog { directory = catalog }
-        let now = Date()
-        fetchedAt = now
-        if let cacheURL, let data = try? JSONEncoder().encode(Cache(date: now, port: port, directory: catalog)) {
-            try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: cacheURL, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: cacheURL.path)
+    func checkDesktop(interactive: Bool) async {
+        if case .starting = login { return }
+        let sequence = generation
+        readSequence &+= 1
+        let read = readSequence
+        do {
+            let observation = try await desktop.observe(interactive: interactive)
+            guard sequence == generation, readSequence == read, !Task.isCancelled else { return }
+            switch observation {
+            case .signedIn(let identity):
+                if case .activate(let wanted) = login.intent, wanted != identity {
+                    if interactive { problem = L.zh ? "桌面仍显示 \(identity.email)，目标账号尚未生效。" : "Desktop still shows \(identity.email). The target account is pending." }
+                    return
+                }
+                if login.intent == .add, startingIdentity == identity { return }
+                try accept(identity)
+            case .signedOut:
+                verified = nil
+                verifiedAt = nil
+                if login == .idle { problem = NativeAntigravityError.needsLogin.localizedDescription }
+            case .unavailable:
+                if interactive { problem = NativeAntigravityError.accountView.localizedDescription }
+                if let last = verifiedAt, now().timeIntervalSince(last) >= 300 {
+                    verified = nil; verifiedAt = nil
+                }
+            }
+        } catch {
+            if sequence == generation, readSequence == read, !Task.isCancelled {
+                problem = error.localizedDescription
+                if let last = verifiedAt, now().timeIntervalSince(last) >= 300 { verified = nil; verifiedAt = nil }
+            }
         }
     }
 
-    private func recordFailure(_ error: Error) {
-        connectionError = error.localizedDescription
-        retryAfter = Date().addingTimeInterval(60)
+    private func accept(_ identity: AntigravityLoginIdentity) throws {
+        try library.remember(identity, at: now())
+        if accounts != library.entries { accounts = library.entries }
+        verified = identity
+        verifiedAt = now()
+        problem = nil
+        login = .idle
+        startingIdentity = nil
+        poll?.cancel()
+        poll = nil
+    }
+
+    func cancel() {
+        guard login.intent != nil else { return }
+        invalidate()
+        login = .idle
+        verified = nil
+        verifiedAt = nil
+        problem = nil
+    }
+
+    func forget(_ identity: AntigravityLoginIdentity) {
+        guard login == .idle else { return }
+        do {
+            try library.forget(identity)
+            accounts = library.entries
+            if verified == identity { verified = nil; verifiedAt = nil }
+        } catch { problem = error.localizedDescription }
+    }
+
+    func refresh(force: Bool = false) async {
+        guard enabled, !refreshing, login == .idle else { return }
+        refreshing = true
+        let token = generation
+        defer { if token == generation { refreshing = false } }
+        await checkDesktop(interactive: false)
+    }
+
+    private func invalidate() {
+        generation &+= 1
+        readSequence &+= 1
+        actionTask?.cancel()
+        actionTask = nil
+        poll?.cancel()
+        poll = nil
+        refreshing = false
+        startingIdentity = nil
+    }
+
+    private func startPolling(_ sequence: Int) {
+        poll?.cancel()
+        poll = Task { [weak self, pollInterval] in
+            let deadline = ContinuousClock.now.advanced(by: .seconds(180))
+            while !Task.isCancelled, ContinuousClock.now < deadline {
+                do { try await Task.sleep(for: pollInterval) } catch { return }
+                guard let self, generation == sequence, login.intent != nil else { return }
+                await checkDesktop(interactive: false)
+            }
+            guard let self, generation == sequence, !Task.isCancelled, login.intent != nil else { return }
+            login = .idle
+            problem = L.zh ? "等待桌面登录超时，可在登录后点「核对桌面」。" : "Desktop sign-in timed out. Check the desktop after signing in."
+        }
     }
 }

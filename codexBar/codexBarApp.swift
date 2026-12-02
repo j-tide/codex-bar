@@ -324,8 +324,6 @@ private final class AppStatusBarController: NSObject {
 
         AntigravityStore.shared.objectWillChange
             .receive(on: RunLoop.main).sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
-        AntigravityDesktopSwitch.shared.objectWillChange
-            .receive(on: RunLoop.main).sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .map { _ in [UserDefaults.standard.string(forKey: "quotaMenuSource"), UserDefaults.standard.string(forKey: "antigravity.pinnedGroup")] }
             .removeDuplicates().receive(on: RunLoop.main)
@@ -358,13 +356,12 @@ private final class AppStatusBarController: NSObject {
               let quotaDisplay,
               let taskCenter,
               let codexHookInstaller else { return }
-        let tools = AntigravityStore.shared
-        let switcher = AntigravityDesktopSwitch.shared
+        let antigravity = AntigravityStore.shared
         let mode = MenuQuotaSource(rawValue: UserDefaults.standard.string(forKey: "quotaMenuSource") ?? "") ?? .automatic
-        let platforms = mode.platforms(hasCodex: !store.accounts.isEmpty, hasAntigravity: tools.enabled)
+        let platforms = mode.platforms(hasCodex: !store.accounts.isEmpty, hasAntigravity: antigravity.enabled)
         let summary = PlatformQuotaSummary.make(platforms: platforms, codex: store.accounts.first(where: \.isActive),
-            desktop: switcher.confirmedAccount(in: tools), pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
-            amount: quotaDisplay.amountMode, toolsOffline: tools.connectionError != nil, desktopChecked: switcher.confirmation?.date)
+            desktop: antigravity.currentAccount, pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
+            amount: quotaDisplay.amountMode, sourceUnavailable: antigravity.problem != nil, desktopChecked: antigravity.verifiedAt)
         let quotaState: StatusBarQuotaState
         if platforms == [.codex] {
             quotaState = Self.quotaState(from: store, amountMode: quotaDisplay.amountMode)
@@ -383,7 +380,7 @@ private final class AppStatusBarController: NSObject {
             quotaState: quotaState,
             light: light,
             snapshot: taskCenter.snapshot,
-            showStatusLights: quotaDisplay.showStatusLights && (!tools.enabled || !store.accounts.isEmpty)
+            showStatusLights: quotaDisplay.showStatusLights && (!antigravity.enabled || !store.accounts.isEmpty)
         )
         let tasks = Self.taskStatusToolTip(snapshot: taskCenter.snapshot, hookState: codexHookInstaller.state)
         let details = platforms.contains(.codex) || !store.accounts.isEmpty ? summary.details + "\n\nCodex · " + tasks : summary.details

@@ -13,12 +13,15 @@ struct PlatformPanelLayoutTests {
         let suite = "tests.panel.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let fixture = Data(#"""
-        {"accounts":[{"id":"work","email":"studio@example.test","name":"Studio","quota":{"quota_groups":[{"display_name":"Gemini","buckets":[{"bucket_id":"gemini-5h","window":"5h","remaining_fraction":0.62,"reset_time":"2026-12-05T09:00:00Z"},{"bucket_id":"gemini-weekly","window":"weekly","remaining_fraction":0.81}]},{"display_name":"Claude / GPT","buckets":[{"bucket_id":"3p-5h","window":"5h","remaining_fraction":0.31}]}]}},{"id":"home","email":"personal-account-with-a-very-long-name@example.test"}],"current_account_id":"work"}
-        """#.utf8)
-        let local = AntigravityStore(defaults: defaults, cacheURL: nil, readKey: { _ in nil }, saveKey: { _,_ in },
-                                     list: { _ in try AntigravityAccountDirectory.decode(fixture) })
-        try await local.connect(port: 8045, key: "fixture")
+        let first = try #require(AntigravityLoginIdentity("studio@example.test"))
+        let second = try #require(AntigravityLoginIdentity("personal-account-with-a-very-long-name@example.test"))
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(first, at: Date())
+        try library.remember(second, at: Date())
+        let quota = try JSONDecoder().decode(AntigravityQuota.self, from: Data(#"{"quota_groups":[{"display_name":"Gemini","buckets":[{"bucket_id":"gemini-5h","window":"5h","remaining_fraction":0.62},{"bucket_id":"gemini-weekly","window":"weekly","remaining_fraction":0.81}]}]}"#.utf8))
+        try library.setQuota(quota, for: first)
+        let local = AntigravityStore(library: library, desktop: TestAntigravityDesktop(.signedIn(first)))
+        await local.checkDesktop(interactive: false)
         let codex = TokenStore(poolURL: root.appendingPathComponent("pool.json"), authURL: root.appendingPathComponent("auth.json"), autoLoad: false)
         let tasks = TaskCenterService(repository: TaskActivityRepository(sessionsURL: root, legacyStatusURL: root.appendingPathComponent("legacy.json")), notificationService: TaskNotificationService(), now: Date.init)
         for platform in UsagePlatform.allCases {
