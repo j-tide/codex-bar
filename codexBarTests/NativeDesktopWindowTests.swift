@@ -35,6 +35,10 @@ struct NativeDesktopWindowTests {
                 try await Task.sleep(for:.milliseconds(100))
             }
             try #require(store.currentAccount?.identity == target)
+            let records = try await desktop.sampleModelQuota(expected: target)
+            #expect(records.contains("Weekly Limit Remaining 81%"))
+            #expect(records.contains("Five Hour Limit Remaining 62%"))
+            #expect(try String(contentsOfFile: statePath, encoding: .utf8) == "account")
         }
     }
 }

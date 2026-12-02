@@ -184,6 +184,18 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         return frame.view
     }
 
+    func sampleModelQuota(expected: AntigravityLoginIdentity) async throws -> [String] {
+        guard try await observe(interactive: true) == .signedIn(expected) else { throw NativeAntigravityError.identityChanged }
+        let page = try await visibleModels(open: true)
+        guard page.modelQuotaVisible else { throw NativeAntigravityError.unavailableQuota }
+        let text = page.items.flatMap { item in
+            var seen = Set<String>()
+            return item.labels.filter { seen.insert($0).inserted }
+        }
+        guard try await observe(interactive: true) == .signedIn(expected) else { throw NativeAntigravityError.identityChanged }
+        return text
+    }
+
     private func accountFrame(_ application: NSRunningApplication, navigate: Bool) async throws -> Frame {
         var frame = try read(application)
         if frame.view.evidence != .unavailable || !navigate { return frame }
