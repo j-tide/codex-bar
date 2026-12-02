@@ -10,12 +10,31 @@ final class AntigravityStore: ObservableObject {
             switch self { case .idle: nil; case .starting(let intent), .waiting(let intent, _): intent }
         }
     }
+    private enum DesktopProblem: Equatable {
+        case native(NativeAntigravityError)
+        case message(String)
+
+        init(_ error: Error) {
+            if let native = error as? NativeAntigravityError { self = .native(native) }
+            else { self = .message(error.localizedDescription) }
+        }
+
+        var description: String {
+            switch self {
+            case .native(let error): error.localizedDescription
+            case .message(let text): text
+            }
+        }
+    }
+
     static let shared = AntigravityStore()
     @Published private(set) var accounts: [AntigravityAccount]
     @Published private(set) var verified: AntigravityLoginIdentity?
     @Published private(set) var verifiedAt: Date?
     @Published private(set) var login = Login.idle
-    @Published private(set) var problem: String?
+    @Published private var desktopProblem: DesktopProblem?
+    var problem: String? { desktopProblem?.description }
+    var needsAccessibilityPermission: Bool { desktopProblem == .native(.accessibility) }
     @Published private(set) var refreshing = false
     @Published private(set) var quotaProblem: String?
     @Published private(set) var sendingCode = false
@@ -57,7 +76,7 @@ final class AntigravityStore: ObservableObject {
         invalidate()
         let sequence = generation
         login = .starting(intent)
-        problem = nil
+        desktopProblem = nil
         let task = Task { [weak self] in
             guard let self else { return }
             await perform(intent, sequence: sequence, onAccessibilityRequired: onAccessibilityRequired)
@@ -91,7 +110,7 @@ final class AntigravityStore: ObservableObject {
         } catch {
             guard generation == sequence, !Task.isCancelled else { return }
             login = .idle
-            problem = error.localizedDescription
+            recordDesktopError(error)
             if error as? NativeAntigravityError == .accessibility { onAccessibilityRequired?() }
         }
     }
@@ -104,6 +123,7 @@ final class AntigravityStore: ObservableObject {
         do {
             let observation = try await desktop.observe(interactive: interactive)
             guard sequence == generation, readSequence == read, !Task.isCancelled else { return }
+            if needsAccessibilityPermission { desktopProblem = nil }
             switch observation {
             case .authorizationCode:
                 if let intent = login.intent { login = .waiting(intent, .authorizationCode) }
@@ -111,7 +131,7 @@ final class AntigravityStore: ObservableObject {
                 verifiedAt = nil
             case .signedIn(let identity):
                 if case .activate(let wanted) = login.intent, wanted != identity {
-                    if interactive { problem = L.zh ? "桌面仍显示 \(identity.email)，目标账号尚未生效。" : "Desktop still shows \(identity.email). The target account is pending." }
+                    if interactive { desktopProblem = .message(L.zh ? "桌面仍显示 \(identity.email)，目标账号尚未生效。" : "Desktop still shows \(identity.email). The target account is pending.") }
                     return
                 }
                 if login.intent == .add, startingIdentity == identity { return }
@@ -119,18 +139,27 @@ final class AntigravityStore: ObservableObject {
             case .signedOut:
                 verified = nil
                 verifiedAt = nil
-                if login == .idle { problem = NativeAntigravityError.needsLogin.localizedDescription }
+                if login == .idle { desktopProblem = .native(.needsLogin) }
             case .unavailable:
-                if interactive { problem = NativeAntigravityError.accountView.localizedDescription }
+                if interactive { desktopProblem = .native(.accountView) }
                 if let last = verifiedAt, now().timeIntervalSince(last) >= 300 {
                     verified = nil; verifiedAt = nil
                 }
             }
         } catch {
             if sequence == generation, readSequence == read, !Task.isCancelled {
-                problem = error.localizedDescription
+                recordDesktopError(error)
                 if let last = verifiedAt, now().timeIntervalSince(last) >= 300 { verified = nil; verifiedAt = nil }
             }
+        }
+    }
+
+    private func recordDesktopError(_ error: Error) {
+        desktopProblem = DesktopProblem(error)
+        if needsAccessibilityPermission {
+            verified = nil
+            verifiedAt = nil
+            quotaProblem = nil
         }
     }
 
@@ -140,7 +169,7 @@ final class AntigravityStore: ObservableObject {
         if verified != identity { quotaProblem = nil }
         verified = identity
         verifiedAt = now()
-        problem = nil
+        desktopProblem = nil
         login = .idle
         startingIdentity = nil
         poll?.cancel()
@@ -153,7 +182,7 @@ final class AntigravityStore: ObservableObject {
         do {
             let found = try await desktop.focusAuthorizationCode()
             if generation == sequence, found { login = .waiting(intent, .authorizationCode) }
-        } catch { if generation == sequence { problem = error.localizedDescription } }
+        } catch { if generation == sequence { desktopProblem = DesktopProblem(error) } }
     }
 
     func submitAuthorizationCode(_ input: String) async {
@@ -169,7 +198,7 @@ final class AntigravityStore: ObservableObject {
             login = .waiting(intent, .selected)
             await checkDesktop(interactive: false)
         } catch {
-            if sequence == generation { problem = L.zh ? "未能在原登录窗口提交授权码，请在官方窗口中填写。" : "Enter the code in the original sign-in window to complete authorization." }
+            if sequence == generation { desktopProblem = .message(L.zh ? "未能在原登录窗口提交授权码，请在官方窗口中填写。" : "Enter the code in the original sign-in window to complete authorization.") }
         }
     }
 
@@ -179,7 +208,7 @@ final class AntigravityStore: ObservableObject {
         login = .idle
         verified = nil
         verifiedAt = nil
-        problem = nil
+        desktopProblem = nil
     }
 
     func forget(_ identity: AntigravityLoginIdentity) {
@@ -188,7 +217,7 @@ final class AntigravityStore: ObservableObject {
             try library.forget(identity)
             accounts = library.entries
             if verified == identity { verified = nil; verifiedAt = nil }
-        } catch { problem = error.localizedDescription }
+        } catch { desktopProblem = DesktopProblem(error) }
     }
 
     func importToolsAccounts(_ data: Data) throws -> Int {
@@ -218,7 +247,9 @@ final class AntigravityStore: ObservableObject {
             verifiedAt = now()
             quotaProblem = nil
         } catch {
-            if generation == token, verified == identity, !Task.isCancelled { quotaProblem = error.localizedDescription }
+            guard generation == token, verified == identity, !Task.isCancelled else { return }
+            if error as? NativeAntigravityError == .accessibility { recordDesktopError(error) }
+            else { quotaProblem = error.localizedDescription }
         }
     }
 
@@ -245,7 +276,7 @@ final class AntigravityStore: ObservableObject {
             }
             guard let self, generation == sequence, !Task.isCancelled, login.intent != nil else { return }
             login = .idle
-            problem = L.zh ? "等待桌面登录超时，可在登录后点「核对桌面」。" : "Desktop sign-in timed out. Check the desktop after signing in."
+            desktopProblem = .message(L.zh ? "等待桌面登录超时，可在登录后点「核对桌面」。" : "Desktop sign-in timed out. Check the desktop after signing in.")
         }
     }
 }

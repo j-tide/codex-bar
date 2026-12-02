@@ -32,6 +32,8 @@ Options:
   -h, --help           show this help
 
 Note:
+  Local builds use the single available Apple Development signing identity.
+  Set CODEXBAR_SIGNING_IDENTITY to select a certificate, or '-' for ad hoc signing.
   Relative build directories are resolved from the repository root.
   Build output is expected at:
   <derived-data>/Build/Products/<CONFIG>/<app-name>
@@ -98,8 +100,17 @@ fi
 APP_PATH="$DERIVED_DATA/Build/Products/$CONFIGURATION/$APP_NAME"
 
 run_build() {
-  # Notifications require an application signature that binds Info.plist and the bundle identifier.
-  local build_target=(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIGURATION" -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
+  local identity="${CODEXBAR_SIGNING_IDENTITY:-}"
+  if [[ -z "$identity" ]]; then
+    local identities
+    identities=$(security find-identity -v -p codesigning 2>/dev/null) || identities=
+    identity=$(awk '/"Apple Development:/ { count++; hash=$2 } END { if (count == 1) print hash }' <<< "$identities")
+    if [[ -z "$identity" ]]; then
+      identity=-
+      echo "Using ad hoc signing. Set CODEXBAR_SIGNING_IDENTITY to a development certificate to retain Accessibility access across rebuilds." >&2
+    fi
+  fi
+  local build_target=(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIGURATION" -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=YES "CODE_SIGN_IDENTITY=$identity" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
 
   if [[ "$CLEAN" == "1" ]]; then
     build_target+=(clean)

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct AntigravityActivityView: View {
@@ -8,6 +9,7 @@ struct AntigravityActivityView: View {
     private enum LoadState {
         case loading
         case ready([AntigravityConversationActivity])
+        case permissionRequired
         case unavailable(String)
     }
 
@@ -25,6 +27,18 @@ struct AntigravityActivityView: View {
                     switch state {
                     case .loading:
                         status(L.zh ? "正在读取 Antigravity 对话" : "Reading Antigravity conversations")
+                    case .permissionRequired:
+                        status(L.zh ? "允许当前运行的 codex-bar 读取 Antigravity 窗口。" : "Allow this copy of codex-bar to read the Antigravity window.",
+                               title: L.zh ? "需要辅助功能权限" : "Accessibility access needed")
+                        HStack(spacing: 8) {
+                            Button(L.zh ? "打开辅助功能设置" : "Open Accessibility Settings", action: AntigravitySwitchPrompt.openAccessibilitySettings)
+                                .popupGlassButton(compact: true)
+                            Button(L.zh ? "定位此应用" : "Show this app") {
+                                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                            }.buttonStyle(.borderless)
+                        }
+                        .font(.caption)
+                        .help(Bundle.main.bundlePath)
                     case .unavailable(let message):
                         status(message, title: L.zh ? "暂时无法读取" : "Activity unavailable")
                     case .ready(let items) where items.isEmpty:
@@ -50,6 +64,9 @@ struct AntigravityActivityView: View {
                     state = snapshot.map(LoadState.ready) ?? .unavailable(
                         L.zh ? "请打开 Antigravity 桌面的对话侧栏" : "Open the conversation sidebar in Antigravity desktop"
                     )
+                } catch NativeAntigravityError.accessibility {
+                    guard !Task.isCancelled else { return }
+                    state = .permissionRequired
                 } catch {
                     guard !Task.isCancelled else { return }
                     state = .unavailable(error.localizedDescription)

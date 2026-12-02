@@ -4,6 +4,23 @@ import Testing
 
 @MainActor
 struct AntigravitySwitchTests {
+    @Test func passiveReadClearsPermissionNoticeAfterAccessIsGranted() async throws {
+        let identity = try #require(AntigravityLoginIdentity("original@example.test"))
+        let desktop = TestAntigravityDesktop(.signedIn(identity))
+        let store = AntigravityStore(library: .init(file: nil), desktop: desktop)
+        await store.checkDesktop(interactive: false)
+        #expect(store.currentAccount?.identity == identity)
+        await desktop.setObservationError(.accessibility)
+        await store.checkDesktop(interactive: false)
+        #expect(store.needsAccessibilityPermission && store.verified == nil)
+
+        await desktop.show(.unavailable)
+        await desktop.setObservationError(nil)
+        await store.checkDesktop(interactive: false)
+        #expect(!store.needsAccessibilityPermission && store.problem == nil)
+        #expect(store.verified == nil)
+    }
+
     @Test func addingAnAccountOffersAccessibilitySettingsWhenNeeded() async throws {
         let identity = try #require(AntigravityLoginIdentity("desktop@example.test"))
         let desktop = TestAntigravityDesktop(.signedIn(identity))

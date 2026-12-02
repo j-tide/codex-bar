@@ -143,6 +143,8 @@ Build and run the `codexBar` scheme, or use the helper script:
 
 The script builds into the repository's `DerivedData/` by default. Before each launch, it validates the app metadata, executable, hook script, and signature, then copies the entire app into a unique directory under `build/local-run/`. Even with `--derived-data /tmp/...`, temporary cleanup or a later clean build cannot remove the running copy's resources. Validation failures leave the current instance running. Relative build paths resolve from the repository root.
 
+When the keychain contains one valid Apple Development identity, the script uses it to sign the app and its notification helper. With multiple identities, set `CODEXBAR_SIGNING_IDENTITY` to the certificate you intend to keep using. An ad hoc signature changes when the build changes, so macOS may request Accessibility access again. If the switch is already on for a different build, use **Show this app** in the popup to locate the running copy and select it in Accessibility settings.
+
 `--run-only` validates and copies existing build output; omit it to rebuild damaged output. `--build-only` neither copies the app nor affects running instances. Normal restarts also stop the old notification helper; `--skip-kill` preserves existing instances. Both output directories are ignored by Git. Runtime copies are retained; quit the relevant apps and notification helpers before cleaning `build/local-run/`.
 
 For everyday use, install the release app into `/Applications` before opening it. Avoid running directly from `/tmp`, build output, or a mounted DMG.

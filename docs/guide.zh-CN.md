@@ -143,6 +143,8 @@ open codexBar.xcodeproj
 
 脚本默认构建到仓库内的 `DerivedData/`。每次启动前会检查应用配置、可执行文件、hook 脚本和签名，再将整个应用复制到 `build/local-run/` 下的独立目录运行。即使使用 `--derived-data /tmp/...`，临时文件清理或后续 `clean build` 也不会删除运行副本的资源；校验失败时不会结束当前实例。相对构建路径按仓库根目录解析。
 
+本机只有一张有效的 Apple Development 证书时，脚本会用它给应用和通知助手签名。有多张证书时，可用环境变量 `CODEXBAR_SIGNING_IDENTITY` 指定要持续使用的证书。临时签名随构建内容变化，macOS 可能再次要求辅助功能授权。若已打开权限但开发版仍提示，在弹窗点「定位此应用」找到运行副本，再在辅助功能设置中选择它。
+
 `--run-only` 会检查并复制已有构建产物，不能修复已损坏的产物；遇到资源缺失请去掉该参数重新构建。`--build-only` 不复制应用，也不影响运行中的实例。重启时会同时结束旧的通知 helper；`--skip-kill` 则保留现有实例。`DerivedData/` 与 `build/` 均已被 Git 忽略。历史运行副本不会自动删除，需退出相关应用和通知 helper 后再清理 `build/local-run/`。
 
 日常使用正式版时，将应用安装到 `/Applications` 后启动，避免直接运行 `/tmp`、构建产物或 DMG 挂载卷内的应用。

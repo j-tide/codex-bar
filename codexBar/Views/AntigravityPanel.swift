@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import SwiftUI
 
 struct AntigravityPanel: View {
@@ -25,7 +26,7 @@ struct AntigravityPanel: View {
                 AccountAvailabilitySummary(available: 0, unavailable: 0, savedCount: store.accounts.count)
             }
         } content: {
-            if store.accounts.isEmpty && store.login == .idle && store.problem == nil {
+            if store.accounts.isEmpty && store.login == .idle && (store.problem == nil || store.needsAccessibilityPermission) {
                 AccountEmptyState(hint: L.zh ? "点击下方添加 Google 账号" : "Add a Google account below")
             } else {
                 ScrollView {
@@ -45,7 +46,13 @@ struct AntigravityPanel: View {
             }
         }
         .frame(width: PopupLayout.columnWidth)
-        .task { if liveUpdates, !store.accounts.isEmpty { await store.checkDesktop(interactive: false) } }
+        .task(id: store.needsAccessibilityPermission) {
+            guard liveUpdates, !store.accounts.isEmpty || store.needsAccessibilityPermission else { return }
+            while store.needsAccessibilityPermission && !AXIsProcessTrusted() {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            }
+            if !Task.isCancelled { await store.checkDesktop(interactive: false) }
+        }
         .onChange(of: store.login) { _, stage in
             if case .waiting(_, .authorizationCode) = stage {} else { authorizationCode = "" }
         }
@@ -158,13 +165,8 @@ struct AntigravityPanel: View {
                     .buttonStyle(.borderless).font(.caption)
             }
         }
-        if let issue = store.problem {
-            if issue == NativeAntigravityError.accessibility.localizedDescription {
-                Button(L.zh ? "打开辅助功能设置" : "Open Accessibility settings", action: AntigravitySwitchPrompt.openAccessibilitySettings)
-                    .font(.system(size: 11)).popupGlassButton(compact: true)
-            } else {
-                Text(issue).font(.caption2).foregroundStyle(.secondary)
-            }
+        if let issue = store.problem, !store.needsAccessibilityPermission {
+            Text(issue).font(.caption2).foregroundStyle(.secondary)
         }
         if store.login.intent != nil {
             HStack {
