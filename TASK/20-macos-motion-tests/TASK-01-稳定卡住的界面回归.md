@@ -1,7 +1,7 @@
 # TASK-01 稳定卡住的界面回归
 
 - Issue: #20
-- Status: in_progress
+- Status: done
 - Depends on: none
 - Test: codexBarTests/CompactPopoverTests.swift
 
@@ -11,9 +11,9 @@
 
 ## 验收标准
 
-- [ ] 三项回归在 GitHub 托管 macOS 运行器上实际执行并通过。
-- [ ] 完整 XCTest、Python 测试与 Release 验收包构建均通过。
-- [ ] 四个受影响的 PR 的新检查均通过。
+- [x] 三项回归在 GitHub 托管 macOS 运行器上实际执行并通过。
+- [x] 完整 XCTest、Python 测试与 Release 验收包构建均通过。
+- [x] 四个受影响的 PR 的新检查均通过。
 
 ## 验证方式
 
@@ -23,8 +23,8 @@
 
 ## 执行结果
 
-- Outcome: partial
-- Notes: 首轮修复在独立 CI 中通过。下游分支的动效截图暴露了固定等待时长的问题，已复测改用最终画面的版本。
+- Outcome: passed
+- Notes: 三个回归实际执行通过。弹窗画面在不同运行器上的结算时间有差别，测试等待画面达到已知的最终状态后检查稳定性。四个开发分支已同步修复。
 
 | 日期 | 操作 | 实际结果 |
 | --- | --- | --- |
@@ -34,3 +34,8 @@
 | 2026-12-02 · `68b1fb8` | [独立 GitHub Actions](https://github.com/j-tide/codex-bar/actions/runs/46828089999) | 202 项 XCTest、18 项 Python 测试和 Release 验收包构建通过。 |
 | 2026-12-02 | [#13](https://github.com/j-tide/codex-bar/actions/runs/46828621344)、[#15](https://github.com/j-tide/codex-bar/actions/runs/46828628326)、[#16](https://github.com/j-tide/codex-bar/actions/runs/46828636087) 首轮分支 CI | 弹窗测试在固定时间点未得到稳定画面。 |
 | 2026-12-02 | 本机 AppKit 环境改用最终画面比对，连续执行 3 轮 | 每轮三个检查均通过。 |
+| 2026-12-02 · `f7fe772` | [最终版独立 CI](https://github.com/j-tide/codex-bar/actions/runs/46831101123) | 202 项 XCTest、8 项 Swift Testing、18 项 Python 测试和 Release 验收包构建通过。 |
+| 2026-12-02 · `3e32cea` | [PR #9 最新 CI](https://github.com/j-tide/codex-bar/actions/runs/46831642882) | `test`、`build` 通过。 |
+| 2026-12-02 · `2aa3586` | [PR #13 最新 CI](https://github.com/j-tide/codex-bar/actions/runs/46831654996) | `test`、`build` 通过。 |
+| 2026-12-02 · `f3711f7` | [PR #15 最新 CI](https://github.com/j-tide/codex-bar/actions/runs/46831659539) | `test` 通过，末尾的 18 项 Python 测试通过。 |
+| 2026-12-02 · `7e389e4` | [PR #16 最新 CI](https://github.com/j-tide/codex-bar/actions/runs/46831669626) | 202 项 XCTest、38 项 Swift Testing、18 项 Python 测试通过，Release 验收包成功上传。 |
