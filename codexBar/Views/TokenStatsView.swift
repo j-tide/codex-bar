@@ -10,6 +10,7 @@ struct TokenStatsView: View {
             HStack {
                 Text(L.tokenTotal).font(.system(size: 13, weight: .medium))
                 Spacer()
+                TokenOutputSpeedLabel(platform: service.platform)
             }
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
