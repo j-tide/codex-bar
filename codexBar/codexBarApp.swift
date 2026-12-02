@@ -1222,9 +1222,15 @@ final class StatusTaskCountsView: NSView {
     private static let rotationKey = "codexbar.status-ring.rotation"
     private var counts = [0, 0, 0]
     private var available = false
+    private let reduceMotion: () -> Bool
     private var motionObserver: NSObjectProtocol?
 
-    override init(frame frameRect: NSRect) {
+    override convenience init(frame frameRect: NSRect) {
+        self.init(frame: frameRect, reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion })
+    }
+
+    init(frame frameRect: NSRect, reduceMotion: @escaping () -> Bool) {
+        self.reduceMotion = reduceMotion
         super.init(frame: frameRect)
         wantsLayer = true
         for view in labels {
@@ -1363,8 +1369,7 @@ final class StatusTaskCountsView: NSView {
 
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateAnimation() }
     private func updateAnimation() {
-        guard window != nil, !isHidden, available, counts[1] > 0,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard window != nil, !isHidden, available, counts[1] > 0, !reduceMotion() else {
             rotatingRing.removeAnimation(forKey: Self.rotationKey)
             return
         }

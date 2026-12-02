@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct PopupReduceMotionKey: EnvironmentKey {
+    static let defaultValue: Bool? = nil
+}
+
+extension EnvironmentValues {
+    var popupReduceMotion: Bool {
+        get { self[PopupReduceMotionKey.self] ?? accessibilityReduceMotion }
+        set { self[PopupReduceMotionKey.self] = newValue }
+    }
+}
+
 /// Local, cancellable entrance effects; previews and Reduce Motion stay fully visible.
 private struct PopupEntrance: ViewModifier {
     let delay: Double
@@ -94,7 +105,7 @@ struct AnimatedMetric: View {
     @AppStorage("languageOverride") private var chinese = L.systemIsChinese
     let value: Double?
     var format: MetricFormat = .integer
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.popupReduceMotion) private var reduceMotion
     @Environment(\.popupLiveUpdates) private var liveUpdates
     @State private var displayed: Double?
 
