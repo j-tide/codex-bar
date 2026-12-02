@@ -38,6 +38,8 @@ struct MenuBarView: View {
     @EnvironmentObject var codexHookInstaller: CodexHookInstallerService
     @EnvironmentObject var appUpdater: AppUpdateService
     @ObservedObject var radar = CodexRadarService.shared
+    @ObservedObject var antigravity = AntigravityStore.shared
+    @AppStorage("viewedUsagePlatform") private var platform: UsagePlatform = .codex
     @State private var chromeHeight: CGFloat = 108
     @State private var isRefreshing = false
     @State private var showError: String?
@@ -78,10 +80,12 @@ struct MenuBarView: View {
     private var contentBudget: CGFloat { max(0, popupAvailableHeight - chromeHeight - 1) }
 
     private var activityViewportHeight: CGFloat {
-        min(max(taskSectionHeight, accountSectionHeight), contentBudget * 0.55)
+        let top = platform == .codex ? max(taskSectionHeight, accountSectionHeight) : CGFloat(245)
+        return min(top, contentBudget * 0.55)
     }
 
     private var insightsHeight: CGFloat {
+        if platform == .antigravity { return min(275, max(0, contentBudget - activityViewportHeight)) }
         let rows = CodexRadarPresentation.matrix(from: radar.intelligence?.modelIQ).rows.count
         return CodexRadarQualityContent.panelHeight(
             rowCount: rows, isPartial: radar.intelligence?.isPartial == true,
@@ -132,28 +136,31 @@ struct MenuBarView: View {
             }
             Divider()
                 .overlay { HeaderRefreshSweep(isRefreshing: isRefreshing) }
-            HStack(alignment: .top, spacing: 0) {
-                VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                if platform == .codex {
+                    HStack(alignment: .top, spacing: 0) {
                     TaskActivityListView(
                         onOpenNotificationSettings: onOpenNotificationSettings,
                         onInstallHooks: installCodexHooks
                     )
                     .popupEntrance()
-                    .frame(maxHeight: .infinity)
-                    Divider()
-                    CodexRadarView(radar: radar, maximumHeight: insightsHeight).popupEntrance(delay: 0.08)
-                        .frame(height: insightsHeight, alignment: .top)
+                        .frame(width: PopupLayout.columnWidth)
+                        Divider().frame(width: 1)
+                        accountSection.popupEntrance(delay: 0.04).frame(width: PopupLayout.columnWidth)
+                    }.frame(height: activityViewportHeight)
+                } else {
+                    AntigravityPanel(store: antigravity).frame(height: activityViewportHeight)
                 }
-                .frame(width: PopupLayout.columnWidth)
-                Divider().frame(width: 1)
-                VStack(spacing: 0) {
-                    accountSection.popupEntrance(delay: 0.04)
-                        .frame(maxHeight: .infinity)
-                    Divider()
-                    TokenStatsView().popupEntrance(delay: 0.12)
-                        .frame(height: insightsHeight)
-                }
-                .frame(width: PopupLayout.columnWidth)
+                Divider()
+                HStack(alignment: .top, spacing: 0) {
+                    Group {
+                        if platform == .codex { CodexRadarView(radar: radar, maximumHeight: insightsHeight) }
+                        else { GeminiRadarView() }
+                    }.popupEntrance(delay: 0.08).frame(width: PopupLayout.columnWidth)
+                    Divider().frame(width: 1)
+                    TokenStatsView(service: platform == .codex ? .shared : .antigravity)
+                        .id(platform).popupEntrance(delay: 0.12).frame(width: PopupLayout.columnWidth)
+                }.frame(height: insightsHeight, alignment: .top)
             }
             .frame(height: contentHeight)
 
@@ -419,7 +426,10 @@ struct MenuBarView: View {
             }
             Text(appUpdater.currentVersionDisplay).font(.system(size: 11)).foregroundStyle(.secondary)
             Spacer()
-            CodexResetWindowTipView()
+            Picker(L.zh ? "查看平台" : "View platform", selection: $platform) {
+                ForEach(UsagePlatform.allCases) { Text($0.name).tag($0) }
+            }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
+            if platform == .codex { CodexResetWindowTipView() }
             if isRefreshing {
                 Text(L.refreshing).font(.system(size: 11)).foregroundStyle(.secondary)
             } else if let checked = store.accounts.compactMap({ $0.lastChecked }).max() {

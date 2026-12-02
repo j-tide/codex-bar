@@ -1,0 +1,22 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import codexAppBar
+
+@MainActor
+struct PlatformPanelTests {
+    @Test func viewingPlatformsIsIndependentOfAuthorizedConnection() throws {
+        let suite = "tests.platform.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AntigravityStore(defaults: defaults, cacheURL: nil)
+        for platform in UsagePlatform.allCases {
+            defaults.set(platform.rawValue, forKey: "viewedUsagePlatform")
+            #expect(UsagePlatform(rawValue: defaults.string(forKey: "viewedUsagePlatform") ?? "") == platform)
+            #expect(!store.enabled && store.directory == nil)
+        }
+        let view = NSHostingView(rootView: AntigravityPanel(store: store).frame(width: PopupLayout.width, height: 245))
+        #expect(view.fittingSize.width == PopupLayout.width)
+    }
+}
