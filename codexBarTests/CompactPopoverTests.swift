@@ -270,29 +270,47 @@ final class CompactPopoverTests: XCTestCase {
     }
 
     func testOpeningMetricsAndHeatmapAnimateToStableContent() async throws {
-        let content = VStack {
-            AnimatedMetric(value: 117).font(.system(size: 28))
-            ContributionHeatmap(daily: [:], weeks: 8)
+        let size = NSSize(width: 250, height: 180)
+        func content(liveUpdates: Bool) -> some View {
+            VStack {
+                AnimatedMetric(value: 117).font(.system(size: 28))
+                ContributionHeatmap(daily: [:], weeks: 8)
+            }
+            .padding(20).frame(width: size.width, height: size.height)
+            .background(Color.white).foregroundStyle(.black)
+            .environment(\.popupLiveUpdates, liveUpdates)
+            .environment(\.popupReduceMotion, false)
         }
-        .padding(20).frame(width: 250, height: 180)
-        .background(Color.white).foregroundStyle(.black)
-        .environment(\.popupLiveUpdates, true)
-        .environment(\.popupReduceMotion, false)
-        let host = NSHostingView(rootView: content)
-        let window = showTestWindow(containing: host, size: NSSize(width: 250, height: 180))
+        let canvas = NSView(frame: NSRect(x: 0, y: 0, width: size.width * 2, height: size.height))
+        let settledHost = NSHostingView(rootView: content(liveUpdates: false))
+        settledHost.frame = NSRect(origin: .zero, size: size)
+        canvas.addSubview(settledHost)
+        let window = showTestWindow(containing: canvas, size: canvas.bounds.size)
         defer { window.orderOut(nil) }
-        func capture() throws -> Data {
+        func capture(_ host: NSView) throws -> Data {
             host.layoutSubtreeIfNeeded()
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
             return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
         }
-        let first = try capture()
-        try await Task.sleep(for: .milliseconds(1200))
-        let final = try capture()
-        XCTAssertNotEqual(first, final, "Opening must produce visible numeric and cell motion")
+
+        let settled = try capture(settledHost)
+        let animatedHost = NSHostingView(rootView: content(liveUpdates: true))
+        animatedHost.frame = NSRect(x: size.width, y: 0, width: size.width, height: size.height)
+        canvas.addSubview(animatedHost)
+        let first = try capture(animatedHost)
+        XCTAssertNotEqual(first, settled, "Opening must start before the heatmap is fully revealed")
+
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(6)
+        var current = first
+        while current != settled, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            current = try capture(animatedHost)
+        }
+        XCTAssertEqual(current, settled, "Entrance must reach the same content as a settled popover")
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(final, try capture(), "Entrance must settle instead of running forever")
+        XCTAssertEqual(try capture(animatedHost), settled, "Entrance must stay settled")
     }
 
     private func showTestWindow(containing view: NSView, size: NSSize) -> NSWindow {
