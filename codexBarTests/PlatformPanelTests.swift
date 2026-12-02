@@ -6,6 +6,13 @@ import Testing
 
 @MainActor
 struct PlatformPanelTests {
+    @Test func inspectingAnAccountDoesNotChangeManagerSelection() throws {
+        let directory = try AntigravityAccountDirectory.decode(Data(#"{"accounts":[{"id":"work","email":"work@example.test"},{"id":"home","email":"home@example.test"}],"current_account_id":"work"}"#.utf8))
+        #expect(AntigravityPanel.inspectedAccount(id: nil, in: directory)?.id == "work")
+        #expect(AntigravityPanel.inspectedAccount(id: "home", in: directory)?.id == "home")
+        #expect(AntigravityPanel.inspectedAccount(id: "removed", in: directory)?.id == "work")
+        #expect(directory.managerAccountID == "work")
+    }
     @Test func viewingPlatformsIsIndependentOfAuthorizedConnection() throws {
         let suite = "tests.platform.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
