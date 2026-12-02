@@ -125,6 +125,12 @@ open codexBar.xcodeproj
 ./scripts/restart-local.sh --build-only
 ```
 
+脚本默认构建到仓库内的 `DerivedData/`。每次启动前会检查应用配置、可执行文件、hook 脚本和签名，再将整个应用复制到 `build/local-run/` 下的独立目录运行。即使使用 `--derived-data /tmp/...`，临时文件清理或后续 `clean build` 也不会删除运行副本的资源；校验失败时不会结束当前实例。相对构建路径按仓库根目录解析。
+
+`--run-only` 会检查并复制已有构建产物，不能修复已损坏的产物；遇到资源缺失请去掉该参数重新构建。`--build-only` 不复制应用，也不影响运行中的实例。重启时会同时结束旧的通知 helper；`--skip-kill` 则保留现有实例。`DerivedData/` 与 `build/` 均已被 Git 忽略。历史运行副本不会自动删除，需退出相关应用和通知 helper 后再清理 `build/local-run/`。
+
+日常使用正式版时，将应用安装到 `/Applications` 后启动，避免直接运行 `/tmp`、构建产物或 DMG 挂载卷内的应用。
+
 运行测试：
 
 ```sh
@@ -135,6 +141,8 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
   CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
 ```
+
+启动脚本和 hook 的回归测试：`python3 -m unittest discover -s tests -v`。
 
 ### 代码导航与发布
 
