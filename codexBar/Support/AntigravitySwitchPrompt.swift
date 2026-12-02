@@ -2,8 +2,8 @@ import AppKit
 
 @MainActor
 enum AntigravitySwitchPrompt {
-    static func add(to store: AntigravityStore) {
-        if !store.accounts.isEmpty {
+    static func requestAddition(hasAccounts: Bool, perform: () -> Void) {
+        if hasAccounts {
             let alert = NSAlert()
             alert.messageText = L.zh ? "添加另一个 Google 账号？" : "Add another Google account?"
             alert.informativeText = L.zh ? "如果桌面只支持单次登录，将先退出当前账号，再打开 Google 登录。进行中的会话可能受到影响。" : "If the desktop supports one login at a time, it will sign out before starting Google sign-in. Active sessions may be affected."
@@ -11,7 +11,7 @@ enum AntigravitySwitchPrompt {
             alert.addButton(withTitle: L.zh ? "继续添加" : "Continue")
             guard PopupModalPresenter.run({ alert.runModal() }) == .alertSecondButtonReturn else { return }
         }
-        Task { await store.begin(.add) }
+        perform()
     }
 
     static func request(_ account: AntigravityAccount, decide: (AntigravityAccount) -> Bool = confirm,

@@ -8,7 +8,12 @@ actor TestAntigravityDesktop: AntigravityAccountSurface {
     var block = false
     var deferred: CheckedContinuation<AntigravityLoginStep, Never>?
     init(_ evidence: AntigravitySessionEvidence) { self.evidence = evidence }
-    func observe(interactive: Bool) async throws -> AntigravitySessionEvidence { evidence }
+    private var denied = false
+    func denyAccessibility(_ value: Bool) { denied = value }
+    func observe(interactive: Bool) async throws -> AntigravitySessionEvidence {
+        if denied { throw NativeAntigravityError.accessibility }
+        return evidence
+    }
     func show(_ value: AntigravitySessionEvidence) { evidence = value }
     var submittedCodes = 0
     func focusAuthorizationCode() async throws -> Bool { evidence == .authorizationCode }
@@ -27,6 +32,27 @@ actor TestAntigravityDesktop: AntigravityAccountSurface {
 
 @MainActor
 struct AntigravityStoreTests {
+    @Test func permissionRecoveryStaysAttachedToTheInitiatedAction() async throws {
+        let identity = try #require(AntigravityLoginIdentity("test@example.test"))
+        let desktop = TestAntigravityDesktop(.signedIn(identity))
+        let store = AntigravityStore(library: .init(file: nil), desktop: desktop)
+        await desktop.denyAccessibility(true)
+        await store.checkDesktop(interactive: false)
+        #expect(store.login == .idle)
+        await store.begin(.add)
+        #expect(store.login == .failed(.add, needsAccessibility: true))
+        await desktop.denyAccessibility(false)
+        await store.checkDesktop(interactive: false)
+        #expect(store.login == .failed(.add, needsAccessibility: true))
+        #expect(store.accounts.isEmpty)
+        await store.retryLogin()
+        #expect(store.login == .idle && store.currentAccount?.identity == identity)
+        await desktop.denyAccessibility(true)
+        await store.begin(.add)
+        store.cancel()
+        #expect(store.login == .idle && store.currentAccount?.identity == identity)
+    }
+
     @Test func registeringCurrentAccountAndWaitingForTheRequestedIdentity() async throws {
         let alpha = try #require(AntigravityLoginIdentity("alpha@example.test"))
         let beta = try #require(AntigravityLoginIdentity("beta@example.test"))

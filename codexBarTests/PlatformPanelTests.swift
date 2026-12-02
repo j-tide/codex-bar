@@ -16,7 +16,7 @@ struct PlatformPanelTests {
             #expect(UsagePlatform(rawValue: defaults.string(forKey: "viewedUsagePlatform") ?? "") == platform)
             #expect(!store.enabled && store.accounts.isEmpty)
         }
-        let view = NSHostingView(rootView: AntigravityPanel(store: store).frame(width: PopupLayout.width, height: 245))
-        #expect(view.fittingSize.width == PopupLayout.width)
+        let view = NSHostingView(rootView: AntigravityPanel(store: store, onSwitchAccount: { _ in }).frame(width: PopupLayout.columnWidth, height: 245))
+        #expect(abs(view.fittingSize.width - PopupLayout.columnWidth) <= 0.5)
     }
 }

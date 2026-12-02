@@ -45,6 +45,7 @@ struct MenuBarView: View {
     @State private var chromeHeight: CGFloat = 108
     @State private var isRefreshing = false
     @State private var refreshingAntigravity = false
+    @State private var showingAntigravityLogin = false
     @State private var showError: String?
     @State private var showSuccess: String?
     @State private var now = Date()
@@ -161,7 +162,11 @@ struct MenuBarView: View {
                     Divider().frame(width: 1)
                     Group {
                         if platform == .codex { accountSection }
-                        else { AntigravityPanel(store: antigravity) }
+                        else {
+                            AntigravityPanel(store: antigravity) { account in
+                                AntigravitySwitchPrompt.request(account) { beginAntigravityLogin(.activate(account.identity)) }
+                            }
+                        }
                     }
                     .popupEntrance(delay: 0.04)
                     .frame(width: PopupLayout.columnWidth)
@@ -217,62 +222,32 @@ struct MenuBarView: View {
 
             // 底部操作栏
             HStack(alignment: .center, spacing: 0) {
+                Button(action: addAccount) {
+                    Label(addAccountLabel, systemImage: "person.badge.plus")
+                        .font(.system(size: 12)).frame(height: 18)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("footer-add-account")
+                .help("\(platform.name) · \(addAccountLabel)")
+                .popover(isPresented: $showingAntigravityLogin, arrowEdge: .bottom) {
+                    AntigravityLoginPopover(store: antigravity) { showingAntigravityLogin = false }
+                }
                 if platform == .codex {
-                    HStack(spacing: PopupSpacing.regular) {
+                    if oauth.isAuthorizing {
                         Button {
+                            oauth.cancelOAuth()
                             showError = nil
-                            oauth.startOAuth { result in
-                                switch result {
-                                case .success(let tokens):
-                                    let account = AccountBuilder.build(from: tokens)
-                                    do {
-                                        let key = try store.commitOAuthAccount(account)
-                                        Task { await WhamService.shared.refreshOne(key: key, store: store, forceSubscriptionRefresh: true) }
-                                    } catch {
-                                        showError = error.localizedDescription
-                                    }
-                                case .failure(let error):
-                                    if case OAuthError.cancelled = error { break }
-                                    showError = error.localizedDescription
-                                }
-                        }
-                    } label: {
-                        Label(oauth.isAuthorizing ? (L.zh ? "重新授权" : "Restart sign-in") : (L.zh ? "添加" : "Add"), systemImage: "person.badge.key")
-                            .font(.system(size: 12))
-                            .frame(height: 18, alignment: .center)
-                    }
-                        .buttonStyle(.borderless)
-                        .focusable(false)
-                        .help(oauth.isAuthorizing ? (L.zh ? "结束上一轮授权并打开新的授权网页" : "End the previous attempt and open a new sign-in page") : L.addAccount)
-
-                        if oauth.isAuthorizing {
-                            Button {
-                                oauth.cancelOAuth()
-                                showError = nil
-                            } label: {
-                                Label(L.zh ? "取消授权" : "Cancel sign-in", systemImage: "xmark.circle")
-                                    .font(.system(size: 11))
-                            }
-                            .buttonStyle(.borderless).focusable(false)
-                            .help(L.zh ? "关闭授权网页后，可在这里取消等待" : "Cancel the pending attempt after closing the browser page")
-                        }
-
-                        Button {
-                            importAccounts()
                         } label: {
-                            Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
-                                .font(.system(size: 12))
-                                .frame(height: 18, alignment: .center)
+                            Label(L.zh ? "取消授权" : "Cancel sign-in", systemImage: "xmark.circle")
+                                .font(.system(size: 11))
                         }
-                        .buttonStyle(.borderless)
-                        .focusable(false)
-                        .help(L.importAccount)
+                        .buttonStyle(.borderless).padding(.leading, PopupSpacing.regular)
                     }
-                } else {
-                    Button { AntigravitySwitchPrompt.add(to: antigravity) } label: {
-                        Label(L.zh ? "添加账号" : "Add account", systemImage: "person.badge.plus")
-                    }.disabled(antigravity.login != .idle)
-                        .buttonStyle(.borderless).font(.system(size: 12))
+                    Button(action: importAccounts) {
+                        Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
+                            .font(.system(size: 12)).frame(height: 18)
+                    }
+                    .buttonStyle(.borderless).padding(.leading, PopupSpacing.regular).help(L.importAccount)
                 }
 
                 Divider().frame(height: 14).padding(.horizontal, 12)
@@ -396,6 +371,8 @@ struct MenuBarView: View {
         .accentColor(PopupLayout.accent)
         .environment(\.popupLiveUpdates, liveUpdates)
         .preferredColorScheme(preferredScheme)
+        .onChange(of: platform) { _, _ in showingAntigravityLogin = false }
+        .onChange(of: antigravity.login) { _, login in if login == .idle { showingAntigravityLogin = false } }
         .onChange(of: popupAppearance) { _, appearance in onAppearanceChange(appearance) }
         .focusEffectDisabled()
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -476,7 +453,7 @@ struct MenuBarView: View {
                                            unavailable: store.accounts.count - availableCount)
             }.frame(height: 25)
             if store.accounts.isEmpty {
-                Text(L.zh ? "暂无账号" : "No accounts").font(.caption).foregroundStyle(.secondary)
+                Text(L.noAccounts).font(.caption).foregroundStyle(.secondary)
             } else {
                 if let current = store.accounts.first(where: \.isActive) { accountRow(current) }
                 if store.accounts.count <= 2 || (store.accounts.count == 3 && accountSectionHeight >= 290) {
@@ -641,6 +618,41 @@ struct MenuBarView: View {
         TokenStatsService.shared.refresh()
         isRefreshing = false
         refreshingAccounts.subtract(accountIDs)
+    }
+
+    private var addAccountLabel: String {
+        if platform == .codex, oauth.isAuthorizing { return L.zh ? "重新授权" : "Restart sign-in" }
+        if platform == .antigravity, antigravity.login.intent != nil { return L.zh ? "继续授权" : "Continue sign-in" }
+        return L.zh ? "添加账号" : "Add account"
+    }
+
+    private func beginAntigravityLogin(_ intent: AntigravityStore.Intent) {
+        showingAntigravityLogin = true
+        Task { await antigravity.begin(intent) }
+    }
+
+    private func addAccount() {
+        if platform == .antigravity {
+            if antigravity.login.intent != nil {
+                showingAntigravityLogin = true
+            } else {
+                AntigravitySwitchPrompt.requestAddition(hasAccounts: !antigravity.accounts.isEmpty) { beginAntigravityLogin(.add) }
+            }
+            return
+        }
+        showError = nil
+        oauth.startOAuth { result in
+            switch result {
+            case .success(let tokens):
+                do {
+                    let key = try store.commitOAuthAccount(AccountBuilder.build(from: tokens))
+                    Task { await WhamService.shared.refreshOne(key: key, store: store, forceSubscriptionRefresh: true) }
+                } catch { showError = error.localizedDescription }
+            case .failure(let error):
+                if case OAuthError.cancelled = error { return }
+                showError = error.localizedDescription
+            }
+        }
     }
 
     private func importAccounts() {

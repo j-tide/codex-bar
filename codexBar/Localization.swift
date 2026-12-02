@@ -172,8 +172,7 @@ enum L {
     }
 
     // MARK: - MenuBarView
-    static var noAccounts: String      { zh ? "还没有账号"          : "No Accounts" }
-    static var addAccountHint: String  { zh ? "点击下方授权账号"      : "Authorize an account below" }
+    static var noAccounts: String      { zh ? "暂无账号" : "No accounts" }
     static var refreshUsage: String    { zh ? "刷新用量"            : "Refresh Usage" }
     static func refreshFrequencyHelp(_ detail: String) -> String {
         zh ? "额度刷新频率：\(detail)" : "Quota refresh frequency: \(detail)"

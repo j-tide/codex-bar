@@ -5,9 +5,9 @@ import Foundation
 final class AntigravityStore: ObservableObject {
     enum Intent: Equatable { case add, activate(AntigravityLoginIdentity) }
     enum Login: Equatable {
-        case idle, starting(Intent), waiting(Intent, AntigravityLoginStep)
+        case idle, starting(Intent), waiting(Intent, AntigravityLoginStep), failed(Intent, needsAccessibility: Bool)
         var intent: Intent? {
-            switch self { case .idle: nil; case .starting(let intent), .waiting(let intent, _): intent }
+            switch self { case .idle: nil; case .starting(let intent), .waiting(let intent, _), .failed(let intent, _): intent }
         }
     }
     static let shared = AntigravityStore()
@@ -90,13 +90,14 @@ final class AntigravityStore: ObservableObject {
             if generation == sequence, login.intent != nil { startPolling(sequence) }
         } catch {
             guard generation == sequence, !Task.isCancelled else { return }
-            login = .idle
+            login = .failed(intent, needsAccessibility: (error as? NativeAntigravityError) == .accessibility)
             problem = error.localizedDescription
         }
     }
 
     func checkDesktop(interactive: Bool) async {
         if case .starting = login { return }
+        if case .failed = login, !interactive { return }
         let sequence = generation
         readSequence &+= 1
         let read = readSequence
@@ -176,9 +177,13 @@ final class AntigravityStore: ObservableObject {
         guard login.intent != nil else { return }
         invalidate()
         login = .idle
-        verified = nil
-        verifiedAt = nil
         problem = nil
+    }
+
+    func retryLogin() async {
+        guard case .failed(let intent, _) = login else { return }
+        login = .idle
+        await begin(intent)
     }
 
     func forget(_ identity: AntigravityLoginIdentity) {
@@ -196,7 +201,11 @@ final class AntigravityStore: ObservableObject {
         let token = generation
         defer { if token == generation { refreshing = false } }
         await checkDesktop(interactive: openDesktop)
-        guard generation == token, login == .idle, let identity = verified else { return }
+        guard generation == token, login == .idle else { return }
+        guard let identity = verified else {
+            if openDesktop { quotaProblem = problem ?? NativeAntigravityError.accountView.localizedDescription }
+            return
+        }
         if !force, let last = lastQuotaAttempt, last.0 == identity,
            now().timeIntervalSince(last.1) < (quotaProblem == nil ? 300 : 120) { return }
         lastQuotaAttempt = (identity, now())
@@ -235,8 +244,8 @@ final class AntigravityStore: ObservableObject {
                 guard let self, generation == sequence, login.intent != nil else { return }
                 await checkDesktop(interactive: false)
             }
-            guard let self, generation == sequence, !Task.isCancelled, login.intent != nil else { return }
-            login = .idle
+            guard let self, generation == sequence, !Task.isCancelled, let intent = login.intent else { return }
+            login = .failed(intent, needsAccessibility: false)
             problem = L.zh ? "等待桌面登录超时，可在登录后点「核对桌面」。" : "Desktop sign-in timed out. Check the desktop after signing in."
         }
     }
