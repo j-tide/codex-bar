@@ -15,11 +15,13 @@ nonisolated struct TokenOutputMeter: Sendable {
     }
     private var streams: [String: Stream] = [:]
     private var previous: (time: Date, speed: Double)?
-    private var observedCompletion = false
+    private var lastCompletion: Date?
 
     mutating func observe(session: String, sample: NativeOutputSample, at now: Date) {
         switch sample.phase {
         case .started:
+            lastCompletion = nil
+            previous = nil
             streams[session] = Stream(request: sample.request, points: [], touched: now)
         case .generating(let count):
             guard count >= 0 else { return }
@@ -34,15 +36,21 @@ nonisolated struct TokenOutputMeter: Sendable {
             streams[session] = stream
         case .completed(let tokens, let seconds):
             if streams[session]?.request == sample.request { streams.removeValue(forKey: session) }
-            observedCompletion = true
-            guard let tokens, let seconds, tokens >= 0, seconds.isFinite, seconds > 0,
-                  previous.map({ sample.timestamp >= $0.time }) ?? true else { return }
-            previous = (sample.timestamp, Double(tokens) / seconds)
+            guard lastCompletion.map({ sample.timestamp >= $0 }) ?? true else { return }
+            lastCompletion = sample.timestamp
+            if let tokens, let seconds, tokens >= 0, seconds.isFinite, seconds > 0 {
+                previous = (sample.timestamp, Double(tokens) / seconds)
+            } else { previous = nil }
         }
     }
 
     mutating func status(at now: Date, sourceAvailable: Bool) -> TokenOutputSpeed {
-        guard sourceAvailable else { return .unavailable }
+        guard sourceAvailable else {
+            streams.removeAll()
+            previous = nil
+            lastCompletion = nil
+            return .unavailable
+        }
         streams = streams.filter { now.timeIntervalSince($0.value.touched) <= 10 }
         if !streams.isEmpty {
             let cutoff = now.addingTimeInterval(-5)
@@ -65,6 +73,6 @@ nonisolated struct TokenOutputMeter: Sendable {
             return .live(added / end.timeIntervalSince(start), sessions: series.count)
         }
         if let previous, (0...60).contains(now.timeIntervalSince(previous.time)) { return .last(previous.speed) }
-        return observedCompletion ? .idle : .unavailable
+        return lastCompletion != nil ? .idle : .unavailable
     }
 }

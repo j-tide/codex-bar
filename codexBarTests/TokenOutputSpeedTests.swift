@@ -44,6 +44,9 @@ struct TokenOutputSpeedTests {
         meter.observe(session: "a", sample: .init(request: "one", timestamp: start, phase: .completed(tokens: 80, seconds: 2)), at: start)
         #expect(meter.status(at: start, sourceAvailable: true) == .last(40))
         #expect(meter.status(at: start.addingTimeInterval(61), sourceAvailable: true) == .idle)
+        let newer = start.addingTimeInterval(1)
+        meter.observe(session: "a", sample: .init(request: "two", timestamp: newer, phase: .completed(tokens: nil, seconds: nil)), at: newer)
+        #expect(meter.status(at: newer, sourceAvailable: true) == .idle)
         #expect(meter.status(at: start, sourceAvailable: false) == .unavailable)
     }
 }
