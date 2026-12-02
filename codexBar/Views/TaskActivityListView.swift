@@ -41,14 +41,12 @@ struct TaskActivityListView: View {
     @EnvironmentObject var codexHookInstaller: CodexHookInstallerService
     let onOpenNotificationSettings: (@escaping (Bool) -> Void) -> Void
     let onInstallHooks: () -> Void
-    var showsCodexSource = false
 
     var body: some View {
         let records = taskCenter.displayRecords
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
-                Text(showsCodexSource ? (L.zh ? "Codex 对话活动" : "Codex activity") : (L.zh ? "对话活动" : "Task activity"))
-                    .font(.system(size: 13, weight: .medium)).fixedSize()
+                Text(L.zh ? "对话活动" : "Task activity").font(.system(size: 13, weight: .medium)).fixedSize()
                 ActivitySummaryStrip(attention: taskCenter.snapshot.needsAttentionCount,
                                      running: taskCenter.snapshot.runningCount,
                                      unread: taskCenter.snapshot.readyCount)
@@ -91,7 +89,7 @@ struct TaskActivityListView: View {
     }
 }
 
-private struct ActivitySummaryStrip: View {
+struct ActivitySummaryStrip: View {
     @EnvironmentObject private var language: LanguageSettings
     let attention: Int
     let running: Int

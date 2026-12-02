@@ -8,6 +8,8 @@ nonisolated struct AntigravityScreenItem: Sendable {
     let labels: [String]
     let actionable: Bool
     let selected: Bool
+    var depth = 0
+    var url: URL?
     func matches(_ options: [String]) -> Bool { labels.contains { AntigravityAccountLabels.matches($0, options) } }
 }
 
@@ -86,6 +88,12 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         guard let application = try await desktop(open: interactive) else { return .unavailable }
         let frame = try await accountFrame(application, navigate: interactive)
         return frame.view.evidence
+    }
+
+    func runningConversations() async throws -> [AntigravityConversationActivity]? {
+        guard let app = try await desktop(open: false) else { throw NativeAntigravityError.missingDesktop }
+        guard verifiedReceiver(app.processIdentifier) else { return nil }
+        return try read(app, activityOnly: true).view.runningConversations
     }
 
     func beginLogin(target: AntigravityLoginIdentity?, replacing: AntigravityLoginIdentity?) async throws -> AntigravityLoginStep {
@@ -254,7 +262,7 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         up.postToPid(app.processIdentifier)
     }
 
-    private func read(_ app: NSRunningApplication) throws -> Frame {
+    private func read(_ app: NSRunningApplication, activityOnly: Bool = false) throws -> Frame {
         guard !app.isTerminated else { throw NativeAntigravityError.missingDesktop }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.35)
@@ -273,20 +281,31 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         func walk(_ element: AXUIElement, _ depth: Int, _ inheritedScope: Int?, _ web: Bool) {
             guard depth < 48, rows.count < 2200, visited.insert(element).inserted else { return }
             let role = value(element,kAXRoleAttribute) as? String ?? ""
+            if activityOnly, ["AXStaticText", "AXLog", "AXTable", "AXOutline"].contains(role) { return }
             let title = value(element,kAXTitleAttribute) as? String
             var scope = inheritedScope
             var insideWeb = web
+            var itemURL: URL?
             if role == "AXWebArea" {
                 guard !web else { return }
                 insideWeb = true
                 let url = value(element,kAXURLAttribute) as? URL
                 if let url, !url.isFileURL && !["localhost","127.0.0.1","::1"].contains(url.host ?? "") { return }
+                itemURL = url
                 scope = nil
                 if let url, url.isFileURL, let folder = app.bundleURL,
                    url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path+"/") { scope = rows.count }
             } else if !web && ["AXWindow","AXSheet","AXDialog"].contains(role), let title,
                       AntigravityAccountLabels.matches(title,["Antigravity","Sign in to Antigravity","Antigravity sign in","Antigravity 登录","授权码","Authorization code"]) {
                 scope = rows.count
+            }
+            if activityOnly, role == "AXTextArea" || role == "AXTextField" {
+                let labels = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute]
+                    .compactMap { value(element, $0) as? String }
+                rows.append(.init(role: role, labels: labels, actionable: false, selected: false, depth: depth))
+                elements.append(element)
+                scopes.append(scope)
+                return
             }
             if role == "AXTextField" || role == "AXSecureTextField" {
                 let labels = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].compactMap { value(element,$0) as? String }
@@ -300,14 +319,15 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
             let help = pressableRoles.contains(role) ? value(element,kAXHelpAttribute) as? String : nil
             let text = role == "AXStaticText" ? value(element,kAXValueAttribute) as? String : nil
             let labels = [title,desc,help,text].compactMap { $0 }.filter { !$0.isEmpty && $0.count <= 180 }
+            if activityOnly, role == "AXLink" { itemURL = value(element, kAXURLAttribute) as? URL }
             var actions: CFArray?
-            if pressableRoles.contains(role) || role == "AXGroup" && !labels.isEmpty {
+            if !activityOnly, pressableRoles.contains(role) || role == "AXGroup" && !labels.isEmpty {
                 AXUIElementCopyActionNames(element,&actions)
             }
             let pressable = (actions as? [String])?.contains(kAXPressAction) == true
-            let selected = (value(element,kAXSelectedAttribute) as? NSNumber)?.boolValue == true ||
-                (role == "AXRadioButton" && (value(element,kAXValueAttribute) as? NSNumber)?.boolValue == true)
-            rows.append(.init(role: role, labels: labels, actionable: pressable, selected: selected))
+            let selected = !activityOnly && ((value(element,kAXSelectedAttribute) as? NSNumber)?.boolValue == true ||
+                role == "AXRadioButton" && (value(element,kAXValueAttribute) as? NSNumber)?.boolValue == true)
+            rows.append(.init(role: role, labels: labels, actionable: pressable, selected: selected, depth: depth, url: itemURL))
             elements.append(element)
             scopes.append(scope)
             for child in value(element,kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child,depth+1,scope,insideWeb) }

@@ -80,15 +80,13 @@ struct MenuBarView: View {
 
     private var contentBudget: CGFloat { max(0, popupAvailableHeight - chromeHeight - 1) }
 
-    private var showsTaskActivity: Bool { platform == .codex || antigravity.accounts.isEmpty }
-
     private var activityViewportHeight: CGFloat {
         let top: CGFloat
         switch platform {
         case .codex:
             top = max(taskSectionHeight, accountSectionHeight)
         case .antigravity:
-            top = showsTaskActivity ? max(taskSectionHeight, 190) : 245
+            top = antigravity.accounts.isEmpty ? 190 : 245
         }
         return min(top, contentBudget * 0.55)
     }
@@ -154,26 +152,26 @@ struct MenuBarView: View {
             Divider()
                 .overlay { HeaderRefreshSweep(isRefreshing: selectedRefreshing) }
             VStack(spacing: 0) {
-                if showsTaskActivity {
-                    HStack(alignment: .top, spacing: 0) {
-                        TaskActivityListView(
-                            onOpenNotificationSettings: onOpenNotificationSettings,
-                            onInstallHooks: installCodexHooks,
-                            showsCodexSource: platform == .antigravity
-                        )
-                        .popupEntrance()
-                        .frame(width: PopupLayout.columnWidth)
-                        Divider().frame(width: 1)
-                        Group {
-                            if platform == .codex { accountSection }
-                            else { AntigravityPanel(store: antigravity) }
+                HStack(alignment: .top, spacing: 0) {
+                    Group {
+                        if platform == .codex {
+                            TaskActivityListView(onOpenNotificationSettings: onOpenNotificationSettings, onInstallHooks: installCodexHooks)
+                        } else {
+                            AntigravityActivityView(isSwitchingAccount: antigravity.login != .idle)
+                                .id(antigravity.verified)
                         }
-                        .popupEntrance(delay: 0.04)
-                        .frame(width: PopupLayout.columnWidth)
-                    }.frame(height: activityViewportHeight)
-                } else {
-                    AntigravityPanel(store: antigravity).frame(height: activityViewportHeight)
+                    }
+                    .popupEntrance()
+                    .frame(width: PopupLayout.columnWidth)
+                    Divider().frame(width: 1)
+                    Group {
+                        if platform == .codex { accountSection }
+                        else { AntigravityPanel(store: antigravity) }
+                    }
+                    .popupEntrance(delay: 0.04)
+                    .frame(width: PopupLayout.columnWidth)
                 }
+                .frame(height: activityViewportHeight)
                 Divider()
                 HStack(alignment: .top, spacing: 0) {
                     Group {

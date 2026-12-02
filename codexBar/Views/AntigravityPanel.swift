@@ -5,6 +5,7 @@ struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
     @State private var inspectedID: String?
     @State private var authorizationCode = ""
+    @State private var showsAccounts = false
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
     @ObservedObject private var amount = QuotaDisplaySettings.shared
     @Environment(\.popupLiveUpdates) private var liveUpdates
@@ -12,19 +13,18 @@ struct AntigravityPanel: View {
     var body: some View {
         Group {
             if store.accounts.isEmpty {
-                emptyQuotaSection.frame(width: PopupLayout.columnWidth)
+                emptyQuotaSection
             } else {
-                HStack(alignment: .top, spacing: 0) {
-                    quotaSection.frame(width: PopupLayout.columnWidth)
-                    Divider().frame(width: 1)
-                    accountSection.frame(width: PopupLayout.columnWidth)
-                }
+                quotaSection
             }
         }
+        .frame(width: PopupLayout.columnWidth)
         .task { if liveUpdates, !store.accounts.isEmpty { await store.checkDesktop(interactive: false) } }
         .onChange(of: store.login) { _, stage in
             if case .waiting(_, .authorizationCode) = stage {} else { authorizationCode = "" }
+            if stage != .idle { showsAccounts = false }
         }
+        .onChange(of: store.accounts.isEmpty) { _, empty in if empty { showsAccounts = false } }
         .onDisappear { authorizationCode = "" }
     }
 
@@ -59,13 +59,22 @@ struct AntigravityPanel: View {
     private var quotaSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text(L.zh ? "模型组额度" : "Model group quotas").font(.system(size: 13, weight: .medium))
+                Text(L.zh ? "Antigravity 额度" : "Antigravity quota").font(.system(size: 13, weight: .medium))
                 Spacer()
                 Button { Task { await store.refresh(force: true, openDesktop: true) } } label: { Image(systemName: "macwindow") }
                     .buttonStyle(.borderless).disabled(store.refreshing || store.login != .idle)
                     .help(L.zh ? "读取桌面额度" : "Read desktop quota").accessibilityLabel(L.zh ? "读取桌面额度" : "Read desktop quota")
                 Text(amount.amountMode.shortLabel).font(.caption2).foregroundStyle(.secondary)
-            }
+                Button { showsAccounts.toggle() } label: {
+                    Image(systemName: "person.crop.circle")
+                }
+                .popupGlassButton(iconOnly: true)
+                .help(L.zh ? "管理 Antigravity 账号" : "Manage Antigravity accounts")
+                .accessibilityLabel(L.zh ? "管理 Antigravity 账号" : "Manage Antigravity accounts")
+                .popover(isPresented: $showsAccounts, arrowEdge: .bottom) {
+                    accountSection.frame(width: PopupLayout.columnWidth, height: 225)
+                }
+            }.frame(height: 25)
             if let issue = store.quotaProblem { Text(issue).font(.caption2).foregroundStyle(.secondary).lineLimit(2).help(issue) }
             if let inspected {
                 HStack {
@@ -74,6 +83,7 @@ struct AntigravityPanel: View {
                 }.font(.caption2).foregroundStyle(.secondary)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
+                        if store.login.intent != nil || store.problem != nil { loginStatus }
                         if let quota = inspected.quota {
                             if let date = quota.observedAt {
                                 Text("\(L.zh ? "采样" : "Observed") \(date.formatted(date: .abbreviated, time: .shortened))")
