@@ -480,6 +480,7 @@ struct StatusBarQuotaState {
     let fiveHourUsedPercent: Double?
     let weeklyDisplayPercent: Double?
     let weeklyUsedPercent: Double?
+    var platformRows: [MenuQuotaLine] = []
 
     static let empty = StatusBarQuotaState(
         text: "7d --",
@@ -490,7 +491,7 @@ struct StatusBarQuotaState {
     )
 
     var hasBars: Bool {
-        weeklyDisplayPercent != nil
+        platformRows.isEmpty && weeklyDisplayPercent != nil
     }
 
     var showsFiveHourQuota: Bool {
@@ -634,6 +635,7 @@ final class StatusBarCapsuleView: NSView {
     private let iconView = NSImageView()
     private let textField = StatusBarLabelView(labelWithString: "")
     private let barsView = StatusQuotaBarsView()
+    private let platformView = PlatformQuotaLinesView()
     private let lightsView = StatusTaskCountsView()
     private var snapshot: TaskCenterSnapshot = .empty
     private var quotaState = StatusBarQuotaState.empty
@@ -701,6 +703,7 @@ final class StatusBarCapsuleView: NSView {
     ) {
         iconView.image = Self.statusIcon(systemName: iconName)
         self.quotaState = quotaState
+        platformView.setRows(quotaState.platformRows)
         self.showStatusLights = showStatusLights
         if textField.stringValue != quotaState.text {
             textField.stringValue = quotaState.text
@@ -733,7 +736,12 @@ final class StatusBarCapsuleView: NSView {
         iconView.frame = iconRect
 
         let contentX = iconRect.maxX + contentGap
-        if useBars {
+        platformView.isHidden = quotaState.platformRows.isEmpty
+        if !quotaState.platformRows.isEmpty {
+            textField.isHidden = true
+            barsView.isHidden = true
+            platformView.frame = NSRect(x: contentX, y: 0, width: contentWidth, height: bounds.height)
+        } else if useBars {
             textField.isHidden = true
             barsView.isHidden = false
             barsView.frame = NSRect(
@@ -783,12 +791,15 @@ final class StatusBarCapsuleView: NSView {
         barsView.translatesAutoresizingMaskIntoConstraints = true
         barsView.isHidden = true
         addSubview(barsView)
+        platformView.isHidden = true
+        addSubview(platformView)
 
         lightsView.translatesAutoresizingMaskIntoConstraints = true
         addSubview(lightsView)
     }
 
     private static func contentWidth(for quotaState: StatusBarQuotaState) -> CGFloat {
+        if !quotaState.platformRows.isEmpty { return PlatformQuotaLinesView.width(quotaState.platformRows) }
         if quotaState.hasBars {
             return StatusQuotaBarsView.contentWidth(for: quotaState)
         }

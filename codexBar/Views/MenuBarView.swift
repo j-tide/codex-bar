@@ -40,6 +40,7 @@ struct MenuBarView: View {
     @ObservedObject var radar = CodexRadarService.shared
     @ObservedObject var antigravity = AntigravityStore.shared
     @AppStorage("viewedUsagePlatform") private var platform: UsagePlatform = .codex
+    @AppStorage("quotaMenuSource") private var menuSource: MenuQuotaSource = .automatic
     @State private var chromeHeight: CGFloat = 108
     @State private var isRefreshing = false
     @State private var refreshingAntigravity = false
@@ -334,6 +335,13 @@ struct MenuBarView: View {
                     .buttonStyle(.borderless)
                     .focusable(false)
                     .help(quotaDisplay.amountHelpText)
+
+                    Menu {
+                        Picker(L.zh ? "菜单栏额度" : "Menu bar quotas", selection: $menuSource) {
+                            ForEach(MenuQuotaSource.allCases) { Text($0.label).tag($0) }
+                        }
+                    } label: { Image(systemName: "menubar.rectangle") }
+                    .menuStyle(.borderlessButton).fixedSize().help(L.zh ? "菜单栏额度来源" : "Menu bar quota source")
 
                     Button {
                         quotaDisplay.toggleStatusLights()
