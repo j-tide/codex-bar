@@ -9,6 +9,7 @@ final class GeminiRadarService: ObservableObject {
     @Published private(set) var isRefreshing = false
     private(set) var fetchedAt: Date?
     private let fetch: () async throws -> Data
+    private var activeFetch: Task<Void, Never>?
     private let cacheURL: URL?
     private struct Cache: Codable { let date: Date; let data: Data }
 
@@ -36,10 +37,16 @@ final class GeminiRadarService: ObservableObject {
     }
 
     func refresh(force: Bool = true) async {
-        guard !isRefreshing else { return }
+        if let activeFetch { await activeFetch.value; return }
         if !force, let fetchedAt, Date().timeIntervalSince(fetchedAt) < 900 { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        let task = Task { await self.fetchRound() }
+        activeFetch = task
+        await task.value
+    }
+
+    private func fetchRound() async {
+        defer { isRefreshing = false; activeFetch = nil }
         do {
             let data = try await fetch()
             let decoded = try GeminiRadarRound.decode(data)
