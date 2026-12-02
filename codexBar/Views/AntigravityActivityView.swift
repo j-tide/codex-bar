@@ -12,53 +12,34 @@ struct AntigravityActivityView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                Text(L.zh ? "对话活动" : "Task activity")
-                    .font(.system(size: 13, weight: .medium))
-                if !isSwitchingAccount, case .ready(let items) = state {
-                    ActivitySummaryStrip(attention: 0, running: items.count, unread: 0)
-                }
-                Spacer()
+        PopupSection(title: L.zh ? "对话活动" : "Task activity", spacing: 10) {
+            if !isSwitchingAccount, case .ready(let items) = state {
+                ActivitySummaryStrip(attention: 0, running: items.count, unread: 0)
             }
-            .frame(height: 25)
-
-            if isSwitchingAccount {
-                status(L.zh ? "正在切换 Antigravity 账号" : "Switching Antigravity accounts")
-            } else {
-                switch state {
-                case .loading:
-                    status(L.zh ? "正在读取 Antigravity 对话" : "Reading Antigravity conversations")
-                case .unavailable(let message):
-                    status(message)
-                case .ready(let items) where items.isEmpty:
-                    status(L.zh ? "当前侧栏暂无进行中的对话" : "No running conversations visible in the sidebar")
-                case .ready(let items):
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 4) {
+            Spacer()
+        } content: {
+            ScrollView {
+                if isSwitchingAccount {
+                    status(L.zh ? "正在切换 Antigravity 账号" : "Switching Antigravity accounts")
+                } else {
+                    switch state {
+                    case .loading:
+                        status(L.zh ? "正在读取 Antigravity 对话" : "Reading Antigravity conversations")
+                    case .unavailable(let message):
+                        status(message, title: L.zh ? "暂时无法读取" : "Activity unavailable")
+                    case .ready(let items) where items.isEmpty:
+                        status(L.zh ? "当前侧栏暂无进行中的对话" : "No running conversations visible in the sidebar")
+                    case .ready(let items):
+                        LazyVStack(spacing: 4) {
                             ForEach(items) { item in
-                                HStack(spacing: 8) {
-                                    Image(systemName: "text.bubble.fill")
-                                        .foregroundStyle(PopupLayout.accent)
-                                        .accessibilityHidden(true)
-                                    Text(item.title).lineLimit(1).help(item.title)
-                                    Spacer(minLength: 4)
-                                    Label(L.zh ? "处理中" : "Running", systemImage: "circle.dotted")
-                                        .font(.caption)
-                                        .foregroundStyle(CodexStatusPalette.running)
-                                        .fixedSize()
-                                }
-                                .font(.system(size: 12, weight: .medium))
-                                .padding(8)
+                                TaskActivityLine(title: item.title, stateText: L.zh ? "处理中" : "Running",
+                                                 stateColor: CodexStatusPalette.running)
                             }
                         }
                     }
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxHeight: .infinity, alignment: .top)
         .task(id: isSwitchingAccount) {
             state = .loading
             guard liveUpdates, !isSwitchingAccount else { return }
@@ -78,16 +59,7 @@ struct AntigravityActivityView: View {
         }
     }
 
-    private func status(_ message: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 25))
-                .accessibilityHidden(true)
-            Text(message)
-                .font(.system(size: 11))
-                .multilineTextAlignment(.center)
-        }
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func status(_ message: String, title: String? = nil) -> some View {
+        TaskActivityEmptyState(title: title ?? (L.zh ? "暂无对话活动" : "No task activity"), detail: message)
     }
 }

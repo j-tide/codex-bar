@@ -77,65 +77,34 @@ struct AccountRowView: View {
         let weeklyResetDescription = account.weeklyResetDescription
         let showWeeklyReset = !weeklyResetDescription.isEmpty
 
-        VStack(alignment: .leading, spacing: 7) {
-            // Line 1: org name + plan badge + active mark + switch button
-            HStack(spacing: PopupSpacing.compact) {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 7, height: 7)
-
-                Text(displayName)
-                    .font(.system(size: 13, weight: isActive ? .semibold : .medium))
-                    .foregroundColor(.primary)
-                    .lineLimit(1).truncationMode(.middle)
-                    .help(displayName)
-
-                accountBadge(color: planBadge.tone.color) { Text(planBadge.title) }
-
-                if hasResetCredits { resetCreditsBadge }
-
-                if isActive {
-                    accountBadge(color: PopupLayout.accent) {
-                        Image(systemName: "checkmark.circle.fill")
-                        Text(L.zh ? "当前账号" : "Current")
-                    }
-                }
-
-                Spacer()
-
-                if compactPool {
-                    Menu {
-                        Button(L.refreshUsage, action: onRefresh).disabled(isRefreshing || account.isBanned)
-                        if account.tokenExpired { Button(L.reauth, action: onReauth) }
-                        Divider()
-                        Button(L.delete, role: .destructive, action: confirmDelete)
-                    } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold))
-                            .frame(width: 20, height: 22)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .focusable(false).focusEffectDisabled()
-                    .help(L.zh ? "账号操作" : "Account actions")
-                    .accessibilityLabel("\(displayName) · \(L.zh ? "账号操作" : "Account actions")")
-                    if account.tokenExpired {
-                        Button(L.reauth, action: onReauth).font(.system(size: 10))
-                            .popupGlassButton(tint: .orange, compact: true)
-                    } else if !isActive && !account.isBanned {
-                        Button(L.switchBtn, action: onActivate).font(.system(size: 11))
-                            .popupGlassButton(tint: PopupLayout.accent, compact: true)
-                    }
-                } else {
-                // 删除按钮（NSAlert 二次确认）
-                Button {
-                    let alert = NSAlert()
-                    alert.messageText = L.confirmDelete(displayName)
-                    alert.alertStyle = .warning
-                    alert.addButton(withTitle: L.delete)
-                    alert.addButton(withTitle: L.cancel)
-                    if PopupModalPresenter.run({ alert.runModal() }) == .alertFirstButtonReturn {
-                        onDelete()
-                    }
+        AccountCard(title: displayName, statusColor: statusColor, isActive: isActive,
+                    inset: expanded || compactPool, compact: compactPool) {
+            AccountCardBadge(color: planBadge.tone.color) { Text(planBadge.title) }
+            if hasResetCredits { resetCreditsBadge }
+        } actions: {
+            if compactPool {
+                Menu {
+                    Button(L.refreshUsage, action: onRefresh).disabled(isRefreshing || account.isBanned)
+                    if account.tokenExpired { Button(L.reauth, action: onReauth) }
+                    Divider()
+                    Button(L.delete, role: .destructive, action: confirmDelete)
                 } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold))
+                        .frame(width: 20, height: 22)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .focusable(false).focusEffectDisabled()
+                .help(L.zh ? "账号操作" : "Account actions")
+                .accessibilityLabel("\(displayName) · \(L.zh ? "账号操作" : "Account actions")")
+                if account.tokenExpired {
+                    Button(L.reauth, action: onReauth).font(.system(size: 10))
+                        .popupGlassButton(tint: .orange, compact: true)
+                } else if !isActive && !account.isBanned {
+                    Button(L.switchBtn, action: onActivate).font(.system(size: 11))
+                        .popupGlassButton(tint: PopupLayout.accent, compact: true)
+                }
+            } else {
+                Button(action: confirmDelete) {
                     Image(systemName: "trash")
                         .font(.system(size: 10))
                 }
@@ -171,10 +140,8 @@ struct AccountRowView: View {
                         }.popupGlassButton(tint: PopupLayout.accent, compact: true)
                     }
                 }
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
+        } details: {
             if expanded {
                 HStack(spacing: 8) {
                     Text(account.email).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -214,44 +181,35 @@ struct AccountRowView: View {
             } else {
                 if let fiveHourUsedPercent, let fiveHourDisplayPercent {
                     HStack(alignment: .top, spacing: PopupSpacing.regular) {
-                        quotaColumn(
+                        AccountQuotaColumn(
                             label: "5h",
                             displayPercent: fiveHourDisplayPercent,
                             usedPercent: fiveHourUsedPercent,
                             resetDescription: fiveHourResetDescription,
-                            showReset: !compactPool && !fiveHourResetDescription.isEmpty
+                            showReset: !compactPool && !fiveHourResetDescription.isEmpty,
+                            reveal: quotaReveal
                         )
-                        quotaColumn(
+                        AccountQuotaColumn(
                             label: "7d",
                             displayPercent: weeklyDisplayPercent,
                             usedPercent: account.weeklyUsedPercent,
                             resetDescription: weeklyResetDescription,
-                            showReset: !compactPool && showWeeklyReset
+                            showReset: !compactPool && showWeeklyReset,
+                            reveal: quotaReveal
                         )
                     }
                 } else {
-                    quotaColumn(
+                    AccountQuotaColumn(
                         label: "7d",
                         displayPercent: weeklyDisplayPercent,
                         usedPercent: account.weeklyUsedPercent,
                         resetDescription: weeklyResetDescription,
-                        showReset: !compactPool && showWeeklyReset
+                        showReset: !compactPool && showWeeklyReset,
+                        reveal: quotaReveal
                     )
                 }
             }
         }
-        .padding(.vertical, PopupSpacing.regular)
-        .padding(.horizontal, expanded || compactPool ? 10 : 0)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isActive ? PopupLayout.accent.opacity(0.09) : Color.primary.opacity(compactPool ? 0.025 : 0))
-        )
-        .overlay(alignment: .leading) {
-            if isActive {
-                Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 7)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: isActive)
         .task {
             guard liveUpdates, !reduceMotion else { return }
             try? await Task.sleep(for: .milliseconds(80))
@@ -259,7 +217,6 @@ struct AccountRowView: View {
             withAnimation(.easeOut(duration: 0.7)) { quotaRevealed = true }
         }
         .onDisappear { quotaRevealed = false }
-        .accessibilityAddTraits(isActive ? .isSelected : [])
         .help(account.email)
     }
 
@@ -301,20 +258,8 @@ struct AccountRowView: View {
         return CodexStatusPalette.color(for: account.usageStatus)
     }
 
-    private func accountBadge<Content: View>(color: Color, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 3, content: content)
-            .font(.system(size: 9, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(color)
-            .padding(.horizontal, 5)
-            .frame(height: 18)
-            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 4))
-            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(color.opacity(0.18), lineWidth: 0.5) }
-            .fixedSize()
-    }
-
     private var resetCreditsBadge: some View {
-        accountBadge(color: resetCreditsColor) {
+        AccountCardBadge(color: resetCreditsColor) {
             Image(systemName: "gift.fill")
             Text(resetCreditsText)
         }
@@ -398,17 +343,96 @@ struct AccountRowView: View {
         return formatter.string(from: date)
     }
 
-    private func usageColor(_ percent: Double) -> Color {
-        CodexStatusPalette.color(forUsedPercent: percent)
+}
+
+struct AccountCard<Badges: View, Actions: View, Details: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let title: String
+    let statusColor: Color
+    let isActive: Bool
+    let inset: Bool
+    let compact: Bool
+    var onSelect: (() -> Void)? = nil
+    @ViewBuilder var badges: () -> Badges
+    @ViewBuilder var actions: () -> Actions
+    @ViewBuilder var details: () -> Details
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: PopupSpacing.compact) {
+                Circle().fill(statusColor).frame(width: 7, height: 7)
+                if let onSelect {
+                    Button(action: onSelect) { titleLabel }
+                        .buttonStyle(.plain)
+                } else {
+                    titleLabel
+                }
+                badges()
+                if isActive {
+                    AccountCardBadge(color: PopupLayout.accent) {
+                        Image(systemName: "checkmark.circle.fill")
+                        Text(L.zh ? "当前账号" : "Current")
+                    }
+                }
+                Spacer()
+                actions()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            details()
+        }
+        .padding(.vertical, PopupSpacing.regular)
+        .padding(.horizontal, inset ? 10 : 0)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isActive ? PopupLayout.accent.opacity(0.09) : Color.primary.opacity(compact ? 0.025 : 0))
+        )
+        .overlay(alignment: .leading) {
+            if isActive {
+                Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 7)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: isActive)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
-    private func quotaColumn(
-        label: String,
-        displayPercent: Double,
-        usedPercent: Double,
-        resetDescription: String,
-        showReset: Bool
-    ) -> some View {
+    private var titleLabel: some View {
+        Text(title)
+            .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+            .foregroundColor(.primary)
+            .lineLimit(1).truncationMode(.middle)
+            .help(title)
+    }
+}
+
+struct AccountCardBadge<Content: View>: View {
+    let color: Color
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 3, content: content)
+            .font(.system(size: 9, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(color)
+            .padding(.horizontal, 5)
+            .frame(height: 18)
+            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 4))
+            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(color.opacity(0.18), lineWidth: 0.5) }
+            .fixedSize()
+    }
+}
+
+struct AccountQuotaColumn: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var quotaDisplay: QuotaDisplaySettings
+    let label: String
+    let displayPercent: Double
+    let usedPercent: Double
+    let resetDescription: String
+    let showReset: Bool
+    var reveal: CGFloat = 1
+
+    var body: some View {
+        let usageColor = CodexStatusPalette.color(forUsedPercent: usedPercent)
         VStack(alignment: .leading, spacing: PopupSpacing.compact) {
             HStack(spacing: PopupSpacing.compact) {
                 Text("\(quotaDisplay.amountMode.shortLabel) \(label)")
@@ -417,13 +441,13 @@ struct AccountRowView: View {
                 Spacer()
                 AnimatedMetric(value: displayPercent, format: .percent)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(usageColor(usedPercent))
+                    .foregroundColor(usageColor)
             }
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.10))
-                    Capsule().fill(usageColor(usedPercent))
-                        .frame(width: geometry.size.width * min(max(displayPercent, 0), 100) / 100 * quotaReveal)
+                    Capsule().fill(usageColor)
+                        .frame(width: geometry.size.width * min(max(displayPercent, 0), 100) / 100 * reveal)
                 }
             }
             .frame(height: 5)

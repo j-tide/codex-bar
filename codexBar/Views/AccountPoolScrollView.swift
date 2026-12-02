@@ -4,6 +4,7 @@ struct AccountAvailabilitySummary: View {
     @EnvironmentObject private var language: LanguageSettings
     let available: Int
     let unavailable: Int
+    var savedCount: Int? = nil
 
     private var tint: Color {
         unavailable > 0 ? CodexStatusPalette.unavailable : available > 0 ? CodexStatusPalette.ok : .secondary
@@ -12,7 +13,10 @@ struct AccountAvailabilitySummary: View {
     var body: some View {
         let _ = language.identity
         HStack(spacing: 5) {
-            if unavailable > 0 {
+            if let savedCount {
+                Image(systemName: "person.crop.circle")
+                Text(L.zh ? "\(savedCount) 个账号" : "\(savedCount) accounts")
+            } else if unavailable > 0 {
                 Text(L.zh ? "\(available) 可用" : "\(available) available")
                     .foregroundStyle(.secondary)
                 Text("·").foregroundStyle(.tertiary)
@@ -36,7 +40,9 @@ struct AccountAvailabilitySummary: View {
         .popupGlass(radius: PopupControlMetrics.compactRadius, tint: tint.opacity(unavailable > 0 ? 0.10 : 0.06))
         .fixedSize()
         .accessibilityElement(children: .combine)
-        .help(L.zh ? "不可用包括授权失效、账号受限或额度耗尽" : "Unavailable includes expired authorization, restricted accounts, or exhausted quota")
+        .help(savedCount == nil
+            ? (L.zh ? "不可用包括授权失效、账号受限或额度耗尽" : "Unavailable includes expired authorization, restricted accounts, or exhausted quota")
+            : (L.zh ? "已保存的账号" : "Saved accounts"))
     }
 
 }

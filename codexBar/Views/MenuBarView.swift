@@ -70,8 +70,11 @@ struct MenuBarView: View {
         return min(PopupLayout.activityHeight, max(160, 60 + CGFloat(rows) * 48 + notices))
     }
 
-    private var accountSectionHeight: CGFloat {
-        min(PopupLayout.activityHeight, store.accounts.count >= 3 ? 336 : store.accounts.count == 2 ? 280 : 190)
+    private func accountSectionHeight(for count: Int, hasQuotaDetails: Bool = true) -> CGFloat {
+        let height: CGFloat = hasQuotaDetails
+            ? (count >= 3 ? 336 : count == 2 ? 280 : 190)
+            : max(190, 70 + CGFloat(count) * 50)
+        return min(PopupLayout.activityHeight, height)
     }
 
     private var contentHeight: CGFloat {
@@ -84,9 +87,10 @@ struct MenuBarView: View {
         let top: CGFloat
         switch platform {
         case .codex:
-            top = max(taskSectionHeight, accountSectionHeight)
+            top = max(taskSectionHeight, accountSectionHeight(for: store.accounts.count))
         case .antigravity:
-            top = antigravity.accounts.isEmpty ? 190 : 245
+            top = accountSectionHeight(for: antigravity.accounts.count,
+                                       hasQuotaDetails: antigravity.accounts.contains { $0.quota != nil })
         }
         return min(top, contentBudget * 0.55)
     }
@@ -176,7 +180,7 @@ struct MenuBarView: View {
                 HStack(alignment: .top, spacing: 0) {
                     Group {
                         if platform == .codex { CodexRadarView(radar: radar, maximumHeight: insightsHeight) }
-                        else { GeminiRadarView() }
+                        else { GeminiRadarView(maximumHeight: insightsHeight) }
                     }.popupEntrance(delay: 0.08).frame(width: PopupLayout.columnWidth)
                     Divider().frame(width: 1)
                     TokenStatsView(service: platform == .codex ? .shared : .antigravity)
@@ -494,18 +498,15 @@ struct MenuBarView: View {
     }
 
     private var accountSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(L.zh ? "Codex 额度" : "Codex quota").font(.system(size: 13, weight: .medium))
-                Spacer()
-                AccountAvailabilitySummary(available: availableCount,
-                                           unavailable: store.accounts.count - availableCount)
-            }.frame(height: 25)
+        PopupSection(title: L.zh ? "Codex 额度" : "Codex quota", spacing: 8) {
+            Spacer()
+            AccountAvailabilitySummary(available: availableCount, unavailable: store.accounts.count - availableCount)
+        } content: {
             if store.accounts.isEmpty {
                 AccountEmptyState(hint: L.addAccountHint)
             } else {
                 if let current = store.accounts.first(where: \.isActive) { accountRow(current) }
-                if store.accounts.count <= 2 || (store.accounts.count == 3 && accountSectionHeight >= 290) {
+                if store.accounts.count <= 2 || (store.accounts.count == 3 && accountSectionHeight(for: store.accounts.count) >= 290) {
                     VStack(spacing: 7) {
                         ForEach(backupAccounts) { account in accountRow(account) }
                     }
@@ -518,8 +519,6 @@ struct MenuBarView: View {
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(maxHeight: .infinity, alignment: .top)
         .background(Color.clear)
     }
 
