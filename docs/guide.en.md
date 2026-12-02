@@ -25,7 +25,7 @@ On the Antigravity page, choose **Add** in the footer. The app opens the officia
 
 The activity panel reads running conversations visible in the official Antigravity desktop sidebar. It pauses during account switches and resumes when the window and sidebar are readable.
 
-Choose **Import** in the Antigravity footer and select an account JSON export from Antigravity Tools. Imported email addresses appear in the quota panel and duplicates are merged. Quota reads and account switches use the official Antigravity desktop sign-in.
+Choose **Import** in the Antigravity footer and select an account JSON export from Antigravity Tools. Each card uses the email prefix as its display name and shows the full address underneath. Duplicate addresses are merged. **Viewing** identifies the expanded card. **Current** identifies the account verified in the official desktop app. A dash marks a quota that has yet to be read.
 
 If the browser returns an authorization code, enter it in the original official sign-in window. When a supported code field is detected, the panel also offers **Authorization code → Submit code**. A code is used only for the current submission. The app marks an account active after the desktop shows the target email. Cancel stops the local attempt. Changes already applied in the desktop remain governed by its observed state.
 

@@ -24,6 +24,22 @@ private actor NativeQuotaFixture: AntigravityQuotaSource {
 
 @MainActor
 struct NativeQuotaStoreTests {
+    @Test func aRowRefreshCannotAssignAnotherDesktopAccountsQuota() async throws {
+        let active = try #require(AntigravityLoginIdentity("active@example.test"))
+        let other = try #require(AntigravityLoginIdentity("other@example.test"))
+        let source = try NativeQuotaFixture(email: active.email)
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(active, at: .now)
+        try library.remember(other, at: .now)
+        let store = AntigravityStore(library: library, desktop: TestAntigravityDesktop(.signedIn(active)), quotaSource: source)
+        await store.refresh(force: true, openDesktop: true, expectedAccount: other)
+        #expect(await !source.started)
+        #expect(store.quotaProblem != nil && store.accounts.allSatisfy { $0.quota == nil })
+        await store.refresh(force: true, openDesktop: true, expectedAccount: active)
+        #expect(store.currentAccount?.quota != nil && store.quotaProblem == nil)
+        #expect(store.accounts.first { $0.identity == other }?.quota == nil)
+    }
+
     @Test func oldQuotaCannotMoveBetweenAccountsAndSurvivesServiceFailure() async throws {
         let a = try #require(AntigravityLoginIdentity("a@example.test"))
         let b = try #require(AntigravityLoginIdentity("b@example.test"))

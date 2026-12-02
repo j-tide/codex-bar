@@ -227,13 +227,17 @@ final class AntigravityStore: ObservableObject {
         return added
     }
 
-    func refresh(force: Bool = false, openDesktop: Bool = false) async {
+    func refresh(force: Bool = false, openDesktop: Bool = false, expectedAccount: AntigravityLoginIdentity? = nil) async {
         guard !refreshing, login == .idle, enabled || openDesktop else { return }
         refreshing = true
         let token = generation
         defer { if token == generation { refreshing = false } }
         await checkDesktop(interactive: openDesktop)
         guard generation == token, login == .idle, let identity = verified else { return }
+        if let expectedAccount, expectedAccount != identity {
+            quotaProblem = L.zh ? "请先切换到所选账号，再读取其桌面额度。" : "Switch to the selected account before reading its desktop quota."
+            return
+        }
         if !force, let last = lastQuotaAttempt, last.0 == identity,
            now().timeIntervalSince(last.1) < (quotaProblem == nil ? 300 : 120) { return }
         lastQuotaAttempt = (identity, now())

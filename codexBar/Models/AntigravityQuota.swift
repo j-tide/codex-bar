@@ -50,4 +50,24 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         let time = Double(lastUpdated)
         return Date(timeIntervalSince1970: time >= 1_000_000_000_000 ? time / 1000 : time)
     }
+
+    func isFresh(at date: Date) -> Bool {
+        guard let observedAt else { return false }
+        return (0..<600).contains(date.timeIntervalSince(observedAt))
+    }
+
+    /// One usable model group is enough. Each of its quota windows must still have capacity.
+    func isAvailable(at date: Date) -> Bool? {
+        guard isFresh(at: date) else { return nil }
+        if isForbidden == true { return false }
+        let limits: [[Double?]]
+        if let groups, !groups.isEmpty {
+            limits = groups.map { $0.buckets.map(\.remaining) }
+        } else {
+            limits = (models ?? []).map { [$0.remaining] }
+        }
+        if limits.contains(where: { !$0.isEmpty && $0.allSatisfy { ($0 ?? 0) > 0 } }) { return true }
+        if !limits.isEmpty && limits.allSatisfy({ $0.contains(0) }) { return false }
+        return nil
+    }
 }

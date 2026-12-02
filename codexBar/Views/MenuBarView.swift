@@ -70,11 +70,8 @@ struct MenuBarView: View {
         return min(PopupLayout.activityHeight, max(160, 60 + CGFloat(rows) * 48 + notices))
     }
 
-    private func accountSectionHeight(for count: Int, hasQuotaDetails: Bool = true) -> CGFloat {
-        let height: CGFloat = hasQuotaDetails
-            ? (count >= 3 ? 336 : count == 2 ? 280 : 190)
-            : max(190, 70 + CGFloat(count) * 50)
-        return min(PopupLayout.activityHeight, height)
+    private func accountSectionHeight(for count: Int) -> CGFloat {
+        min(PopupLayout.activityHeight, count >= 3 ? 336 : count == 2 ? 280 : 190)
     }
 
     private var contentHeight: CGFloat {
@@ -89,8 +86,7 @@ struct MenuBarView: View {
         case .codex:
             top = max(taskSectionHeight, accountSectionHeight(for: store.accounts.count))
         case .antigravity:
-            top = accountSectionHeight(for: antigravity.accounts.count,
-                                       hasQuotaDetails: antigravity.accounts.contains { $0.quota != nil })
+            top = accountSectionHeight(for: antigravity.accounts.count)
         }
         return min(top, contentBudget * 0.55)
     }
@@ -170,7 +166,7 @@ struct MenuBarView: View {
                     Divider().frame(width: 1)
                     Group {
                         if platform == .codex { accountSection }
-                        else { AntigravityPanel(store: antigravity) }
+                        else { AntigravityPanel(store: antigravity, now: now) }
                     }
                     .popupEntrance(delay: 0.04)
                     .frame(width: PopupLayout.columnWidth)

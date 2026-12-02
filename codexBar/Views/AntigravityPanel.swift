@@ -4,27 +4,19 @@ import SwiftUI
 
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
+    var now = Date()
     @State private var inspectedID: String?
     @State private var authorizationCode = ""
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
-    @ObservedObject private var amount = QuotaDisplaySettings.shared
     @Environment(\.popupLiveUpdates) private var liveUpdates
 
     var body: some View {
+        let availability = store.accounts.map { $0.quota?.isAvailable(at: now) }
         PopupSection(title: L.zh ? "Antigravity 额度" : "Antigravity quota", spacing: 8) {
             Spacer()
-            if store.accounts.isEmpty {
-                AccountAvailabilitySummary(available: 0, unavailable: 0)
-            } else {
-                Button { Task { await store.refresh(force: true, openDesktop: true) } } label: {
-                    RefreshIconView(isRefreshing: store.refreshing, size: 14, fontSize: 10, weight: .medium)
-                }
-                .buttonStyle(.borderless).focusable(false).foregroundStyle(.secondary)
-                .disabled(store.refreshing || store.login != .idle)
-                .help(L.zh ? "读取桌面当前账号额度" : "Read the active desktop account’s quota")
-                .accessibilityLabel(L.refreshUsage)
-                AccountAvailabilitySummary(available: 0, unavailable: 0, savedCount: store.accounts.count)
-            }
+            AccountAvailabilitySummary(available: availability.filter { $0 == true }.count,
+                                       unavailable: availability.filter { $0 == false }.count,
+                                       unknown: availability.filter { $0 == nil }.count)
         } content: {
             if store.accounts.isEmpty && store.login == .idle && (store.problem == nil || store.needsAccessibilityPermission) {
                 AccountEmptyState(hint: L.zh ? "点击下方添加 Google 账号" : "Add a Google account below")
@@ -32,7 +24,7 @@ struct AntigravityPanel: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         LazyVStack(spacing: 7) {
-                            ForEach(store.accounts) { account in
+                            ForEach(orderedAccounts) { account in
                                 accountRow(account, expanded: inspected?.id == account.id)
                             }
                         }
@@ -63,49 +55,60 @@ struct AntigravityPanel: View {
         store.accounts.first { $0.id == inspectedID } ?? store.currentAccount ?? store.accounts.first
     }
 
-    private func accountRow(_ account: AntigravityAccount, expanded: Bool) -> some View {
-        let isCurrent = store.currentAccount?.identity == account.identity
-        return AccountCard(title: account.email, statusColor: isCurrent ? CodexStatusPalette.ok : .secondary,
-                           isActive: isCurrent, inset: true, compact: true, onSelect: { inspectedID = account.id }) {
-            EmptyView()
-        } actions: {
-            if !isCurrent {
-                Button(L.switchBtn) {
-                    AntigravitySwitchPrompt.request(account) { Task { await store.begin(.activate(account.identity)) } }
-                }
-                .font(.system(size: 11))
-                .popupGlassButton(tint: PopupLayout.accent, compact: true)
-                .disabled(store.login != .idle)
-            }
-        } details: {
-            if expanded { quotaDetail(account) }
-        }
-        .accessibilityAddTraits(expanded ? .isSelected : [])
-        .contextMenu {
-            Button(L.zh ? "从本机列表移除" : "Remove from this list") { store.forget(account.identity) }
-                .disabled(store.login != .idle)
-        }
+    private var orderedAccounts: [AntigravityAccount] {
+        guard let current = store.currentAccount else { return store.accounts }
+        return [current] + store.accounts.filter { $0.id != current.id }
     }
 
-    @ViewBuilder private func quotaDetail(_ account: AntigravityAccount) -> some View {
-        if let quota = account.quota {
-            HStack {
-                if account.identity != store.verified {
-                    Text(L.zh ? "上次读数" : "Last reading").fixedSize()
+    private func accountRow(_ account: AntigravityAccount, expanded: Bool) -> some View {
+        let isCurrent = store.currentAccount?.identity == account.identity
+        let available = account.quota?.isAvailable(at: now)
+        let color = available.map { $0 ? CodexStatusPalette.ok : CodexStatusPalette.unavailable } ?? Color.secondary
+        let tier = account.quota?.subscriptionTier?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plan = tier.flatMap { $0.isEmpty ? nil : AccountPlanBadge(planType: $0) }
+        let compact = store.accounts.count >= 3
+        return AccountCard(title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
+                           inset: true, compact: compact, inspected: expanded, plan: plan,
+                           onSelect: { inspectedID = account.id }) {
+            EmptyView()
+        } actions: {
+            AccountCardActions(accountName: account.email, compact: compact && !expanded, refreshing: store.refreshing,
+                               refresh: {
+                                   Task { await store.refresh(force: true, openDesktop: true, expectedAccount: account.identity) }
+                               }, refreshLabel: L.zh ? "读取桌面额度" : "Read desktop quota",
+                               activate: isCurrent ? nil : {
+                                   AntigravitySwitchPrompt.request(account) { Task { await store.begin(.activate(account.identity)) } }
+                               }, removeFromList: true, delete: { store.forget(account.identity) })
+                .disabled(store.login != .idle)
+        } metadata: {
+            Group {
+                if let date = account.quota?.observedAt {
+                    Text("\(L.zh ? "上次读取" : "Last read") \(date.formatted(date: .omitted, time: .shortened))")
+                        .help(date.formatted(date: .abbreviated, time: .standard))
+                } else {
+                    Text(L.zh ? "待读取" : "Not yet read")
                 }
-                Spacer(minLength: 0)
-                if let date = quota.observedAt {
-                    Text("\(L.zh ? "采样" : "Observed") \(date.formatted(date: .abbreviated, time: .shortened))")
-                }
-            }.font(.caption2).foregroundStyle(.secondary)
-            if let groups = quota.groups, !groups.isEmpty {
+            }
+            .font(.system(size: 9)).foregroundStyle(.secondary).fixedSize()
+        } details: {
+            quotaDetail(account, expanded: expanded)
+        }
+        .help(account.email)
+    }
+
+    @ViewBuilder private func quotaDetail(_ account: AntigravityAccount, expanded: Bool) -> some View {
+        if let groups = account.quota?.groups, !groups.isEmpty {
+            if expanded {
                 ForEach(groups) { group in quotaGroup(group) }
-            } else if let models = quota.models, !models.isEmpty {
-                ForEach(models) { model in quotaColumn(model.name, remaining: model.remaining) }
-            } else { Text(L.zh ? "暂无分组读数" : "No group readings").font(.caption) }
+            } else if let group = groups.first(where: { $0.id == pinnedGroup }) ?? groups.first {
+                quotaGroup(group)
+            }
+        } else if let models = account.quota?.models, !models.isEmpty {
+            ForEach(expanded ? models : Array(models.prefix(1))) { model in
+                quotaColumn(model.name, remaining: model.remaining)
+            }
         } else {
-            Text(L.zh ? "暂无额度读数" : "Quota unavailable")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+            quotaColumn(nil, remaining: nil)
         }
     }
 
@@ -126,18 +129,12 @@ struct AntigravityPanel: View {
         }
     }
 
-    @ViewBuilder private func quotaColumn(_ label: String, remaining: Double?, reset: Date? = nil) -> some View {
-        if let remaining {
-            let used = 100 - remaining
-            let resetDescription = reset.map {
-                $0.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()) + (L.zh ? " 重置" : " reset")
-            } ?? ""
-            AccountQuotaColumn(label: label, displayPercent: amount.amountMode.displayPercent(forUsedPercent: used),
-                               usedPercent: used, resetDescription: resetDescription, showReset: reset != nil)
-        } else {
-            Text("\(label) —").font(.system(size: 11)).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
+    private func quotaColumn(_ label: String?, remaining: Double?, reset: Date? = nil) -> some View {
+        let resetDescription = reset.map {
+            $0.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()) + (L.zh ? " 重置" : " reset")
+        } ?? ""
+        return AccountQuotaColumn(label: label, usedPercent: remaining.map { 100 - $0 },
+                                  resetDescription: resetDescription, showReset: reset != nil)
     }
 
     @ViewBuilder private var loginStatus: some View {
