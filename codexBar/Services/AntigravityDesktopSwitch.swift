@@ -93,6 +93,10 @@ final class AntigravityDesktopSwitch: ObservableObject {
 
     private static func verifyListener(_ port: Int) async -> Bool {
         let processes = NSRunningApplication.runningApplications(withBundleIdentifier: "com.lbjlaq.antigravity-tools").map(\.processIdentifier)
+        return await ownsListener(port: port, processes: processes)
+    }
+
+    nonisolated static func ownsListener(port: Int, processes: [pid_t]) async -> Bool {
         guard !processes.isEmpty else { return false }
         return await Task.detached(priority: .utility) {
             let probe = Process()

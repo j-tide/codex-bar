@@ -28,6 +28,7 @@ nonisolated struct CodexOutputSampleReader {
     private var turn: String?
     private var lastCumulative: Int?
     private var responseCount = 0
+    private var assistantMessages = 0
     private var output = 0
     private var usedTools = false
 
@@ -35,6 +36,7 @@ nonisolated struct CodexOutputSampleReader {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let payload = root["payload"] as? [String: Any], let kind = payload["type"] as? String else { return nil }
         if root["type"] as? String == "response_item" {
+            if kind == "message", payload["role"] as? String == "assistant" { assistantMessages += 1 }
             if kind.hasSuffix("_call") || kind.hasSuffix("_call_output") { usedTools = true }
             return nil
         }
@@ -45,6 +47,7 @@ nonisolated struct CodexOutputSampleReader {
             guard let id = payload["turn_id"] as? String else { return nil }
             turn = id
             responseCount = 0
+            assistantMessages = 0
             output = 0
             usedTools = false
             return .init(request: id, timestamp: time, phase: .started)
@@ -63,7 +66,7 @@ nonisolated struct CodexOutputSampleReader {
             guard let id = payload["turn_id"] as? String else { return nil }
             let sameTurn = turn == id
             turn = nil
-            guard kind == "task_complete", sameTurn, !usedTools, responseCount == 1, output > 1,
+            guard kind == "task_complete", sameTurn, !usedTools, assistantMessages == 1, responseCount == 1, output > 1,
                   let elapsed = payload["duration_ms"] as? Double, let first = payload["time_to_first_token_ms"] as? Double,
                   first >= 0, elapsed > first else {
                 return .init(request: id, timestamp: time, phase: .completed(tokens: nil, seconds: nil))

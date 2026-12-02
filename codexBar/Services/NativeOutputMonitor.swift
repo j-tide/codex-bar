@@ -92,7 +92,8 @@ actor NativeOutputMonitor {
             let value: NativeOutputSample?
             switch platform {
             case .codex:
-                guard row.range(of: Data("event_msg".utf8)) != nil || row.range(of: Data("_call".utf8)) != nil else { continue }
+                guard row.range(of: Data("event_msg".utf8)) != nil || row.range(of: Data("_call".utf8)) != nil
+                        || row.range(of: Data("assistant".utf8)) != nil else { continue }
                 value = parser.consume(Data(row))
             case .antigravity: value = NativeOutputSample.antigravity(Data(row))
             }
