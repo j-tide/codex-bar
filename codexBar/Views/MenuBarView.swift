@@ -54,7 +54,6 @@ struct MenuBarView: View {
     // 每秒刷新相对时间显示，并按用户选择的频率决定是否拉取额度。
     private let tickTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     @State private var menuVisible = false
-    @Namespace private var languageSelection
 
     private var backupAccounts: [TokenAccount] {
         store.accounts.filter { !$0.isActive }.sorted {
@@ -276,31 +275,10 @@ struct MenuBarView: View {
                 }
 
                 Divider().frame(height: 14).padding(.horizontal, 12)
-                HStack(spacing: 0) {
-                    ForEach(["zh", "en"], id: \.self) { code in
-                        let selected = language.identity == code
-                        Button { language.selectChinese(code == "zh") } label: {
-                            Text(code == "zh" ? "中" : "EN")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(selected ? PopupLayout.accent : Color.secondary)
-                                .frame(width: 32, height: 20)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).focusable(false).focusEffectDisabled()
-                        .background {
-                            if selected {
-                                RoundedRectangle(cornerRadius: PopupControlMetrics.selectionRadius)
-                                    .fill(PopupLayout.accent.opacity(0.16))
-                                    .matchedGeometryEffect(id: "language", in: languageSelection)
-                            }
-                        }
-                        .accessibilityLabel(code == "zh" ? "中文" : "English")
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .help(code == "zh" ? "切换为中文" : "Switch to English")
-                    }
-                }
-                .padding(3).popupGlass()
-                .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85), value: language.identity)
+                PopupSegmentedChoice(choices: ["zh", "en"], selection: Binding(
+                    get: { language.identity }, set: { language.selectChinese($0 == "zh") }
+                ), minimumWidth: 32, text: { $0 == "zh" ? "中" : "EN" },
+                   accessibleName: { $0 == "zh" ? "中文" : "English" })
 
                 Spacer(minLength: PopupSpacing.regular)
 
@@ -462,9 +440,8 @@ struct MenuBarView: View {
             }
             Text(appUpdater.currentVersionDisplay).font(.system(size: 11)).foregroundStyle(.secondary)
             Spacer()
-            Picker(L.zh ? "查看平台" : "View platform", selection: $platform) {
-                ForEach(UsagePlatform.allCases) { Text($0.name).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
+            PopupSegmentedChoice(choices: UsagePlatform.allCases, selection: $platform, minimumWidth: 54,
+                                 text: { $0.name }, accessibleName: { L.zh ? "查看 \($0.name)" : "View \($0.name)" })
             if platform == .codex { CodexResetWindowTipView() }
             if selectedRefreshing {
                 Text(L.refreshing).font(.system(size: 11)).foregroundStyle(.secondary)
