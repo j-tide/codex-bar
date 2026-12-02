@@ -14,12 +14,22 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
             return remainingFraction * 100
         }
         var resetDate: Date? { resetTime.flatMap { try? Date($0, strategy: .iso8601) } }
-        var windowLabel: String { window == "weekly" ? "7d" : window }
+        var windowLabel: String {
+            switch window.lowercased() {
+            case "5h", "fivehour": "5h"
+            case "weekly", "7d": "7d"
+            default: window
+            }
+        }
+        fileprivate var displayOrder: Int {
+            switch windowLabel { case "5h": 0; case "7d": 1; default: 2 }
+        }
     }
     struct Group: Codable, Identifiable, Equatable, Sendable {
         let displayName: String
         let buckets: [Bucket]
         enum CodingKeys: String, CodingKey { case displayName = "display_name", buckets }
+        var displayBuckets: [Bucket] { buckets.sorted { $0.displayOrder < $1.displayOrder } }
         var id: String {
             if buckets.contains(where: { $0.id.hasPrefix("gemini-") }) { return "gemini" }
             if buckets.contains(where: { $0.id.hasPrefix("3p-") }) { return "3p" }

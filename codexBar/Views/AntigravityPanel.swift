@@ -143,7 +143,7 @@ struct AntigravityPanel: View {
                 }
             }
             HStack(alignment: .top, spacing: PopupSpacing.regular) {
-                ForEach(group.buckets) { bucket in
+                ForEach(group.displayBuckets) { bucket in
                     let label = expanded ? bucket.windowLabel : group.compactName + " " + bucket.windowLabel
                     quotaColumn(label, remaining: bucket.remaining, reset: bucket.resetDate,
                                 showReset: store.accounts.count < 3)

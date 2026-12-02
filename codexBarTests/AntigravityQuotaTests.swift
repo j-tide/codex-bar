@@ -45,4 +45,17 @@ struct AntigravityQuotaTests {
         let bucket = AntigravityQuota.Bucket(id: "sample", window: "5h", remainingFraction: 1.5, resetTime: nil)
         #expect(bucket.remaining == nil)
     }
+
+    @Test func presentationKeepsFiveHoursBeforeWeeklyRegardlessOfSourceOrder() throws {
+        let source = Data(#"{"quota_groups":[{"display_name":"Gemini","buckets":[{"bucket_id":"gemini-weekly","window":"weekly","remaining_fraction":0.25},{"bucket_id":"gemini-5h","window":"5h","remaining_fraction":0.5}]}]}"#.utf8)
+        let quota = try JSONDecoder().decode(AntigravityQuota.self, from: source)
+        let group = try #require(quota.groups?.first)
+        #expect(group.displayBuckets.map(\.windowLabel) == ["5h", "7d"])
+        #expect(group.displayBuckets.map(\.remaining) == [50, 25])
+        let identity = try #require(AntigravityLoginIdentity("sample@example.test"))
+        let account = AntigravityAccount(identity: identity, lastSeen: .now, quota: quota)
+        let menu = PlatformQuotaSummary.make(platforms: [.antigravity], codex: nil, desktop: account,
+                                              pinnedGroup: "gemini", amount: .remaining, sourceUnavailable: false, desktopChecked: nil)
+        #expect(menu.lines.map(\.window) == ["G·5h", "G·7d"])
+    }
 }

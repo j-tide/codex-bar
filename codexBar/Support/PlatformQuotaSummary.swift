@@ -41,7 +41,7 @@ struct PlatformQuotaSummary {
                     if let group = desktop.quota?.groups?.first(where: { $0.id == pinnedGroup }) {
                         name += " · " + group.displayName
                         compactGroup = group.shortName + "·"
-                        readings = group.buckets.compactMap { bucket in
+                        readings = group.displayBuckets.compactMap { bucket in
                             bucket.remaining.map { Reading(name: bucket.windowLabel, remaining: $0) }
                         }
                     } else {
