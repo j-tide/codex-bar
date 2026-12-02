@@ -11,10 +11,29 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Test macOS app
-        run: >-
-          xcodebuild test -quiet -project codexBar.xcodeproj -scheme codexBar
-          -destination 'platform=macOS' -parallel-testing-enabled NO
-          CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+        with:
+          fetch-depth: 2
       - name: Test local contracts and Codex hook
         run: python3 -m unittest discover -s tests
+      - name: Test macOS app
+        run: |
+          xcodebuild test -project codexBar.xcodeproj -scheme codexBar \
+            -destination 'platform=macOS' -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/current.xcresult" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+      - name: Compare failing AppKit compositor checks with base
+        if: failure()
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/base-check"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base-check"
+          cd "$RUNNER_TEMP/base-check"
+          xcodebuild test -project codexBar.xcodeproj -scheme codexBar \
+            -destination 'platform=macOS' -parallel-testing-enabled NO \
+            -only-testing:codexBarTests/CompactPopoverTests/testMenuBarSpinnerUsesCompositorWithoutMovingCounts \
+            -only-testing:codexBarTests/CompactPopoverTests/testOpeningMetricsAndHeatmapAnimateToStableContent \
+            -only-testing:codexBarTests/CompactPopoverTests/testUnchangedStatusItemSettlesAfterNativeSnapshots \
+            -resultBundlePath "$RUNNER_TEMP/base.xcresult" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
