@@ -24,10 +24,13 @@
 ## 执行结果
 
 - Outcome: partial
-- Notes: 本地执行通过，等待 GitHub Actions 完整验收。
+- Notes: 首轮修复在独立 CI 中通过。下游分支的动效截图暴露了固定等待时长的问题，已复测改用最终画面的版本。
 
 | 日期 | 操作 | 实际结果 |
 | --- | --- | --- |
 | 2026-12-02 | `python3 -m unittest discover -s tests` | 18 项通过。 |
 | 2026-12-02 | `swiftc` 构建实际应用模块并在 AppKit 会话执行三个检查 | 3 项通过，共 47 个断言。 |
 | 2026-12-02 | `git diff --check` | 通过。 |
+| 2026-12-02 · `68b1fb8` | [独立 GitHub Actions](https://github.com/j-tide/codex-bar/actions/runs/46828089999) | 202 项 XCTest、18 项 Python 测试和 Release 验收包构建通过。 |
+| 2026-12-02 | [#13](https://github.com/j-tide/codex-bar/actions/runs/46828621344)、[#15](https://github.com/j-tide/codex-bar/actions/runs/46828628326)、[#16](https://github.com/j-tide/codex-bar/actions/runs/46828636087) 首轮分支 CI | 弹窗测试在固定时间点未得到稳定画面。 |
+| 2026-12-02 | 本机 AppKit 环境改用最终画面比对，连续执行 3 轮 | 每轮三个检查均通过。 |
