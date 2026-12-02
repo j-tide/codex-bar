@@ -20,4 +20,30 @@ struct AntigravityUsageTests {
         #expect(AntigravityUsageEvent.decode(Self.line(fields: #""output_tokens":0"#))?.total == 0)
         #expect(AntigravityUsageEvent.decode(Self.line(fields: #""output_tokens":-1"#))?.total == nil)
     }
+
+    @Test func readsEachDesktopRequestOnceAcrossDaysAndPartialWrites() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+        let today = try Date("2026-12-01T16:00:00Z", strategy: .iso8601)
+        let logs = root.appendingPathComponent("session/.system_generated/logs")
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let file = logs.appendingPathComponent("transcript.jsonl")
+        let previous = Self.line(at: "2026-12-01T15:59:00Z", fields: #""output_tokens":9"#) + Data([10])
+        let next = Self.line(step: 2, at: "2026-12-01T16:00:01Z", fields: #""input_tokens":11,"output_tokens":4"#)
+        try (previous + previous + next).write(to: file)
+        try (previous + next + Data([10])).write(to: logs.appendingPathComponent("transcript_full.jsonl"))
+        let reader = AntigravityUsageIndex()
+        func read() throws -> CodexStatsDB.Snapshot {
+            try #require(reader.snapshot(root: root, statSince: today, dailySince: today.addingTimeInterval(-86400), now: today.addingTimeInterval(60), calendar: calendar))
+        }
+        #expect(try read().stat.totalTokens == 0)
+        let append = try FileHandle(forWritingTo: file)
+        try append.seekToEnd()
+        try append.write(contentsOf: Data([10]))
+        try append.close()
+        #expect(try read().dailyTokens == ["2026-12-01": 9, "2026-12-02": 15])
+        #expect(try read().stat.threadCount == 1)
+    }
 }
