@@ -7,6 +7,15 @@ final class AntigravityDesktopSwitch: ObservableObject {
     enum State: Equatable { case idle, sending(String), waiting(String), rejected(String) }
     static let shared = AntigravityDesktopSwitch()
     @Published private(set) var state: State = .idle
+    struct Confirmation {
+        let id: String
+        let date: Date
+        let connection: UInt64
+        let selection: UInt64
+        let port: Int
+    }
+    @Published private(set) var confirmation: Confirmation?
+    private var lifecycle: AnyCancellable?
     private(set) var connectionRevision: UInt64?
     private let desktopOwnsPort: (Int) async -> Bool
     private let perform: (AntigravityToolsClient, String) async throws -> Void
@@ -18,10 +27,30 @@ final class AntigravityDesktopSwitch: ObservableObject {
          }) {
         self.desktopOwnsPort = desktopOwnsPort
         self.perform = perform
+        let center = NSWorkspace.shared.notificationCenter
+        lifecycle = Publishers.Merge(center.publisher(for: NSWorkspace.didLaunchApplicationNotification),
+                                     center.publisher(for: NSWorkspace.didTerminateApplicationNotification))
+            .filter { ($0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == "com.google.antigravity" }
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.confirmation = nil }
     }
 
     func visibleState(in store: AntigravityStore) -> State {
         connectionRevision == store.revision && store.enabled ? state : .idle
+    }
+
+    func confirmedAccount(in store: AntigravityStore) -> AntigravityAccount? {
+        if case .sending = visibleState(in: store) { return nil }
+        guard let confirmation, store.enabled, confirmation.port == store.port,
+              confirmation.connection == store.revision, confirmation.selection == store.selectionRevision else { return nil }
+        return store.directory?.account(confirmation.id)
+    }
+
+    func confirmFromDesktop(_ id: String, in store: AntigravityStore, at date: Date = Date()) {
+        guard store.enabled, store.directory?.account(id) != nil else { return }
+        if case .sending = visibleState(in: store) { return }
+        connectionRevision = store.revision
+        confirmation = Confirmation(id: id, date: date, connection: store.revision, selection: store.selectionRevision, port: store.port)
+        state = .idle
     }
 
     func select(_ id: String, in store: AntigravityStore) async {
@@ -43,13 +72,16 @@ final class AntigravityDesktopSwitch: ObservableObject {
         do {
             try await perform(store.configuredClient(), id)
             guard store.revision == revision, store.enabled else { return }
+            confirmation = nil
             state = .waiting(id)
         } catch {
             guard store.revision == revision, store.enabled else { return }
             switch error as? AntigravityToolsError {
             case .unauthorized, .busy, .invalidConnection: state = .rejected(error.localizedDescription)
             case .http(let code) where (400...499).contains(code): state = .rejected(error.localizedDescription)
-            default: state = .waiting(id)
+            default:
+                confirmation = nil
+                state = .waiting(id)
             }
         }
         if case .waiting = state { await store.refresh(includeLiveQuota: false) }

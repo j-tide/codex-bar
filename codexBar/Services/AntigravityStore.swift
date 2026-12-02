@@ -18,6 +18,7 @@ final class AntigravityStore: ObservableObject {
     private let list: (AntigravityToolsClient) async throws -> AntigravityAccountDirectory
     private var client: AntigravityToolsClient?
     private(set) var revision: UInt64 = 0
+    private(set) var selectionRevision: UInt64 = 0
     private var lastLiveRead: Date?
     private var retryAfter: Date?
     private struct Cache: Codable { let date: Date; let port: Int; let directory: AntigravityAccountDirectory }
@@ -123,6 +124,7 @@ final class AntigravityStore: ObservableObject {
     }
 
     private func accept(_ catalog: AntigravityAccountDirectory) {
+        if directory?.managerAccountID != catalog.managerAccountID { selectionRevision &+= 1 }
         connectionError = nil
         retryAfter = nil
         if directory != catalog { directory = catalog }

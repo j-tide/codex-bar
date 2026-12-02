@@ -21,6 +21,21 @@ struct AntigravitySwitchTransportTests {
         if case .rejected = switcher.state {} else { Issue.record("Expected an unavailable desktop target") }
     }
 
+    @Test func acceptedSwitchStillRequiresAnIndependentDesktopCheck() async throws {
+        let store = try await store()
+        let switcher = AntigravityDesktopSwitch(desktopOwnsPort: { _ in true }, perform: { _,_ in })
+        #expect(switcher.confirmedAccount(in: store) == nil)
+        switcher.confirmFromDesktop("A", in: store)
+        #expect(switcher.confirmedAccount(in: store)?.id == "A")
+        await switcher.select("B", in: store)
+        #expect(switcher.state == .waiting("B"))
+        #expect(switcher.confirmedAccount(in: store) == nil)
+        switcher.confirmFromDesktop("B", in: store)
+        #expect(switcher.confirmedAccount(in: store)?.id == "B")
+        try store.disconnect()
+        #expect(switcher.confirmedAccount(in: store) == nil)
+    }
+
     @Test func repeatedRequestDispatchesOnceAndUncertainOutcomeWaitsForDesktop() async throws {
         let store = try await store()
         var pending: CheckedContinuation<Void, Never>?

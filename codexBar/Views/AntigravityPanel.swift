@@ -48,7 +48,9 @@ struct AntigravityPanel: View {
         directory?.account(id) ?? directory?.account(directory?.managerAccountID) ?? directory?.accounts.first
     }
 
-    private var inspected: AntigravityAccount? { Self.inspectedAccount(id: inspectedID, in: store.directory) }
+    private var inspected: AntigravityAccount? {
+        Self.inspectedAccount(id: inspectedID ?? switcher.confirmedAccount(in: store)?.id, in: store.directory)
+    }
 
     private var quotaSection: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -132,6 +134,22 @@ struct AntigravityPanel: View {
             case .rejected(let reason): Text(reason).font(.caption2).foregroundStyle(.secondary)
             case .idle: EmptyView()
             }
+            if let accounts = store.directory?.accounts, !accounts.isEmpty {
+                HStack {
+                    Button(L.zh ? "打开桌面核对" : "Check in desktop") {
+                        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") else {
+                            error = L.zh ? "未找到 Antigravity 桌面应用。" : "Antigravity desktop app not found."
+                            return
+                        }
+                        NSWorkspace.shared.open(url)
+                    }.buttonStyle(.borderless)
+                    Menu(L.zh ? "记录核对结果…" : "Record desktop account…") {
+                        ForEach(accounts) { account in
+                            Button(account.email) { confirmObserved(account) }
+                        }
+                    }.menuStyle(.borderlessButton).fixedSize()
+                }.font(.caption2)
+            }
             ScrollView {
                 VStack(spacing: 7) {
                     ForEach(store.directory?.accounts ?? []) { account in
@@ -140,7 +158,9 @@ struct AntigravityPanel: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(account.displayName).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
                                     if account.displayName != account.email { Text(account.email).font(.caption2).lineLimit(1).truncationMode(.middle) }
-                                    if store.directory?.managerAccountID == account.id {
+                                    if switcher.confirmedAccount(in: store)?.id == account.id {
+                                        Text(L.zh ? "桌面已人工核对" : "Checked in desktop").font(.caption2).foregroundStyle(.secondary)
+                                    } else if store.directory?.managerAccountID == account.id {
                                         Text(L.zh ? "Tools 已选" : "Selected in Tools").font(.caption2).foregroundStyle(.secondary)
                                     }
                                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -160,6 +180,17 @@ struct AntigravityPanel: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }.padding(14).frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func confirmObserved(_ account: AntigravityAccount) {
+        let alert = NSAlert()
+        alert.messageText = L.zh ? "已在 Antigravity 桌面看到这个账号？" : "Did you see this account in Antigravity desktop?"
+        alert.informativeText = account.email
+        alert.addButton(withTitle: L.cancel)
+        alert.addButton(withTitle: L.zh ? "已在桌面核对" : "Confirmed in desktop")
+        if PopupModalPresenter.run({ alert.runModal() }) == .alertSecondButtonReturn {
+            switcher.confirmFromDesktop(account.id, in: store)
+        }
     }
 
     private var switchPending: Bool {
