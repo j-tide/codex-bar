@@ -33,6 +33,7 @@ struct codexBarApp: App {
             CodexApplicationActivator.activate()
         }
         TaskCenterService.shared.start()
+        AntigravityTaskCenter.shared.start()
         AppUpdateService.shared.startPeriodicChecks()
         AppStatusBarController.shared.start(
             store: TokenStore.shared,
@@ -59,6 +60,7 @@ private final class CallbackApplicationDelegate: NSObject, NSApplicationDelegate
             $0.scheme == "codexappbar" && $0.host == "notification"
         }) {
             if route.path == "/task" { CodexApplicationActivator.activate() }
+            else if route.path == "/antigravity-task" { AntigravityApplicationActivator.activate() }
             else { AppStatusBarController.shared.openFromCallback() }
             return
         }
@@ -269,7 +271,11 @@ private final class AppStatusBarController: NSObject {
             return item
         }
         _ = add(L.zh ? "打开面板" : "Open Panel", #selector(openPanelFromMenu))
-        _ = add(L.zh ? "打开 Codex" : "Open Codex", #selector(openCodexFromMenu))
+        if UsagePlatform.selected() == .antigravity {
+            _ = add(L.zh ? "打开 Antigravity" : "Open Antigravity", #selector(openAntigravityFromMenu))
+        } else {
+            _ = add(L.zh ? "打开 Codex" : "Open Codex", #selector(openCodexFromMenu))
+        }
         menu.addItem(.separator())
         let refresh = add(isRefreshingFromMenu ? L.refreshing : L.refreshUsage, #selector(refreshFromMenu))
         refresh.isEnabled = !isRefreshingFromMenu
@@ -282,6 +288,7 @@ private final class AppStatusBarController: NSObject {
 
     @objc private func openPanelFromMenu() { showMenuPopover() }
     @objc private func openCodexFromMenu() { CodexApplicationActivator.activate() }
+    @objc private func openAntigravityFromMenu() { AntigravityApplicationActivator.activate() }
     @objc private func toggleStatusFromMenu() { quotaDisplay?.toggleStatusLights() }
     @objc private func quitFromMenu() { AppQuitConfirmation.request() }
     @objc private func refreshFromMenu() {
@@ -341,6 +348,11 @@ private final class AppStatusBarController: NSObject {
             .sink { [weak self] _ in self?.updateStatusItem() }
             .store(in: &cancellables)
 
+        AntigravityTaskCenter.shared.$items
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateStatusItem() }
+            .store(in: &cancellables)
+
         codexHookInstaller.$state
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusItem() }
@@ -364,25 +376,36 @@ private final class AppStatusBarController: NSObject {
               let taskCenter,
               let codexHookInstaller else { return }
         let antigravity = AntigravityStore.shared
+        let antigravityTasks = AntigravityTaskCenter.shared
         let platform = UsagePlatform.selected()
         let summary = PlatformQuotaSummary.make(platform: platform, codex: store.accounts.first(where: \.isActive),
             desktop: antigravity.currentAccount, pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
             amount: quotaDisplay.amountMode, sourceUnavailable: antigravity.quotaProblem != nil || antigravity.problem != nil, desktopChecked: antigravity.verifiedAt)
         let iconName = platform == .codex ? Self.iconName(from: store) : "codexappbar"
-        let light: CodexSessionLight = codexHookInstaller.state.needsAction
-            ? .offline
-            : taskCenter.snapshot.aggregateLight
+        let activeSnapshot = platform == .codex ? taskCenter.snapshot : antigravityTasks.taskSnapshot
+        let light: CodexSessionLight = if platform == .codex {
+            codexHookInstaller.state.needsAction ? .offline : taskCenter.snapshot.aggregateLight
+        } else {
+            antigravityTasks.aggregateLight
+        }
+        let showLights = quotaDisplay.showStatusLights
+            && (platform == .antigravity || !antigravity.enabled || !store.accounts.isEmpty)
 
         capsuleView.update(
             in: statusItem,
             iconName: iconName,
             quotaRows: summary.lines,
             light: light,
-            snapshot: taskCenter.snapshot,
-            showStatusLights: quotaDisplay.showStatusLights && (!antigravity.enabled || !store.accounts.isEmpty)
+            snapshot: activeSnapshot,
+            showStatusLights: showLights
         )
-        let tasks = Self.taskStatusToolTip(snapshot: taskCenter.snapshot, hookState: codexHookInstaller.state)
-        let details = platform == .codex || !store.accounts.isEmpty ? summary.details + "\n\nCodex · " + tasks : summary.details
+        let details: String
+        if platform == .antigravity {
+            details = summary.details + "\n\nAntigravity · " + antigravityTasks.tooltipSummary
+        } else {
+            let tasks = Self.taskStatusToolTip(snapshot: taskCenter.snapshot, hookState: codexHookInstaller.state)
+            details = !store.accounts.isEmpty ? summary.details + "\n\nCodex · " + tasks : summary.details
+        }
         button.toolTip = details
         button.setAccessibilityLabel("codex-bar · " + quotaDisplay.amountMode.label + " · " + summary.lines.map(\.text).joined(separator: " · "))
         button.setAccessibilityHelp(details)

@@ -110,6 +110,10 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
     }
 
     func runningConversations(for account: AntigravityLoginIdentity) async throws -> [AntigravityConversationActivity]? {
+        try await activitySnapshot(for: account)?.items
+    }
+
+    func activitySnapshot(for account: AntigravityLoginIdentity) async throws -> AntigravityActivitySnapshot? {
         let target = identifier
         let apps = await MainActor.run { NSRunningApplication.runningApplications(withBundleIdentifier: target) }
         guard let app = apps.first else { throw NativeAntigravityError.missingDesktop }
@@ -119,7 +123,7 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
             let pid = app.processIdentifier
             let root = AntigravityUsageIndex.desktopRoot.deletingLastPathComponent()
             do {
-                return try activityIndex.running(in: root, for: account, desktop: pid) { file in
+                return try activityIndex.snapshot(in: root, for: account, desktop: pid) { file in
                     AntigravityActivityIndex.holdsPresence(file, desktopPID: pid, bundle: bundle)
                 }
             } catch AntigravityActivityIndex.ReadError.unsupported {
@@ -129,7 +133,17 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
             }
         }
         guard AXIsProcessTrusted() else { throw NativeAntigravityError.accessibility }
-        return try read(app, activityOnly: true).view.runningConversations
+        return try read(app, activityOnly: true).view.runningConversations.map {
+            AntigravityActivitySnapshot(items: $0, completedEvents: [:])
+        }
+    }
+
+    func markActivityRead(_ id: UUID) {
+        activityIndex.markRead(id)
+    }
+
+    func markAllActivitiesRead(for account: AntigravityLoginIdentity? = nil) {
+        activityIndex.markAllRead(for: account)
     }
 
     func beginLogin(target: AntigravityLoginIdentity?, replacing: AntigravityLoginIdentity?) async throws -> AntigravityLoginStep {

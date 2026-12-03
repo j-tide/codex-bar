@@ -39,6 +39,7 @@ struct MenuBarView: View {
     @EnvironmentObject var appUpdater: AppUpdateService
     @ObservedObject var radar = CodexRadarService.shared
     @ObservedObject var antigravity = AntigravityStore.shared
+    @ObservedObject var antigravityOAuth = AntigravityOAuthManager.shared
     @AppStorage(UsagePlatform.selectionKey) private var platform: UsagePlatform = .codex
     @State private var chromeHeight: CGFloat = 108
     @State private var isRefreshing = false
@@ -164,7 +165,8 @@ struct MenuBarView: View {
                             TaskActivityListView(onOpenNotificationSettings: onOpenNotificationSettings, onInstallHooks: installCodexHooks)
                         } else {
                             AntigravityActivityView(account: antigravity.currentAccount?.identity, checkingAccount: antigravity.refreshing,
-                                                    isSwitchingAccount: antigravity.login != .idle)
+                                                    isSwitchingAccount: antigravity.login != .idle,
+                                                    onOpenNotificationSettings: onOpenNotificationSettings)
                                 .id(antigravity.verified)
                         }
                     }
@@ -173,7 +175,7 @@ struct MenuBarView: View {
                     Divider().frame(width: 1)
                     Group {
                         if platform == .codex { accountSection }
-                        else { AntigravityPanel(store: antigravity, now: now) }
+                        else { AntigravityPanel(store: antigravity, now: now) { reauthAntigravityAccount($0) } }
                     }
                     .popupEntrance(delay: 0.04)
                     .frame(width: PopupLayout.columnWidth)
@@ -184,15 +186,21 @@ struct MenuBarView: View {
                     Group {
                         if platform == .codex { CodexRadarView(radar: radar, maximumHeight: insightsHeight) }
                         else { GeminiRadarView(maximumHeight: insightsHeight) }
-                    }.popupEntrance(delay: 0.08).frame(width: PopupLayout.columnWidth)
+                    }
+                    .popupEntrance(delay: 0.08)
+                    .frame(width: PopupLayout.columnWidth)
+                    .clipped()
                     Divider().frame(width: 1)
                     TokenStatsView(service: platform == .codex ? .shared : .antigravity)
-                        .id(platform).popupEntrance(delay: 0.12).frame(width: PopupLayout.columnWidth)
+                        .id(platform)
+                        .popupEntrance(delay: 0.12)
+                        .frame(width: PopupLayout.columnWidth)
+                        .clipped()
                 }.frame(height: insightsHeight, alignment: .top)
             }
             .frame(height: contentHeight)
 
-            if platform == .codex, let success = showSuccess {
+            if let success = showSuccess {
                 Divider()
                 HStack {
                     Image(systemName: "checkmark.circle.fill")
@@ -205,7 +213,7 @@ struct MenuBarView: View {
                 .padding(.vertical, PopupSpacing.regular)
             }
 
-            if platform == .codex, let error = showError {
+            if let error = showError {
                 Divider()
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -284,22 +292,46 @@ struct MenuBarView: View {
                     Divider().frame(height: 14).padding(.horizontal, 12)
                 } else {
                     HStack(spacing: PopupSpacing.regular) {
-                        Button { Task { await AntigravitySwitchPrompt.add(to: antigravity) } } label: {
-                            Label(L.zh ? "添加" : "Add", systemImage: "person.badge.key")
+                        Button {
+                            startAntigravityOAuth()
+                        } label: {
+                            Label(antigravityOAuth.isAuthorizing
+                                  ? (L.zh ? "重新授权" : "Restart sign-in")
+                                  : (L.zh ? "添加" : "Add"),
+                                  systemImage: "person.badge.key")
+                                .font(.system(size: 12))
+                                .frame(height: 18, alignment: .center)
                         }
+                        .buttonStyle(.borderless)
+                        .focusable(false)
                         .disabled(antigravity.login != .idle)
                         .accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
-                        .help(L.zh ? "添加 Google 账号" : "Add Google account")
+                        .help(antigravityOAuth.isAuthorizing
+                              ? (L.zh ? "结束上一轮授权并打开新的 Google 授权网页" : "End the previous attempt and open a new Google sign-in page")
+                              : (L.zh ? "通过浏览器登录并保存 Google 账号（不切换桌面账号）" : "Sign in with Google in your browser and save credentials without switching desktop"))
+
+                        if antigravityOAuth.isAuthorizing {
+                            Button {
+                                antigravityOAuth.cancelOAuth()
+                                showError = nil
+                            } label: {
+                                Label(L.zh ? "取消授权" : "Cancel sign-in", systemImage: "xmark.circle")
+                                    .font(.system(size: 11))
+                            }
+                            .buttonStyle(.borderless).focusable(false)
+                            .help(L.zh ? "关闭授权网页后，可在这里取消等待" : "Cancel the pending attempt after closing the browser page")
+                        }
 
                         Button(action: importAntigravityAccounts) {
                             Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
+                                .font(.system(size: 12))
+                                .frame(height: 18, alignment: .center)
                         }
+                        .buttonStyle(.borderless)
+                        .focusable(false)
                         .disabled(antigravity.login != .idle)
                         .help(L.zh ? "导入 Antigravity 账号 JSON" : "Import Antigravity accounts from JSON")
                     }
-                    .font(.system(size: 12))
-                    .frame(height: 18)
-                    .buttonStyle(.borderless)
                     Divider().frame(height: 14).padding(.horizontal, 12)
                 }
 
@@ -411,6 +443,10 @@ struct MenuBarView: View {
         .environment(\.popupLiveUpdates, liveUpdates)
         .preferredColorScheme(preferredScheme)
         .onChange(of: popupAppearance) { _, appearance in onAppearanceChange(appearance) }
+        .onChange(of: platform) { _, _ in
+            showError = nil
+            showSuccess = nil
+        }
         .focusEffectDisabled()
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             taskCenter.notificationService.refreshAuthorizationStatus()
@@ -674,21 +710,49 @@ struct MenuBarView: View {
     }
 
     private func importAntigravityAccounts() {
-        guard let url = selectAccountExport(message: L.zh ? "选择 Antigravity 账号 JSON 文件" : "Choose an Antigravity account JSON file") else { return }
-        let alert = NSAlert()
+        guard let url = selectAccountExport(message: L.zh ? "选择 Antigravity 账号 JSON 文件" : "Choose an Antigravity account JSON file"),
+              let data = try? Data(contentsOf: url) else { return }
         do {
-            let count = try antigravity.importAccounts(Data(contentsOf: url))
+            let count = try antigravity.importAccounts(data)
+            showError = nil
+            showSuccess = count > 0
+                ? L.importedCount(count)
+                : (L.zh ? "已更新已有账号凭证" : "Updated existing account credentials")
             Task { await antigravity.refresh(force: true) }
-            alert.messageText = count > 0 ? L.importedCount(count) : (L.zh ? "这些账号已在列表中" : "These accounts are already in the list")
-            alert.informativeText = L.zh
-                ? "账号显示在 Antigravity 额度栏。点击邮箱查看额度，点击「切换」在官方桌面登录该账号。"
-                : "Accounts appear in the Antigravity quota panel. Select an email to inspect its quota, or choose Switch to sign in through Antigravity desktop."
         } catch {
-            alert.messageText = L.zh ? "无法导入 Antigravity 账号" : "Could not import Antigravity accounts"
-            alert.informativeText = error.localizedDescription
-            alert.alertStyle = .warning
+            showSuccess = nil
+            showError = error.localizedDescription
         }
-        PopupModalPresenter.run { alert.runModal() }
+    }
+
+    private func startAntigravityOAuth(replacing expected: AntigravityLoginIdentity? = nil) {
+        showError = nil
+        showSuccess = nil
+        if AntigravityOAuthConfigStore.load() == nil {
+            guard AntigravitySwitchPrompt.promptOAuthConfiguration() else { return }
+        }
+        antigravityOAuth.startOAuth(replacing: expected?.email) { result in
+            switch result {
+            case .success(let tokens):
+                do {
+                    let identity = try antigravity.commitOAuthAccount(tokens, replacing: expected)
+                    showError = nil
+                    showSuccess = L.zh ? "已保存账号 \(identity.email)" : "Saved \(identity.email)"
+                    Task { await antigravity.refreshAccount(identity) }
+                } catch {
+                    showSuccess = nil
+                    showError = error.localizedDescription
+                }
+            case .failure(let error):
+                if case AntigravityOAuthError.cancelled = error { break }
+                showSuccess = nil
+                showError = error.localizedDescription
+            }
+        }
+    }
+
+    private func reauthAntigravityAccount(_ account: AntigravityAccount) {
+        startAntigravityOAuth(replacing: account.identity)
     }
 
     private func selectAccountExport(message: String) -> URL? {

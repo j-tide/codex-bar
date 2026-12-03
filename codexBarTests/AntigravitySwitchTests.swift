@@ -21,28 +21,38 @@ struct AntigravitySwitchTests {
         #expect(store.verified == nil)
     }
 
-    @Test func addingAnAccountOffersAccessibilitySettingsWhenNeeded() async throws {
-        let identity = try #require(AntigravityLoginIdentity("desktop@example.test"))
-        let desktop = TestAntigravityDesktop(.signedIn(identity))
-        let store = AntigravityStore(library: .init(file: nil), desktop: desktop)
-        var settingsOpenCount = 0
+    @Test func oauthConfigurationPromptValidatesAndPersistsCredentials() throws {
+        var saved: AntigravityOAuthConfig?
+        let cancelled = AntigravitySwitchPrompt.promptOAuthConfiguration(
+            current: AntigravityOAuthConfig(clientId: "client-1", clientSecret: "secret-1"),
+            present: { _ in .alertSecondButtonReturn },
+            save: { saved = $0 }
+        )
+        #expect(!cancelled && saved == nil)
 
-        await desktop.setObservationError(.accessibility)
-        await AntigravitySwitchPrompt.add(to: store, openSettings: { settingsOpenCount += 1 })
-        #expect(settingsOpenCount == 1)
-        #expect(store.login == .idle && store.accounts.isEmpty)
-        #expect(store.problem == NativeAntigravityError.accessibility.localizedDescription)
+        let confirmed = AntigravitySwitchPrompt.promptOAuthConfiguration(
+            current: AntigravityOAuthConfig(clientId: " client-1 ", clientSecret: " secret-1 "),
+            present: { _ in .alertFirstButtonReturn },
+            save: { saved = $0 }
+        )
+        #expect(confirmed && saved == AntigravityOAuthConfig(clientId: "client-1", clientSecret: "secret-1"))
 
-        await desktop.setObservationError(.missingDesktop)
-        await AntigravitySwitchPrompt.add(to: store, openSettings: { settingsOpenCount += 1 })
-        #expect(settingsOpenCount == 1)
-        #expect(store.problem == NativeAntigravityError.missingDesktop.localizedDescription)
+        let rejectedEmpty = AntigravitySwitchPrompt.promptOAuthConfiguration(
+            current: AntigravityOAuthConfig(clientId: " ", clientSecret: "secret-1"),
+            present: { _ in .alertFirstButtonReturn },
+            save: { saved = $0 }
+        )
+        #expect(!rejectedEmpty)
 
-        await desktop.setObservationError(nil)
-        await AntigravitySwitchPrompt.add(to: store, openSettings: { settingsOpenCount += 1 })
-        #expect(settingsOpenCount == 1)
-        #expect(store.currentAccount?.identity == identity && store.problem == nil)
-        #expect(await desktop.requests.isEmpty)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("oauth.json")
+        try AntigravityOAuthConfigStore.save(
+            AntigravityOAuthConfig(clientId: " client-123 ", clientSecret: " secret-456 "),
+            to: file
+        )
+        let loaded = AntigravityOAuthConfigStore.load(file: file, environment: [:])
+        #expect(loaded == AntigravityOAuthConfig(clientId: "client-123", clientSecret: "secret-456"))
     }
 
     @Test func aSwitchUsesOnlyTheConfirmedTarget() throws {

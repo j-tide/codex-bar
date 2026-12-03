@@ -66,7 +66,7 @@ struct AccountBuilder {
     }
 
     /// 解码 JWT payload（不验签）
-    static func decodeJWT(_ token: String) -> [String: Any] {
+    nonisolated static func decodeJWT(_ token: String) -> [String: Any] {
         let parts = token.components(separatedBy: ".")
         guard parts.count >= 2 else { return [:] }
         var base64 = parts[1]

@@ -4,6 +4,7 @@ import SwiftUI
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
     var now = Date()
+    var onReauth: (AntigravityAccount) -> Void = { _ in }
     @State private var expandedID: String?
     @State private var authorizationCode = ""
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
@@ -12,31 +13,55 @@ struct AntigravityPanel: View {
     var body: some View {
         // An incoming quota can be newer than the menu's minute tick.
         let displayDate = liveUpdates ? Date() : now
-        let rows = store.orderedAccounts.map { account in
+        let allRows = store.orderedAccounts.map { account in
             (account: account, status: account.quota?.availability ?? .unread,
              isCached: account.quota?.isCached(at: displayDate) ?? false)
         }
         PopupSection(title: L.zh ? "Antigravity 额度" : "Antigravity quota", spacing: 8) {
             Spacer()
-            AccountAvailabilitySummary(states: rows.map(\.status), cachedCount: rows.filter(\.isCached).count)
+            AccountAvailabilitySummary(states: allRows.map(\.status), cachedCount: allRows.filter(\.isCached).count)
         } content: {
             if store.accounts.isEmpty && store.login == .idle && (store.problem == nil || store.needsAccessibilityPermission) {
-                AccountEmptyState(hint: L.zh ? "点击下方添加 Google 账号" : "Add a Google account below")
+                AccountEmptyState(hint: L.zh ? "点击下方添加或导入 Google 账号" : "Add or import a Google account below")
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        LazyVStack(spacing: 7) {
-                            ForEach(rows, id: \.account.id) { row in
-                                accountRow(row.account, status: row.status, isCached: row.isCached, at: displayDate)
+                VStack(alignment: .leading, spacing: 8) {
+                    if let current = store.currentAccount {
+                        accountRow(current,
+                                   status: current.quota?.availability ?? .unread,
+                                   isCached: current.quota?.isCached(at: displayDate) ?? false,
+                                   at: displayDate)
+                    }
+                    let backups = store.backupAccounts
+                    if store.accounts.count <= 2 {
+                        VStack(spacing: 7) {
+                            ForEach(backups) { account in
+                                accountRow(account,
+                                           status: account.quota?.availability ?? .unread,
+                                           isCached: account.quota?.isCached(at: displayDate) ?? false,
+                                           at: displayDate)
                             }
                         }
-                        if store.login.intent != nil || store.problem != nil { loginStatus }
-                        if let issue = store.quotaProblem {
-                            Text(issue).font(.caption2).foregroundStyle(.secondary).lineLimit(2).help(issue)
+                    } else {
+                        AccountPoolScrollView(accountCount: backups.count) {
+                            LazyVStack(spacing: 7) {
+                                ForEach(backups) { account in
+                                    accountRow(account,
+                                               status: account.quota?.availability ?? .unread,
+                                               isCached: account.quota?.isCached(at: displayDate) ?? false,
+                                               at: displayDate)
+                                }
+                            }
                         }
+                        .frame(maxHeight: .infinity)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if store.login.intent != nil || (store.problem != nil && !store.needsAccessibilityPermission) {
+                        loginStatus
+                    }
+                    if let issue = store.quotaProblem {
+                        Text(issue).font(.caption2).foregroundStyle(.secondary).lineLimit(2).help(issue)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(width: PopupLayout.columnWidth)
@@ -57,28 +82,42 @@ struct AntigravityPanel: View {
 
     private func accountRow(_ account: AntigravityAccount, status: AccountQuotaAvailability, isCached: Bool, at date: Date) -> some View {
         let isCurrent = store.currentAccount?.identity == account.identity
-        let color: Color = switch status {
-        case .available: CodexStatusPalette.ok
-        case .unavailable: CodexStatusPalette.unavailable
-        case .partial, .unread: .secondary
+        let isExpired = store.isTokenExpired(for: account.identity)
+        let hasCreds = store.hasCredentials(for: account.identity)
+        let canRefresh = hasCreds || isCurrent
+        let needsReauth = isExpired || (!hasCreds && !isCurrent)
+        let isRowRefreshing = store.refreshingAccounts.contains(account.id) || (isCurrent && store.refreshing)
+        let color: Color = if isExpired {
+            CodexStatusPalette.warning
+        } else {
+            switch status {
+            case .available: CodexStatusPalette.ok
+            case .unavailable: CodexStatusPalette.unavailable
+            case .partial, .unread: .secondary
+            }
         }
         let plan = account.displayPlan.map { AccountPlanBadge(antigravity: $0) }
         let compact = store.accounts.count >= 3
         let expanded = expandedID == account.id
         return AccountCard(title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
                            inset: true, compact: compact, plan: plan,
-                           hasQuotaReadings: account.quota?.hasReadings == true, onToggleDetails: {
+                           hasQuotaReadings: !isExpired && account.quota?.hasReadings == true,
+                           onToggleDetails: {
                                expandedID = expandedID == account.id ? nil : account.id
                            }) {
             EmptyView()
         } actions: {
-            AccountCardActions(accountName: account.email, compact: compact, refreshing: store.refreshing,
-                               refresh: {
-                                   Task { await store.refresh(force: true, desktopMode: .open, expectedAccount: account.identity) }
-                               }, refreshLabel: L.refreshUsage,
+            AccountCardActions(accountName: account.email, compact: compact, refreshing: isRowRefreshing,
+                               refresh: (!isExpired && canRefresh) ? {
+                                   Task { await store.refreshAccount(account.identity) }
+                               } : nil,
+                               refreshLabel: L.refreshUsage,
+                               reauthorize: needsReauth ? { onReauth(account) } : nil,
                                activate: isCurrent ? nil : {
                                    AntigravitySwitchPrompt.request(account) { Task { await store.begin(.activate(account.identity)) } }
-                               }, removeFromList: true, delete: { store.forget(account.identity) })
+                               },
+                               removeFromList: true,
+                               delete: { store.forget(account.identity) })
                 .disabled(store.login != .idle)
         } metadata: {
             Group {
@@ -96,7 +135,19 @@ struct AntigravityPanel: View {
             }
             .font(.system(size: 9)).foregroundStyle(.secondary).fixedSize()
         } details: { quotaReveal in
-            quotaDetail(account, expanded: expanded, reveal: quotaReveal)
+            if isExpired {
+                HStack(spacing: PopupSpacing.compact) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.orange)
+                    Text(L.tokenExpiredHint)
+                        .font(.system(size: 10))
+                        .foregroundColor(.orange)
+                    Spacer()
+                }
+            } else {
+                quotaDetail(account, expanded: expanded, reveal: quotaReveal)
+            }
         }
         .help(account.email)
     }
