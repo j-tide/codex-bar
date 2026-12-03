@@ -175,7 +175,13 @@ struct MenuBarView: View {
                     Divider().frame(width: 1)
                     Group {
                         if platform == .codex { accountSection }
-                        else { AntigravityPanel(store: antigravity, now: now) { reauthAntigravityAccount($0) } }
+                        else {
+                            AntigravityPanel(
+                                store: antigravity,
+                                now: now,
+                                visibleRefreshInterval: refreshFrequency.selection.visibleInterval
+                            ) { reauthAntigravityAccount($0) }
+                        }
                     }
                     .popupEntrance(delay: 0.04)
                     .frame(width: PopupLayout.columnWidth)
@@ -460,7 +466,7 @@ struct MenuBarView: View {
                 if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval {
                     lastVisibleRefresh = tickDate
                     TokenStatsService.antigravity.refreshIfNeeded()
-                    Task { await antigravity.refresh(discoverIfEmpty: true) }
+                    Task { await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.visibleInterval) }
                 }
                 return
             }

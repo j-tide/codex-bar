@@ -341,10 +341,17 @@ final class AntigravityStore: ObservableObject {
     }
 
     func refresh(force: Bool = false, desktopMode: DesktopRefreshMode = .passive, expectedAccount: AntigravityLoginIdentity? = nil,
-                 discoverIfEmpty: Bool = false) async {
+                 discoverIfEmpty: Bool = false, minimumInterval: TimeInterval? = nil) async {
         guard !refreshing, login == .idle, enabled || desktopMode != .passive || discoverIfEmpty else { return }
-        let interval: TimeInterval = discoverIfEmpty ? 30 : 300
-        if !force, desktopMode == .passive, let lastPassiveRefresh, (0..<interval).contains(now().timeIntervalSince(lastPassiveRefresh)) { return }
+        let interval: TimeInterval = minimumInterval ?? (discoverIfEmpty ? 30 : 300)
+        if !force, desktopMode == .passive {
+            if let lastPassiveRefresh, (0..<interval).contains(now().timeIntervalSince(lastPassiveRefresh)) { return }
+            if lastPassiveRefresh == nil, minimumInterval != nil, let latest = fetchedAt,
+               (0..<interval).contains(now().timeIntervalSince(latest)) {
+                lastPassiveRefresh = latest
+                return
+            }
+        }
         lastPassiveRefresh = now()
         refreshing = true
         let token = generation

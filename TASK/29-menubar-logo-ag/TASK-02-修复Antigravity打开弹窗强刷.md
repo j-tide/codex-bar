@@ -1,7 +1,7 @@
 # TASK-02：修复 Antigravity 打开弹窗强刷
 
 - Issue: #29
-- Status: in_progress
+- Status: done
 - Depends on: TASK-01
 - Test: `codexBarTests/NativeQuotaStoreTests.swift`、`codexBarTests/PlatformPanelTests.swift`、`codexBarTests/PlatformPanelLayoutTests.swift`
 
@@ -13,9 +13,9 @@
 
 ## 验收标准
 
-- [ ] 已有额度且在刷新间隔内打开弹窗或切换至 Antigravity 标签页时，不触发刷新接口与加载态。
-- [ ] 首次无账号发现、超过刷新间隔或手动点击右上角刷新按钮仍正常刷新。
-- [ ] 自动化测试全部通过。
+- [x] 已有额度且在刷新间隔内打开弹窗或切换至 Antigravity 标签页时，不触发刷新接口与加载态。
+- [x] 首次无账号发现、超过刷新间隔或手动点击右上角刷新按钮仍正常刷新。
+- [x] 自动化测试全部通过。
 
 ## 实现注意事项
 
@@ -23,13 +23,13 @@
 
 ## 验证方式
 
-- Command: `swiftc` 编译并运行 `NativeQuotaStoreTests`、`AntigravityStoreTests`、`PlatformPanelTests`、`PlatformPanelLayoutTests`
+- Command: `swiftc` 编译并运行全部 22 个 Swift Testing 套件及 `python3 -m unittest discover -s tests`
 - Expected: 全部测试通过。
 
 ## 执行结果
 
-- Outcome: pending
-- Notes: 尚未执行。
+- Outcome: passed
+- Notes: 已修复 Antigravity 打开弹窗与切换标签页时的强制刷新，22 个 Swift 套件（77 项）与 26 项 Python 测试全部通过。
 
 ### 当前阻塞
 
@@ -37,4 +37,6 @@
 
 ### 验证记录
 
-尚未执行，不预填通过记录。
+| 日期 / 修订 | 命令或操作 | 实际结果 | 证据 |
+| --- | --- | --- | --- |
+| 2026-12-03 | `swiftc`（MacOSX26.5.sdk）编译并运行全部 22 个 Swift 套件 + `python3 -m unittest discover -s tests` | passed（77 项 Swift 测试 + 26 项 Python 测试全部通过） | `codexBarTests/NativeQuotaStoreTests.swift` |
