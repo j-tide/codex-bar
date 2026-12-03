@@ -3,13 +3,16 @@ import SwiftUI
 struct AccountAvailabilitySummary: View {
     @EnvironmentObject private var language: LanguageSettings
     private let counts: [AccountQuotaAvailability: Int]
+    private let cachedCount: Int
 
     init(available: Int, unavailable: Int) {
         counts = [.available: available, .unavailable: unavailable]
+        cachedCount = 0
     }
 
-    init(states: [AccountQuotaAvailability]) {
+    init(states: [AccountQuotaAvailability], cachedCount: Int = 0) {
         counts = states.reduce(into: [:]) { $0[$1, default: 0] += 1 }
+        self.cachedCount = cachedCount
     }
 
     private var reported: [AccountQuotaAvailability] {
@@ -18,13 +21,12 @@ struct AccountAvailabilitySummary: View {
 
     private var available: Int { counts[.available, default: 0] }
     private var unavailable: Int { counts[.unavailable, default: 0] }
-    private var hasUnconfirmed: Bool { counts[.cached] != nil || counts[.partial] != nil || counts[.unread] != nil }
+    private var hasUnconfirmed: Bool { counts[.partial] != nil || counts[.unread] != nil }
 
     private func name(_ state: AccountQuotaAvailability) -> String {
         switch state {
         case .available: L.zh ? "可用" : "available"
         case .unavailable: L.zh ? "不可用" : "unavailable"
-        case .cached: L.zh ? "缓存" : "cached"
         case .partial: L.zh ? "读数不全" : "partial"
         case .unread: L.zh ? "待读取" : "unread"
         }
@@ -46,7 +48,6 @@ struct AccountAvailabilitySummary: View {
     private var unconfirmedIcon: String {
         if unavailable > 0 { return "exclamationmark.circle.fill" }
         switch reported {
-        case [.cached]: return "clock.arrow.circlepath"
         case [.unread]: return "clock"
         case [.partial]: return "circle.lefthalf.filled"
         default: return "person.2"
@@ -54,7 +55,11 @@ struct AccountAvailabilitySummary: View {
     }
 
     private var helpText: String {
-        if counts[.cached] != nil { return label + (L.zh ? "。缓存账号显示上次取得的额度。" : ". Cached accounts show their last reading.") }
+        if cachedCount > 0 {
+            return L.zh
+                ? "\(label)。按各账号最近一次的额度统计，其中 \(cachedCount) 个使用缓存读数。"
+                : "\(label). Based on each account’s last quota reading, including \(cachedCount) cached."
+        }
         if !hasUnconfirmed && unavailable > 0 {
             return L.zh ? "不可用包括授权失效、账号受限或额度耗尽" : "Unavailable includes expired authorization, restricted accounts, or exhausted quota"
         }
