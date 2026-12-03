@@ -269,7 +269,11 @@ private final class AppStatusBarController: NSObject {
             return item
         }
         _ = add(L.zh ? "打开面板" : "Open Panel", #selector(openPanelFromMenu))
-        _ = add(L.zh ? "打开 Codex" : "Open Codex", #selector(openCodexFromMenu))
+        if UsagePlatform.selected() == .antigravity {
+            _ = add(L.zh ? "打开 Antigravity" : "Open Antigravity", #selector(openAntigravityFromMenu))
+        } else {
+            _ = add(L.zh ? "打开 Codex" : "Open Codex", #selector(openCodexFromMenu))
+        }
         menu.addItem(.separator())
         let refresh = add(isRefreshingFromMenu ? L.refreshing : L.refreshUsage, #selector(refreshFromMenu))
         refresh.isEnabled = !isRefreshingFromMenu
@@ -282,6 +286,7 @@ private final class AppStatusBarController: NSObject {
 
     @objc private func openPanelFromMenu() { showMenuPopover() }
     @objc private func openCodexFromMenu() { CodexApplicationActivator.activate() }
+    @objc private func openAntigravityFromMenu() { AntigravityApplicationActivator.activate() }
     @objc private func toggleStatusFromMenu() { quotaDisplay?.toggleStatusLights() }
     @objc private func quitFromMenu() { AppQuitConfirmation.request() }
     @objc private func refreshFromMenu() {

@@ -1,7 +1,7 @@
 # TASK-03：面板底栏轻提示与菜单对齐
 
 - Issue: #27
-- Status: planned
+- Status: done
 - Depends on: TASK-02
 - Test: `codexBarTests/AntigravitySwitchTests.swift`、`codexBarTests/PlatformPanelTests.swift`、`codexBarTests/PlatformPanelLayoutTests.swift`
 
@@ -13,9 +13,9 @@
 
 ## 验收标准
 
-- [ ] Antigravity 面板当前账号置顶固定，>=3 账号时备用账号在 `AccountPoolScrollView` 紧凑滚动。
-- [ ] 底栏授权中显示「重新授权 / 取消授权」，导入与错误统一走底部轻提示条，无阻塞导入弹窗。
-- [ ] 右键菜单可按当前平台打开 Antigravity；左下角雷达列无边界溢出，不新增左侧粗竖条样式。
+- [x] Antigravity 面板当前账号置顶固定，>=3 账号时备用账号在 `AccountPoolScrollView` 紧凑滚动。
+- [x] 底栏授权中显示「重新授权 / 取消授权」，导入与错误统一走底部轻提示条，无阻塞导入弹窗。
+- [x] 右键菜单可按当前平台打开 Antigravity；左下角雷达列无边界溢出，不新增左侧粗竖条样式。
 
 ## 实现注意事项
 
@@ -23,13 +23,13 @@
 
 ## 验证方式
 
-- Command: `swiftc` 编译并运行 `AntigravitySwitchTests`、`PlatformPanelTests`、`PlatformPanelLayoutTests`
+- Command: `swiftc` 编译并运行 `AntigravitySwitchTests`、`PlatformPanelTests`、`PlatformPanelLayoutTests`、`AntigravityStoreTests`、`AntigravityCloudQuotaTests`
 - Expected: 全部测试通过。
 
 ## 执行结果
 
-- Outcome: pending
-- Notes: 尚未执行。
+- Outcome: passed
+- Notes: 已完成面板置顶滚动、底栏授权交互、统一轻提示条、右键菜单及雷达边界保护，5 个套件共 11 项测试全部通过。
 
 ### 当前阻塞
 
@@ -37,4 +37,6 @@
 
 ### 验证记录
 
-尚未执行，不预填通过记录。
+| 日期 / 修订 | 命令或操作 | 实际结果 | 证据 |
+| --- | --- | --- | --- |
+| 2026-12-03 | `swiftc`（MacOSX26.5.sdk）编译并运行 `AntigravitySwitchTests`、`PlatformPanelTests`、`PlatformPanelLayoutTests` 等 5 个套件 | passed（5 个套件共 11 项全部通过） | `codexBarTests/PlatformPanelLayoutTests.swift` |

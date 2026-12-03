@@ -1,6 +1,23 @@
 import AppKit
 
 @MainActor
+enum DesktopAppActivator {
+    static func activate(bundleIdentifier: String) {
+        let workspace = NSWorkspace.shared
+        if let app = workspace.runningApplications.first(where: { $0.bundleIdentifier == bundleIdentifier }) {
+            _ = app.activate(options: [.activateAllWindows])
+            return
+        }
+        guard let appURL = workspace.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        workspace.openApplication(at: appURL, configuration: configuration) { _, _ in }
+    }
+}
+
+@MainActor
 enum CodexApplicationActivator {
     static func taskURL(for threadID: String?) -> URL? {
         guard let threadID, UUID(uuidString: threadID) != nil else { return nil }
@@ -15,20 +32,13 @@ enum CodexApplicationActivator {
     }
 
     static func activate() {
-        let workspace = NSWorkspace.shared
-        if let app = workspace.runningApplications.first(where: {
-            $0.bundleIdentifier == "com.openai.codex"
-        }) {
-            _ = app.activate(options: [.activateAllWindows])
-            return
-        }
+        DesktopAppActivator.activate(bundleIdentifier: "com.openai.codex")
+    }
+}
 
-        guard let appURL = workspace.urlForApplication(withBundleIdentifier: "com.openai.codex") else {
-            return
-        }
-
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        workspace.openApplication(at: appURL, configuration: configuration) { _, _ in }
+@MainActor
+enum AntigravityApplicationActivator {
+    static func activate() {
+        DesktopAppActivator.activate(bundleIdentifier: "com.google.antigravity")
     }
 }
