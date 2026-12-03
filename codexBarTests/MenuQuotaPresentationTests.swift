@@ -75,12 +75,64 @@ struct MenuQuotaPresentationTests {
         #expect(view.accessibilityValue() as? String == "7d 0%")
     }
 
-    @Test func providerMenuImagesAreSixteenPointTemplateMarks() {
-        for image in [CodexBrandMark.openAIMenuImage, CodexBrandMark.antigravityMenuImage] {
-            #expect(image.isTemplate)
-            #expect(image.size == NSSize(width: 16, height: 16))
+    @Test func providerMenuImagesUseOfficialSharpEqualHeightMarks() throws {
+        let openAI = CodexBrandMark.openAIMenuImage
+        let antigravity = CodexBrandMark.antigravityMenuImage
+
+        #expect(openAI.isTemplate)
+        #expect(!antigravity.isTemplate)
+        #expect(openAI.size == NSSize(width: 16, height: 16))
+        #expect(antigravity.size == NSSize(width: 16, height: 16))
+        #expect(openAI.accessibilityDescription == "OpenAI")
+        #expect(antigravity.accessibilityDescription == "Antigravity")
+
+        let openAIMetrics = try renderMetrics(for: openAI)
+        let antigravityMetrics = try renderMetrics(for: antigravity)
+
+        #expect((54...58).contains(openAIMetrics.visibleHeight))
+        #expect((54...58).contains(antigravityMetrics.visibleHeight))
+        #expect(abs(openAIMetrics.visibleHeight - antigravityMetrics.visibleHeight) <= 2)
+        #expect((0.15...0.55).contains(openAIMetrics.coverageRatio))
+        #expect(antigravityMetrics.maxChroma > 0.35)
+    }
+
+    private func renderMetrics(for image: NSImage) throws -> (visibleHeight: Int, coverageRatio: Double, maxChroma: Double) {
+        let size = 64
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: size,
+            pixelsHigh: size,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
+        NSGraphicsContext.restoreGraphicsState()
+
+        var minY = size
+        var maxY = -1
+        var covered = 0
+        var maxChroma = 0.0
+        for y in 0..<size {
+            for x in 0..<size {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                if color.alphaComponent > 0.05 {
+                    covered += 1
+                    minY = min(minY, y)
+                    maxY = max(maxY, y)
+                    let high = max(color.redComponent, color.greenComponent, color.blueComponent)
+                    let low = min(color.redComponent, color.greenComponent, color.blueComponent)
+                    maxChroma = max(maxChroma, high - low)
+                }
+            }
         }
-        #expect(CodexBrandMark.openAIMenuImage.accessibilityDescription == "OpenAI")
-        #expect(CodexBrandMark.antigravityMenuImage.accessibilityDescription == "Antigravity")
+        let visibleHeight = maxY >= minY ? (maxY - minY + 1) : 0
+        return (visibleHeight, Double(covered) / Double(size * size), maxChroma)
     }
 }
