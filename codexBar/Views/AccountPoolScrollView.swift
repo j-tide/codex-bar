@@ -4,15 +4,21 @@ struct AccountAvailabilitySummary: View {
     @EnvironmentObject private var language: LanguageSettings
     let available: Int
     let unavailable: Int
+    var unknown: Int = 0
 
     private var tint: Color {
-        unavailable > 0 ? CodexStatusPalette.unavailable : available > 0 ? CodexStatusPalette.ok : .secondary
+        unavailable > 0 ? CodexStatusPalette.unavailable : available > 0 && unknown == 0 ? CodexStatusPalette.ok : .secondary
     }
 
     var body: some View {
         let _ = language.identity
         HStack(spacing: 5) {
-            if unavailable > 0 {
+            if unknown > 0 {
+                Image(systemName: "clock")
+                Text(L.zh ? "待读取" : "Awaiting quota")
+                Text("·").opacity(0.5)
+                Text("\(unknown)").fontWeight(.semibold)
+            } else if unavailable > 0 {
                 Text(L.zh ? "\(available) 可用" : "\(available) available")
                     .foregroundStyle(.secondary)
                 Text("·").foregroundStyle(.tertiary)
@@ -36,9 +42,27 @@ struct AccountAvailabilitySummary: View {
         .popupGlass(radius: PopupControlMetrics.compactRadius, tint: tint.opacity(unavailable > 0 ? 0.10 : 0.06))
         .fixedSize()
         .accessibilityElement(children: .combine)
-        .help(L.zh ? "不可用包括授权失效、账号受限或额度耗尽" : "Unavailable includes expired authorization, restricted accounts, or exhausted quota")
+        .help(unknown == 0
+            ? (L.zh ? "不可用包括授权失效、账号受限或额度耗尽" : "Unavailable includes expired authorization, restricted accounts, or exhausted quota")
+            : (L.zh ? "\(available) 可用，\(unavailable) 不可用，\(unknown) 个账号待获取最新额度" : "\(available) available, \(unavailable) unavailable, \(unknown) awaiting a fresh quota reading"))
     }
 
+}
+
+struct AccountEmptyState: View {
+    let hint: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "person.crop.circle.badge.plus")
+                .font(.system(size: 28))
+                .accessibilityHidden(true)
+            Text(L.noAccounts)
+            Text(hint).font(.caption)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 }
 
 /// Persistent scroll cues stay visible even when macOS hides its overlay scrollers.

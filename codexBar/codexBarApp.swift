@@ -9,6 +9,11 @@ import SwiftUI
 struct codexBarApp: App {
     @NSApplicationDelegateAdaptor(CallbackApplicationDelegate.self) private var applicationDelegate
     init() {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.count == 3, arguments[1] == AntigravityQuotaCapture.argument {
+            do { try AntigravityQuotaCapture.receive(directoryName: arguments[2]); exit(0) }
+            catch { exit(1) }
+        }
         // 单元测试会把测试包注入应用进程；此时禁止启动真实刷新、hooks 和更新任务。
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
 
@@ -285,9 +290,15 @@ private final class AppStatusBarController: NSObject {
         Task { @MainActor [weak self] in
             defer { self?.isRefreshingFromMenu = false }
             async let radarRefresh: Void = CodexRadarService.shared.refresh()
+            async let antigravityRefresh: Void = AntigravityStore.shared.refresh(force: true)
+            if AntigravityStore.shared.enabled || UserDefaults.standard.string(forKey: "viewedUsagePlatform") == UsagePlatform.antigravity.rawValue {
+                TokenStatsService.antigravity.refresh()
+                await GeminiRadarService.shared.refresh()
+            }
             await RefreshService.shared.refreshExpiring(store: store)
             await WhamService.shared.refreshAll(store: store)
             await radarRefresh
+            await antigravityRefresh
             TokenStatsService.shared.refresh()
             self?.taskCenter?.refresh()
         }
@@ -316,6 +327,13 @@ private final class AppStatusBarController: NSObject {
             .sink { [weak self] _ in self?.updateStatusItem() }
             .store(in: &cancellables)
 
+        AntigravityStore.shared.objectWillChange
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .map { _ in [UserDefaults.standard.string(forKey: "quotaMenuSource"), UserDefaults.standard.string(forKey: "antigravity.pinnedGroup")] }
+            .removeDuplicates().receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
+
         taskCenter.$snapshot
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusItem() }
@@ -343,8 +361,20 @@ private final class AppStatusBarController: NSObject {
               let quotaDisplay,
               let taskCenter,
               let codexHookInstaller else { return }
-        let quotaState = Self.quotaState(from: store, amountMode: quotaDisplay.amountMode)
-        let iconName = Self.iconName(from: store)
+        let antigravity = AntigravityStore.shared
+        let mode = MenuQuotaSource(rawValue: UserDefaults.standard.string(forKey: "quotaMenuSource") ?? "") ?? .automatic
+        let platforms = mode.platforms(hasCodex: !store.accounts.isEmpty, hasAntigravity: antigravity.enabled)
+        let summary = PlatformQuotaSummary.make(platforms: platforms, codex: store.accounts.first(where: \.isActive),
+            desktop: antigravity.currentAccount, pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
+            amount: quotaDisplay.amountMode, sourceUnavailable: antigravity.quotaProblem != nil || antigravity.problem != nil, desktopChecked: antigravity.verifiedAt)
+        let quotaState: StatusBarQuotaState
+        if platforms == [.codex] {
+            quotaState = Self.quotaState(from: store, amountMode: quotaDisplay.amountMode)
+        } else {
+            quotaState = .init(text: summary.lines.map(\.text).joined(separator: " · "), fiveHourDisplayPercent: nil,
+                              fiveHourUsedPercent: nil, weeklyDisplayPercent: nil, weeklyUsedPercent: nil, platformRows: summary.lines)
+        }
+        let iconName = platforms.contains(.codex) ? Self.iconName(from: store) : "codexappbar"
         let light: CodexSessionLight = codexHookInstaller.state.needsAction
             ? .offline
             : taskCenter.snapshot.aggregateLight
@@ -355,12 +385,13 @@ private final class AppStatusBarController: NSObject {
             quotaState: quotaState,
             light: light,
             snapshot: taskCenter.snapshot,
-            showStatusLights: quotaDisplay.showStatusLights
+            showStatusLights: quotaDisplay.showStatusLights && (!antigravity.enabled || !store.accounts.isEmpty)
         )
-        button.toolTip = Self.taskStatusToolTip(
-            snapshot: taskCenter.snapshot,
-            hookState: codexHookInstaller.state
-        )
+        let tasks = Self.taskStatusToolTip(snapshot: taskCenter.snapshot, hookState: codexHookInstaller.state)
+        let details = platforms.contains(.codex) || !store.accounts.isEmpty ? summary.details + "\n\nCodex · " + tasks : summary.details
+        button.toolTip = details
+        button.setAccessibilityLabel("codex-bar · " + quotaState.text)
+        button.setAccessibilityHelp(details)
     }
 
     private func showMenuPopover() {
@@ -480,6 +511,7 @@ struct StatusBarQuotaState {
     let fiveHourUsedPercent: Double?
     let weeklyDisplayPercent: Double?
     let weeklyUsedPercent: Double?
+    var platformRows: [MenuQuotaLine] = []
 
     static let empty = StatusBarQuotaState(
         text: "7d --",
@@ -490,7 +522,7 @@ struct StatusBarQuotaState {
     )
 
     var hasBars: Bool {
-        weeklyDisplayPercent != nil
+        platformRows.isEmpty && weeklyDisplayPercent != nil
     }
 
     var showsFiveHourQuota: Bool {
@@ -634,6 +666,7 @@ final class StatusBarCapsuleView: NSView {
     private let iconView = NSImageView()
     private let textField = StatusBarLabelView(labelWithString: "")
     private let barsView = StatusQuotaBarsView()
+    private let platformView = PlatformQuotaLinesView()
     private let lightsView = StatusTaskCountsView()
     private var snapshot: TaskCenterSnapshot = .empty
     private var quotaState = StatusBarQuotaState.empty
@@ -701,6 +734,7 @@ final class StatusBarCapsuleView: NSView {
     ) {
         iconView.image = Self.statusIcon(systemName: iconName)
         self.quotaState = quotaState
+        platformView.setRows(quotaState.platformRows)
         self.showStatusLights = showStatusLights
         if textField.stringValue != quotaState.text {
             textField.stringValue = quotaState.text
@@ -733,7 +767,12 @@ final class StatusBarCapsuleView: NSView {
         iconView.frame = iconRect
 
         let contentX = iconRect.maxX + contentGap
-        if useBars {
+        platformView.isHidden = quotaState.platformRows.isEmpty
+        if !quotaState.platformRows.isEmpty {
+            textField.isHidden = true
+            barsView.isHidden = true
+            platformView.frame = NSRect(x: contentX, y: 0, width: contentWidth, height: bounds.height)
+        } else if useBars {
             textField.isHidden = true
             barsView.isHidden = false
             barsView.frame = NSRect(
@@ -783,12 +822,15 @@ final class StatusBarCapsuleView: NSView {
         barsView.translatesAutoresizingMaskIntoConstraints = true
         barsView.isHidden = true
         addSubview(barsView)
+        platformView.isHidden = true
+        addSubview(platformView)
 
         lightsView.translatesAutoresizingMaskIntoConstraints = true
         addSubview(lightsView)
     }
 
     private static func contentWidth(for quotaState: StatusBarQuotaState) -> CGFloat {
+        if !quotaState.platformRows.isEmpty { return PlatformQuotaLinesView.width(quotaState.platformRows) }
         if quotaState.hasBars {
             return StatusQuotaBarsView.contentWidth(for: quotaState)
         }
@@ -1222,9 +1264,15 @@ final class StatusTaskCountsView: NSView {
     private static let rotationKey = "codexbar.status-ring.rotation"
     private var counts = [0, 0, 0]
     private var available = false
+    private let reduceMotion: () -> Bool
     private var motionObserver: NSObjectProtocol?
 
-    override init(frame frameRect: NSRect) {
+    override convenience init(frame frameRect: NSRect) {
+        self.init(frame: frameRect, reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion })
+    }
+
+    init(frame frameRect: NSRect, reduceMotion: @escaping () -> Bool) {
+        self.reduceMotion = reduceMotion
         super.init(frame: frameRect)
         wantsLayer = true
         for view in labels {
@@ -1363,8 +1411,7 @@ final class StatusTaskCountsView: NSView {
 
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateAnimation() }
     private func updateAnimation() {
-        guard window != nil, !isHidden, available, counts[1] > 0,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard window != nil, !isHidden, available, counts[1] > 0, !reduceMotion() else {
             rotatingRing.removeAnimation(forKey: Self.rotationKey)
             return
         }

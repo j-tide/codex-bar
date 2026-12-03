@@ -1,0 +1,47 @@
+name: macOS tests
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: macos-tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build a macOS test candidate
+        run: |
+          xcodebuild build -quiet -project codexBar.xcodeproj -scheme codexBar -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+          app="$RUNNER_TEMP/build/Build/Products/Release/codexAppBar.app"
+          codesign --force --sign - "$app/Contents/Helpers/CodexAppBarNotifier.app"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/codex-bar-test.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macOS-test-candidate
+          path: ${{ runner.temp }}/codex-bar-test.zip
+          retention-days: 3
+  test:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test local contracts and Codex hook
+        run: python3 -m unittest discover -s tests
+      - name: Test macOS app
+        run: |
+          xcodebuild test -project codexBar.xcodeproj -scheme codexBar \
+            -destination 'platform=macOS' -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/current.xcresult" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+      - name: Summarize XCTest results
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/current.xcresult" ]; then
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/current.xcresult" >> "$GITHUB_STEP_SUMMARY"
+          fi

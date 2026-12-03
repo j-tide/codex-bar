@@ -16,16 +16,21 @@ struct TokenStatsView: View {
                         Text(service.loading ? (L.zh ? "正在读取…" : "Loading…") : (L.zh ? "暂无用量数据" : "Usage unavailable"))
                             .font(.system(size: 12)).foregroundStyle(.secondary).frame(height: 28)
                     }
-                    Text("\(service.range.label) · \(L.tokenTotal)").font(.system(size: 10)).foregroundStyle(.secondary)
-                        .help(L.zh ? "按本地日期累计的输入与输出 Token，包含缓存输入；统计此设备的 Codex 会话" : "Input and output tokens by local date, including cached input; Codex sessions on this device")
+                    let summary = service.platform == .codex ? L.tokenTotal : "\(service.platform.name) \(L.tokenTotal)"
+                    Text("\(service.range.label) · \(summary)").font(.system(size: 10)).foregroundStyle(.secondary)
+                        .help(L.zh ? "本机 \(service.platform.name) 会话，按本地日历统计输入、缓存与输出。" : "Local \(service.platform.name) sessions, including input, cache and output by calendar date.")
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 5) {
-                    TokenRangeSegmentedControl(selection: Binding(
+                    PopupSegmentedChoice(choices: TokenStatsRange.allCases, selection: Binding(
                         get: { service.range }, set: { service.switchTo($0) }
-                    )).id(language.identity)
+                    ), minimumWidth: L.zh ? 44 : 56, segmentHeight: 24,
+                       text: rangeTitle, accessibleName: { $0.label })
+                    .id(language.identity)
                     HStack(spacing: 5) {
                         if service.loading { ProgressView().controlSize(.mini) }
+                        TokenOutputSpeedLabel(platform: service.platform)
+                            .lineLimit(1)
                         Text(service.stat.map { L.tokenThreadCount($0.threadCount) } ?? "")
                             .font(.system(size: 10)).foregroundStyle(.secondary)
                     }
@@ -39,7 +44,12 @@ struct TokenStatsView: View {
                 Text(L.zh ? "固定时间范围" : "Fixed date ranges")
                     .font(.system(size: 8)).foregroundStyle(.secondary)
             }
-            TokenUsageHistoryView(daily: service.daily)
+            if service.stat != nil {
+                TokenUsageHistoryView(daily: service.daily)
+                if service.readFailed { Text(L.zh ? "上次成功读取的用量" : "Last successful usage reading").font(.caption2).foregroundStyle(.secondary) }
+            } else {
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .task {
@@ -52,41 +62,13 @@ struct TokenStatsView: View {
     }
 
 
-}
-
-private struct TokenRangeSegmentedControl: View {
-    @Namespace private var selectionMotion
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Binding var selection: TokenStatsRange
-
-    private var controlWidth: CGFloat { L.zh ? 138 : 174 }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(TokenStatsRange.allCases) { range in
-                let selected = selection == range
-                Button { selection = range } label: {
-                    Text(L.zh ? range.label : (range == .today ? "Today" : range == .week ? "Week" : "Month"))
-                        .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Color.accentColor : Color.primary.opacity(0.76))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity).frame(height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).focusable(false).focusEffectDisabled()
-                .background {
-                    if selected {
-                        RoundedRectangle(cornerRadius: PopupControlMetrics.selectionRadius)
-                            .fill(Color.accentColor.opacity(0.18))
-                            .matchedGeometryEffect(id: "period-selection", in: selectionMotion)
-                    }
-                }
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+    private func rangeTitle(_ range: TokenStatsRange) -> String {
+        guard !L.zh else { return range.label }
+        switch range {
+        case .today: return "Today"
+        case .week: return "Week"
+        case .month: return "Month"
         }
-        .padding(3).frame(width: controlWidth, height: 30)
-        .popupGlass()
-        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: selection)
     }
 }
 

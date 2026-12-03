@@ -6,7 +6,7 @@
 </picture>
 </h1>
 
-<p align="center">为 Codex 打造的原生 macOS 菜单栏助手。</p>
+<p align="center">在 macOS 菜单栏查看 Codex 与 Antigravity 的额度、模型评分和本机用量。</p>
 
 <p align="center">
   <a href="https://github.com/j-tide/codex-bar/releases/latest"><img src="docs/assets/download-zh.svg" width="224" height="48" alt="下载 macOS 版"></a>

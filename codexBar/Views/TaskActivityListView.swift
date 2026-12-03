@@ -26,6 +26,27 @@ enum PopupLayout {
     static let sidebar = Color.primary.opacity(0.025)
 }
 
+struct PopupSection<Accessories: View, Content: View>: View {
+    let title: String
+    let spacing: CGFloat
+    @ViewBuilder var accessories: () -> Accessories
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            HStack(spacing: 7) {
+                Text(title).font(.system(size: 13, weight: .medium)).fixedSize()
+                accessories()
+            }
+            .frame(height: 25)
+            content()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
 private struct PopupLiveUpdatesKey: EnvironmentKey { static let defaultValue = true }
 extension EnvironmentValues {
     var popupLiveUpdates: Bool {
@@ -44,16 +65,13 @@ struct TaskActivityListView: View {
 
     var body: some View {
         let records = taskCenter.displayRecords
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                Text(L.zh ? "对话活动" : "Task activity").font(.system(size: 13, weight: .medium)).fixedSize()
-                ActivitySummaryStrip(attention: taskCenter.snapshot.needsAttentionCount,
-                                     running: taskCenter.snapshot.runningCount,
-                                     unread: taskCenter.snapshot.readyCount)
-                Spacer()
-                TaskNotificationControl(openSettings: onOpenNotificationSettings, notifications: taskCenter.notificationService)
-            }.frame(height: 25)
-
+        PopupSection(title: L.zh ? "对话活动" : "Task activity", spacing: 10) {
+            ActivitySummaryStrip(attention: taskCenter.snapshot.needsAttentionCount,
+                                 running: taskCenter.snapshot.runningCount,
+                                 unread: taskCenter.snapshot.readyCount)
+            Spacer()
+            TaskNotificationControl(openSettings: onOpenNotificationSettings, notifications: taskCenter.notificationService)
+        } content: {
             if codexHookInstaller.state.needsAction {
                 CodexHookSetupRow(state: codexHookInstaller.state, installAction: onInstallHooks)
             }
@@ -63,12 +81,8 @@ struct TaskActivityListView: View {
                         TaskActivityRow(record: record, metadata: taskCenter.metadata[record.taskKey])
                     }
                     if records.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 25))
-                            Text(L.zh ? "暂无对话活动" : "No task activity")
-                            Text(L.zh ? "Codex 的任务状态会显示在这里" : "Codex task activity appears here")
-                                .font(.system(size: 11))
-                        }.foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 50)
+                        TaskActivityEmptyState(title: L.zh ? "暂无对话活动" : "No task activity",
+                                               detail: L.zh ? "Codex 的任务状态会显示在这里" : "Codex task activity appears here")
                     }
                 }
             }
@@ -77,8 +91,6 @@ struct TaskActivityListView: View {
                     .font(.system(size: 10)).foregroundStyle(CodexStatusPalette.warning)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(maxHeight: .infinity, alignment: .top)
         .task {
             guard liveUpdates else { return }
             repeat {
@@ -89,7 +101,23 @@ struct TaskActivityListView: View {
     }
 }
 
-private struct ActivitySummaryStrip: View {
+struct TaskActivityEmptyState: View {
+    let title: String
+    var detail: String? = nil
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 25)).accessibilityHidden(true)
+            Text(title)
+            if let detail { Text(detail).font(.system(size: 11)).multilineTextAlignment(.center) }
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 50)
+    }
+}
+
+struct ActivitySummaryStrip: View {
     @EnvironmentObject private var language: LanguageSettings
     let attention: Int
     let running: Int
@@ -286,38 +314,62 @@ private struct TaskActivityRow: View {
         Button {
             if CodexApplicationActivator.openTask(metadata?.threadID) { taskCenter.markRead(record) }
         } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        Image(systemName: projectName == nil ? "bubble.left.fill" : "folder.fill")
-                            .font(.system(size: 11)).foregroundStyle(PopupLayout.accent)
-                            .accessibilityHidden(true)
-                        Text(primaryTitle)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.primary).lineLimit(1).truncationMode(projectName == nil ? .tail : .middle)
-                    }
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.tail)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 4) {
-                    if running { TaskRunningIndicator().frame(width: 11, height: 11) }
-                    else { Image(systemName: attention ? "exclamationmark" : record.isStale ? "clock" : "checkmark") }
-                    Text(stateText).lineLimit(1)
-                }.font(.system(size: 11)).foregroundStyle(stateColor)
-                Image(systemName: "arrow.up.right").font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 8).frame(height: 44)
-            .background(attention ? CodexStatusPalette.danger.opacity(0.09) : Color.primary.opacity(hovered ? 0.045 : 0), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(alignment: .leading) {
-                if attention { RoundedRectangle(cornerRadius: 2).fill(CodexStatusPalette.danger).frame(width: 2) }
-            }
-            .contentShape(Rectangle())
+            TaskActivityLine(title: primaryTitle, subtitle: subtitle,
+                             icon: projectName == nil ? "bubble.left.fill" : "folder.fill",
+                             stateText: stateText, stateColor: stateColor,
+                             stateIcon: running ? nil : attention ? "exclamationmark" : record.isStale ? "clock" : "checkmark",
+                             showsOpenIndicator: true, attention: attention, hovered: hovered)
         }
         .buttonStyle(.plain).focusable(false).focusEffectDisabled().onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: record.state)
         .help("\(primaryTitle) · \(subtitle)\n\(stateText) · \(L.zh ? "打开 Codex" : "Open Codex")")
         .accessibilityLabel("\(primaryTitle), \(subtitle), \(stateText)")
+    }
+}
+
+struct TaskActivityLine: View {
+    let title: String
+    var subtitle: String? = nil
+    var icon = "bubble.left.fill"
+    let stateText: String
+    let stateColor: Color
+    var stateIcon: String? = nil
+    var showsOpenIndicator = false
+    var attention = false
+    var hovered = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 11)).foregroundStyle(PopupLayout.accent)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary).lineLimit(1).truncationMode(icon == "folder.fill" ? .middle : .tail)
+                }
+                if let subtitle {
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.tail)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                if let stateIcon { Image(systemName: stateIcon) }
+                else { TaskRunningIndicator().frame(width: 11, height: 11) }
+                Text(stateText).lineLimit(1)
+            }.font(.system(size: 11)).foregroundStyle(stateColor)
+            if showsOpenIndicator {
+                Image(systemName: "arrow.up.right").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 8).frame(height: 44)
+        .background(attention ? CodexStatusPalette.danger.opacity(0.09) : Color.primary.opacity(hovered ? 0.045 : 0), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .leading) {
+            if attention { RoundedRectangle(cornerRadius: 2).fill(CodexStatusPalette.danger).frame(width: 2) }
+        }
+        .contentShape(Rectangle())
     }
 }
 

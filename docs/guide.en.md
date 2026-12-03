@@ -17,6 +17,22 @@
 | **Native appearance** | A two-column panel with light / dark themes and instant English / Chinese switching. Uses Liquid Glass on macOS 26 and system material fallbacks on earlier versions. |
 | **In-app updates** | Check GitHub Releases, download, verify, and install an update from the panel, with download progress and completion status. |
 
+## Using both platforms
+
+Use the Codex / Antigravity control at the top right of the panel to switch pages. The last refresh time appears to its left. Click the menu bar quota source in the footer to cycle through Auto (Both when both platforms are available), Codex and Antigravity. The Used / Remaining setting is separate.
+
+On the Antigravity page, choose **Add** in the footer. The app opens the official desktop account settings. It can remember the signed-in account, select a saved account in a supported chooser, or initiate Google's sign-in. If Accessibility access is missing, **Add** opens the Accessibility pane in System Settings. Allow codex-bar there, then return to the popup and choose **Add** again. Saved accounts appear in the quota panel. Select an email to view its quota, or choose **Switch** to sign into another account. On a single-account desktop, confirming a switch signs out and starts Google sign-in. The desktop, CLI and IDE can share the resulting login. [Google authentication](https://antigravity.google/docs/install/)
+
+The activity panel reads running conversations visible in the official Antigravity desktop sidebar. It pauses during account switches and resumes when the window and sidebar are readable.
+
+Choose **Import** in the Antigravity footer and select an account JSON export from Antigravity Tools. Each card uses the email prefix as its display name and shows the full address underneath. Duplicate addresses are merged. **Viewing** identifies the expanded card. **Current** identifies the account verified in the official desktop app. A dash marks a quota that has yet to be read.
+
+If the browser returns an authorization code, enter it in the original official sign-in window. When a supported code field is detected, the panel also offers **Authorization code → Submit code**. A code is used only for the current submission. The app marks an account active after the desktop shows the target email. Cancel stops the local attempt. Changes already applied in the desktop remain governed by its observed state.
+
+Choose **Read desktop quota** to verify the account, read the official Models settings, then verify the identity again. Refresh can also read the official signed-in agy CLI's /usage and status line. Quotas are tied to the account, model group, reset time and observation time. Inactive accounts retain their last observations. Pin a group for the menu bar. [Official quota panel](https://antigravity.google/docs/cli/commands/usage) · [Status line fields](https://antigravity.google/docs/cli/statusline/)
+
+Model intelligence appears at bottom left, and local token usage at bottom right. Live speed uses consecutive generation samples. A completed request can provide a last average when output and timing are both available.
+
 ## Quick start
 
 ### 1. Install
@@ -126,6 +142,8 @@ Build and run the `codexBar` scheme, or use the helper script:
 ```
 
 The script builds into the repository's `DerivedData/` by default. Before each launch, it validates the app metadata, executable, hook script, and signature, then copies the entire app into a unique directory under `build/local-run/`. Even with `--derived-data /tmp/...`, temporary cleanup or a later clean build cannot remove the running copy's resources. Validation failures leave the current instance running. Relative build paths resolve from the repository root.
+
+When the keychain contains one valid Apple Development identity, the script uses it to sign the app and its notification helper. With multiple identities, set `CODEXBAR_SIGNING_IDENTITY` to the certificate you intend to keep using. An ad hoc signature changes when the build changes, so macOS may request Accessibility access again. If the switch is already on for a different build, use **Show this app** in the popup to locate the running copy and select it in Accessibility settings.
 
 `--run-only` validates and copies existing build output; omit it to rebuild damaged output. `--build-only` neither copies the app nor affects running instances. Normal restarts also stop the old notification helper; `--skip-kill` preserves existing instances. Both output directories are ignored by Git. Runtime copies are retained; quit the relevant apps and notification helpers before cleaning `build/local-run/`.
 

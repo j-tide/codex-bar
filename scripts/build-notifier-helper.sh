@@ -21,3 +21,8 @@ xcrun swiftc \
   -framework UserNotifications \
   "$SRCROOT/NotificationHelper/NotificationHelperApp.swift" \
   -o "$helper/Contents/MacOS/CodexAppBarNotifier"
+
+# Xcode signs the enclosing app after this build phase.
+if [[ "${CODE_SIGNING_ALLOWED:-YES}" == YES ]]; then
+  /usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helper"
+fi

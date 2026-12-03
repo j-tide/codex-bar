@@ -327,11 +327,16 @@ final class CodexRadarIntelligenceTests: XCTestCase {
             sessionsURL: root.appendingPathComponent("sessions"), legacyStatusURL: root.appendingPathComponent("legacy.json")
         ), notificationService: TaskNotificationService(), now: Date.init)
         defer { tasks.stop() }
+        let defaultsSuite = "tests.codex-radar-panel.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsSuite))
+        defer { defaults.removePersistentDomain(forName: defaultsSuite) }
+        defaults.set(UsagePlatform.codex.rawValue, forKey: "viewedUsagePlatform")
         let content = MenuBarView(liveUpdates: false, radar: service)
             .environmentObject(store).environmentObject(OAuthManager.shared)
             .environmentObject(LanguageSettings.shared).environmentObject(RefreshFrequencySettings.shared)
             .environmentObject(QuotaDisplaySettings.shared).environmentObject(tasks)
             .environmentObject(CodexHookInstallerService.shared).environmentObject(AppUpdateService.shared)
+            .defaultAppStorage(defaults)
         let placement = MenuBarPopoverPlacement()
         placement.availableHeight = 576 // 604-point visible screen, less bottom margin and shadow.
         let size = try render(MenuBarPopoverRoot(placement: placement, content: content),

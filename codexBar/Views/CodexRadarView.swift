@@ -24,6 +24,34 @@ struct CodexRadarView: View {
 }
 
 struct CodexRadarQualityContent: View {
+    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    let report: CodexRadarIntelligenceReport?
+    let isRefreshing: Bool
+    let error: String?
+    var maximumHeight: CGFloat = 360
+    var refresh: () -> Void = {}
+    var openSource: () -> Void = {}
+
+    static func panelHeight(rowCount: Int, isPartial: Bool, maximumHeight: CGFloat = 360, hasTestWindow: Bool = false) -> CGFloat {
+        RadarScorePanel.panelHeight(rowCount: rowCount, isPartial: isPartial, maximumHeight: maximumHeight, hasTestWindow: hasTestWindow)
+    }
+
+    var body: some View {
+        let _ = chinese
+        RadarScorePanel(
+            matrix: CodexRadarPresentation.matrix(from: report?.modelIQ),
+            sourceLabel: report?.sourceName ?? L.radarFourTasks,
+            sourceName: "Codex Radar", openSourceLabel: L.modelQualityOpenHelp,
+            explanation: L.radarScoreMethod(maximumScore: Int(report?.maximumScore ?? 150)),
+            selectionCount: report?.selectionCount ?? 0,
+            roundCaption: report?.testWindow.map { "\(L.radarTestWindow): \($0)" },
+            isPartial: report?.isPartial == true, isRefreshing: isRefreshing, error: error,
+            maximumHeight: maximumHeight, refresh: refresh, openSource: openSource
+        )
+    }
+}
+
+struct RadarScorePanel: View {
     // The 9-point test-window line occupies 11 points, plus the stack's 10-point spacing.
     private static let testWindowHeight: CGFloat = 21
     private static let chromeHeight: CGFloat = 75
@@ -34,21 +62,26 @@ struct CodexRadarQualityContent: View {
     }
 
     @AppStorage("languageOverride") private var chinese = L.systemIsChinese
-    let report: CodexRadarIntelligenceReport?
+    let matrix: CodexRadarMatrix
+    let sourceLabel: String
+    let sourceName: String
+    let openSourceLabel: String
+    let explanation: String
+    let selectionCount: Int
+    let roundCaption: String?
+    let isPartial: Bool
     let isRefreshing: Bool
     let error: String?
     var maximumHeight: CGFloat = 360
-    var refresh: () -> Void = {}
-    var openSource: () -> Void = {}
+    var modelWidth: CGFloat = 76
+    var minimumTableWidth: CGFloat? = nil
+    let refresh: () -> Void
+    let openSource: () -> Void
     @State private var showsScoreExplanation = false
-
-    private var matrix: CodexRadarMatrix {
-        CodexRadarPresentation.matrix(from: report?.modelIQ)
-    }
 
     private var tableViewportHeight: CGFloat {
         min(CodexRadarTableView.height(rowCount: matrix.rows.count),
-            max(0, maximumHeight - Self.chromeHeight - (report?.isPartial == true ? 24 : 0) - (report?.testWindow == nil ? 0 : Self.testWindowHeight)))
+            max(0, maximumHeight - Self.chromeHeight - (isPartial ? 24 : 0) - (roundCaption == nil ? 0 : Self.testWindowHeight)))
     }
 
     var body: some View {
@@ -56,16 +89,16 @@ struct CodexRadarQualityContent: View {
         VStack(alignment: .leading, spacing: 10) {
             header
 
-            if let testWindow = report?.testWindow {
-                Text("\(L.radarTestWindow): \(testWindow)")
+            if let roundCaption {
+                Text(roundCaption)
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .help(testWindow)
+                    .help(roundCaption)
             }
 
-            if report?.isPartial == true {
+            if isPartial {
                 Text(L.radarPartialDataNotice)
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
@@ -75,21 +108,27 @@ struct CodexRadarQualityContent: View {
             if matrix.rows.isEmpty {
                 emptyState
             } else {
-                Group {
-                    if tableViewportHeight < CodexRadarTableView.height(rowCount: matrix.rows.count) {
-                        ScrollView(.vertical) { CodexRadarTableView(matrix: matrix) }
-                            .frame(height: tableViewportHeight)
-                    } else {
-                        CodexRadarTableView(matrix: matrix)
-                    }
-                }
-                .zIndex(1)
+                table.zIndex(1)
                 footer
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+
+    @ViewBuilder private var table: some View {
+        if let minimumTableWidth, minimumTableWidth > PopupLayout.columnWidth - 28 {
+            ScrollView([.horizontal, .vertical]) {
+                CodexRadarTableView(matrix: matrix, modelWidth: modelWidth).frame(minWidth: minimumTableWidth)
+            }
+            .frame(height: tableViewportHeight)
+        } else if tableViewportHeight < CodexRadarTableView.height(rowCount: matrix.rows.count) {
+            ScrollView(.vertical) { CodexRadarTableView(matrix: matrix, modelWidth: modelWidth) }
+                .frame(height: tableViewportHeight)
+        } else {
+            CodexRadarTableView(matrix: matrix, modelWidth: modelWidth)
+        }
     }
 
     private var header: some View {
@@ -100,7 +139,7 @@ struct CodexRadarQualityContent: View {
                 .accessibilityHidden(true)
             Text(L.radarScoreTitle)
                 .font(.system(size: 13, weight: .medium))
-            Text(report?.sourceName ?? L.radarFourTasks).font(.system(size: 9)).foregroundStyle(.secondary)
+            Text(sourceLabel).font(.system(size: 9)).foregroundStyle(.secondary)
             Button {
                 showsScoreExplanation.toggle()
             } label: {
@@ -119,7 +158,7 @@ struct CodexRadarQualityContent: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L.radarScoreExplanationTitle)
                         .font(.system(size: 12, weight: .semibold))
-                    Text(L.radarScoreMethod(maximumScore: Int(report?.maximumScore ?? 150)))
+                    Text(explanation)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -150,14 +189,14 @@ struct CodexRadarQualityContent: View {
             .focusable(false)
             .focusEffectDisabled()
             .foregroundStyle(.secondary)
-            .help(L.modelQualityOpenHelp)
-            .accessibilityLabel(L.modelQualityOpenHelp)
+            .help(openSourceLabel)
+            .accessibilityLabel(openSourceLabel)
         }
     }
 
     private var footer: some View {
         HStack(spacing: 4) {
-            Text(L.radarGradedSelectionCount(scored: matrix.cells.count, total: report?.selectionCount ?? 0))
+            Text(L.radarGradedSelectionCount(scored: matrix.cells.count, total: selectionCount))
                 .help(L.radarMatrixNotice)
             Spacer(minLength: 6)
             if error != nil {
@@ -167,7 +206,7 @@ struct CodexRadarQualityContent: View {
                     .foregroundStyle(.secondary)
                     .help(error ?? "")
             } else {
-                Text("Codex Radar")
+                Text(sourceName)
                     .help(L.radarPublicSummary)
             }
         }
@@ -184,7 +223,7 @@ struct CodexRadarQualityContent: View {
                 Text(isRefreshing ? L.modelQualityReading : L.modelQualityNoData)
                     .font(.system(size: 11, weight: .medium))
             }
-            Text(error ?? L.radarScoreMethod(maximumScore: Int(report?.maximumScore ?? 150)))
+            Text(error ?? explanation)
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -198,7 +237,7 @@ struct CodexRadarTableView: View {
     @AppStorage("languageOverride") private var chinese = L.systemIsChinese
     @Environment(\.colorScheme) private var colorScheme
     let matrix: CodexRadarMatrix
-    private let modelWidth: CGFloat = 76
+    var modelWidth: CGFloat = 76
     static func height(rowCount: Int) -> CGFloat { 20 + CGFloat(rowCount) * 24 }
 
     var body: some View {
@@ -288,7 +327,7 @@ struct CodexRadarTableView: View {
     }
 }
 
-private enum RadarQualityStyle {
+enum RadarQualityStyle {
     static let accent = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(calibratedRed: 0.32, green: 0.80, blue: 0.84, alpha: 1)

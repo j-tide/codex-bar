@@ -73,6 +73,11 @@ class RestartLocalTests(unittest.TestCase):
         self.environment = os.environ.copy()
         self.environment["PATH"] = str(bin_path) + os.pathsep + self.environment["PATH"]
         self.environment["CODEXBAR_TEST_TRACE"] = str(self.trace)
+        self.environment.pop("CODEXBAR_SIGNING_IDENTITY", None)
+        security = bin_path / "security"
+        security.write_text("#!/bin/sh\nprintf '%s\\n' \"$CODEXBAR_TEST_IDENTITIES\"\n")
+        security.chmod(0o755)
+        self.environment["CODEXBAR_TEST_IDENTITIES"] = ""
 
     def invoke(self, *arguments):
         return subprocess.run(
@@ -93,8 +98,19 @@ class RestartLocalTests(unittest.TestCase):
         build, = [command for command in self.commands() if command[0] == "xcodebuild"]
         derived = Path(build[build.index("-derivedDataPath") + 1])
         self.assertEqual(derived, self.root / "DerivedData")
+        self.assertIn("CODE_SIGN_IDENTITY=-", build)
         self.assert_no_process_or_launch_operations()
         self.assertFalse((self.root / "build/local-run").exists())
+
+    def test_local_signing_identity_is_stable_and_can_be_selected(self):
+        self.environment["CODEXBAR_TEST_IDENTITIES"] = '  1) AABBCCDD "Apple Development: Local Developer"'
+        result = self.invoke("--build-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("CODE_SIGN_IDENTITY=AABBCCDD", self.commands()[-1])
+        self.environment["CODEXBAR_SIGNING_IDENTITY"] = "Explicit Developer"
+        result = self.invoke("--build-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("CODE_SIGN_IDENTITY=Explicit Developer", self.commands()[-1])
 
     def test_temporary_build_can_be_deleted_after_launch_without_losing_resources(self):
         result = self.invoke("--run-only", "--derived-data", str(self.derived))

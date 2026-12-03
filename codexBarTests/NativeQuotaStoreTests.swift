@@ -1,0 +1,146 @@
+import Foundation
+import Testing
+@testable import codexAppBar
+
+private actor NativeQuotaFixture: AntigravityQuotaSource {
+    var response: AntigravityQuotaObservation
+    var failure = false
+    var delayed = false
+    var started = false
+    var continuation: CheckedContinuation<AntigravityQuotaObservation, Error>?
+    init(email: String) throws {
+        response = try AntigravityNativeQuota.statusLine(Data(#"{"email":"\#(email)","quota":{"gemini-weekly":{"remaining_fraction":0.8}}}"#.utf8),sampled:.now)
+    }
+    func read(expected: AntigravityLoginIdentity?, openDesktop: Bool) async throws -> AntigravityQuotaObservation {
+        started = true
+        if failure { throw AntigravityQuotaReadError.timedOut }
+        if delayed { return try await withCheckedThrowingContinuation { continuation = $0 } }
+        return response
+    }
+    func delay() { delayed = true }
+    func fail() { failure = true }
+    func switchTo(_ email: String) throws {
+        response = try AntigravityNativeQuota.statusLine(Data(#"{"email":"\#(email)","quota":{"gemini-weekly":{"remaining_fraction":0.64}}}"#.utf8), sampled: .now)
+    }
+    func finish() { continuation?.resume(returning: response); continuation=nil }
+}
+
+@MainActor
+struct NativeQuotaStoreTests {
+    @Test func onlyTheSignedInAntigravityAccountIsPinnedEvenWithoutWindowAccess() async throws {
+        let first = try #require(AntigravityLoginIdentity("first@example.test"))
+        let second = try #require(AntigravityLoginIdentity("second@example.test"))
+        let desktop = TestAntigravityDesktop(.unavailable)
+        await desktop.setObservationError(.accessibility)
+        let native = try NativeQuotaFixture(email: second.email)
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(first, at: .now)
+        try library.remember(second, at: .now)
+        let store = AntigravityStore(library: library, desktop: desktop, quotaSource: native)
+        #expect(store.accounts.count == 2 && store.currentAccount == nil)
+        await store.refresh(force: true)
+        #expect(store.orderedAccounts.map(\.identity) == [second, first] && store.currentAccount?.identity == second)
+        #expect(store.currentAccount?.quota?.groups?.first?.buckets.first?.remaining == 80)
+        try await native.switchTo(first.email)
+        await store.refresh(force: true)
+        #expect(store.orderedAccounts.first?.identity == first && store.currentAccount?.identity == first)
+        #expect(store.currentAccount?.quota?.groups?.first?.buckets.first?.remaining == 64)
+        await native.fail()
+        await store.refresh(force: true)
+        #expect(store.currentAccount == nil && store.accounts.allSatisfy { $0.quota != nil })
+    }
+
+    @Test func desktopSignOutAndAccountConflictCannotPromoteAnotherAccount() async throws {
+        let desktopID = try #require(AntigravityLoginIdentity("desktop@example.test"))
+        let native = try NativeQuotaFixture(email: "different@example.test")
+        let desktop = TestAntigravityDesktop(.signedOut)
+        let store = AntigravityStore(library: .init(file: nil), desktop: desktop, quotaSource: native)
+        await store.refresh(force: true, discoverIfEmpty: true)
+        #expect(store.currentAccount == nil && store.accounts.isEmpty)
+        #expect(await !native.started)
+        await desktop.show(.signedIn(desktopID))
+        await store.refresh(force: true, discoverIfEmpty: true)
+        #expect(store.currentAccount?.identity == desktopID && store.currentAccount?.quota == nil)
+        #expect(store.accounts.count == 1 && store.quotaProblem != nil)
+    }
+
+    @Test func aFreshInstallCanDiscoverTheOfficialSessionBeforeAnyAccountsAreImported() async throws {
+        let native = try NativeQuotaFixture(email: "native@example.test")
+        let store = AntigravityStore(library: .init(file: nil), desktop: TestAntigravityDesktop(.unavailable), quotaSource: native)
+        await store.refresh(force: true, discoverIfEmpty: true)
+        #expect(store.accounts.count == 1 && store.currentAccount?.email == "native@example.test")
+    }
+
+    @Test func aRowRefreshCannotAssignAnotherDesktopAccountsQuota() async throws {
+        let active = try #require(AntigravityLoginIdentity("active@example.test"))
+        let other = try #require(AntigravityLoginIdentity("other@example.test"))
+        let source = try NativeQuotaFixture(email: active.email)
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(active, at: .now)
+        try library.remember(other, at: .now)
+        let store = AntigravityStore(library: library, desktop: TestAntigravityDesktop(.signedIn(active)), quotaSource: source)
+        await store.refresh(force: true, openDesktop: true, expectedAccount: other)
+        #expect(await !source.started)
+        #expect(store.quotaProblem != nil && store.accounts.allSatisfy { $0.quota == nil })
+        await store.refresh(force: true, openDesktop: true, expectedAccount: active)
+        #expect(store.currentAccount?.quota != nil && store.quotaProblem == nil)
+        #expect(store.accounts.first { $0.identity == other }?.quota == nil)
+    }
+
+    @Test func oldQuotaCannotMoveBetweenAccountsAndSurvivesServiceFailure() async throws {
+        let a = try #require(AntigravityLoginIdentity("a@example.test"))
+        let b = try #require(AntigravityLoginIdentity("b@example.test"))
+        let desktop = TestAntigravityDesktop(.signedIn(a))
+        let quota = try NativeQuotaFixture(email: a.email)
+        let library = AntigravityAccountLibrary(file:nil)
+        try library.remember(a,at:.now)
+        try library.remember(b,at:.now)
+        let store = AntigravityStore(library:library,desktop:desktop,quotaSource:quota)
+        await store.refresh(force:true)
+        let initial = try #require(store.currentAccount?.quota)
+        #expect(initial.groups?.first?.buckets.first?.remaining == 80)
+        await quota.fail()
+        await store.refresh(force:true)
+        #expect(store.quotaProblem != nil && store.currentAccount?.quota == initial)
+        await desktop.show(.signedIn(b))
+        await store.checkDesktop(interactive:true)
+        #expect(store.currentAccount?.identity == b && store.currentAccount?.quota == nil)
+        #expect(store.accounts.first(where:{$0.identity == a})?.quota == initial)
+    }
+
+    @Test func lateResultAfterSwitchDoesNotOverwriteAnotherAccount() async throws {
+        let a = try #require(AntigravityLoginIdentity("a@example.test"))
+        let b = try #require(AntigravityLoginIdentity("b@example.test"))
+        let desktop = TestAntigravityDesktop(.signedIn(a))
+        let quota = try NativeQuotaFixture(email:a.email)
+        let library = AntigravityAccountLibrary(file:nil)
+        try library.remember(a,at:.now); try library.remember(b,at:.now)
+        let store=AntigravityStore(library:library,desktop:desktop,quotaSource:quota)
+        await quota.delay()
+        let pending=Task { await store.refresh(force:true) }
+        while !(await quota.started) { await Task.yield() }
+        await store.begin(.activate(b))
+        await desktop.show(.signedIn(b)); await store.checkDesktop(interactive:false)
+        await quota.finish(); await pending.value
+        #expect(store.currentAccount?.identity == b && store.currentAccount?.quota == nil)
+        #expect(store.accounts.allSatisfy { $0.quota == nil })
+    }
+
+    @Test func captureStoresOnlyDocumentedQuotaProjection() throws {
+        let data=Data(#"{"email":"a@example.test","quota":{"gemini-5h":{"remaining_fraction":0.52,"extra":"private"}},"session_id":"synthetic","conversation_title":"private","ignored":"private"}"#.utf8)
+        let projection=try AntigravityNativeQuota.projectStatusLine(data)
+        let json=try #require(JSONSerialization.jsonObject(with: projection) as? [String:Any])
+        #expect(Set(json.keys) == Set(["email","quota"]))
+        #expect(!String(decoding:projection,as:UTF8.self).contains("private"))
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let name="codexbar-usage-"+UUID().uuidString
+        let directory=root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        defer { try? FileManager.default.removeItem(at:root) }
+        let input=Pipe(); try input.fileHandleForWriting.write(contentsOf:data);try input.fileHandleForWriting.close()
+        try AntigravityQuotaCapture.receive(directoryName:name,input:input.fileHandleForReading,temporaryRoot:root)
+        let observed=try Data(contentsOf:directory.appendingPathComponent(AntigravityQuotaCapture.filename))
+        #expect(try AntigravityNativeQuota.statusLine(observed,sampled:.now).email == "a@example.test")
+        #expect(throws:(any Error).self) { try AntigravityQuotaCapture.receive(directoryName:"../untrusted",input:.nullDevice,temporaryRoot:root) }
+    }
+}
