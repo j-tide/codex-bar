@@ -97,7 +97,7 @@ struct AntigravityQuotaTests {
         #expect(group.displayBuckets.map(\.remaining) == [50, 25])
         let identity = try #require(AntigravityLoginIdentity("sample@example.test"))
         let account = AntigravityAccount(identity: identity, lastSeen: .now, quota: quota)
-        let menu = PlatformQuotaSummary.make(platforms: [.antigravity], codex: nil, desktop: account,
+        let menu = PlatformQuotaSummary.make(platform: .antigravity, codex: nil, desktop: account,
                                               pinnedGroup: "gemini", amount: .remaining, sourceUnavailable: false, desktopChecked: nil)
         #expect(menu.lines.map(\.window) == ["G·5h", "G·7d"])
     }

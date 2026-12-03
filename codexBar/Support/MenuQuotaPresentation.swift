@@ -1,30 +1,5 @@
 import Foundation
 
-enum MenuQuotaSource: String, CaseIterable, Identifiable {
-    case automatic, codex, antigravity
-    var id: Self { self }
-    var next: Self {
-        switch self { case .automatic: .codex; case .codex: .antigravity; case .antigravity: .automatic }
-    }
-
-    func label(bothAvailable: Bool) -> String {
-        switch self {
-        case .automatic: return bothAvailable ? (L.zh ? "双平台" : "Both") : (L.zh ? "自动" : "Auto")
-        case .codex: return "Codex"
-        case .antigravity: return "Antigravity"
-        }
-    }
-    func platforms(hasCodex: Bool, hasAntigravity: Bool) -> [UsagePlatform] {
-        switch self {
-        case .codex: return [.codex]
-        case .antigravity: return [.antigravity]
-        case .automatic:
-            if !hasAntigravity { return [.codex] }
-            return hasCodex ? [.codex, .antigravity] : [.antigravity]
-        }
-    }
-}
-
 struct MenuQuotaLine: Equatable {
     let prefix: String
     let window: String
