@@ -135,4 +135,25 @@ struct MenuQuotaPresentationTests {
         let visibleHeight = maxY >= minY ? (maxY - minY + 1) : 0
         return (visibleHeight, Double(covered) / Double(size * size), maxChroma)
     }
+
+    @Test func singleDualAndEmptyQuotaStatesKeepStableMenuBarWidth() {
+        let view = StatusQuotaBarsView(frame: .zero)
+        let states: [[MenuQuotaLine]] = [
+            [.init(prefix: "", window: "5h", remainingPercent: 85, amount: .remaining),
+             .init(prefix: "", window: "7d", remainingPercent: 49, amount: .remaining)],
+            [.init(prefix: "", window: "7d", remainingPercent: nil, amount: .remaining)],
+            [.init(prefix: "", window: "", remainingPercent: nil, amount: .remaining)],
+            [.init(prefix: "", window: "5h", remainingPercent: 60, amount: .remaining),
+             .init(prefix: "", window: "7d", remainingPercent: 70, amount: .remaining)],
+        ]
+        let widths = states.map { rows in
+            view.setRows(rows)
+            return view.contentWidth
+        }
+        #expect(widths.allSatisfy { $0 > 0 })
+        #expect(Set(widths).count == 1)
+
+        view.setRows([])
+        #expect(view.contentWidth == 0)
+    }
 }

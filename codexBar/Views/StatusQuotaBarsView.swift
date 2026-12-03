@@ -28,7 +28,11 @@ final class StatusQuotaBarsView: NSView {
     private static let dual = Metrics(gap: 3, trackHeight: 4, rowGap: 10,
                                       labelFont: .monospacedDigitSystemFont(ofSize: 8.5, weight: .medium),
                                       valueFont: .monospacedDigitSystemFont(ofSize: 9, weight: .semibold))
-    private static let trackWidth: CGFloat = 44
+    private static let minTrackWidth: CGFloat = 44
+    private static let standardContentWidth: CGFloat = max(
+        columnWidth(["5h", "7d"], font: single.labelFont) + single.gap * 2 + minTrackWidth + single.valueWidth,
+        columnWidth(["5h", "7d"], font: dual.labelFont) + dual.gap * 2 + minTrackWidth + dual.valueWidth
+    )
     private static let animationKey = "codexbar.quotaFill"
     private(set) var rows: [MenuQuotaLine] = []
     private let fills = [CALayer(), CALayer()]
@@ -50,9 +54,19 @@ final class StatusQuotaBarsView: NSView {
 
     required init?(coder: NSCoder) { nil }
 
+    private var leadingTrackOffset: CGFloat {
+        labelWidth > 0 ? labelWidth + metrics.gap : 0
+    }
+
     var contentWidth: CGFloat {
         guard !rows.isEmpty else { return 0 }
-        return labelWidth + metrics.gap * 2 + Self.trackWidth + metrics.valueWidth
+        let natural = leadingTrackOffset + Self.minTrackWidth + metrics.gap + metrics.valueWidth
+        return max(Self.standardContentWidth, natural)
+    }
+
+    private var trackWidth: CGFloat {
+        let available = contentWidth - leadingTrackOffset - metrics.gap - metrics.valueWidth
+        return max(Self.minTrackWidth, available)
     }
 
     func setRows(_ newRows: [MenuQuotaLine]) {
@@ -62,7 +76,7 @@ final class StatusQuotaBarsView: NSView {
         guard rows != visible else { return }
         let previous = rows
         rows = visible
-        if previous.map(\.label) != rows.map(\.label) {
+        if previous.map(\.label) != rows.map(\.label) || previous.count != rows.count {
             labelWidth = Self.columnWidth(rows.map(\.label), font: metrics.labelFont)
         }
         setAccessibilityElement(!rows.isEmpty)
@@ -83,8 +97,8 @@ final class StatusQuotaBarsView: NSView {
 
     private func track(at index: Int) -> CGRect {
         let centerY = bounds.midY + (CGFloat(rows.count - 1) / 2 - CGFloat(index)) * metrics.rowGap
-        return CGRect(x: bounds.minX + labelWidth + metrics.gap, y: centerY - metrics.trackHeight / 2,
-                      width: Self.trackWidth, height: metrics.trackHeight)
+        return CGRect(x: bounds.minX + leadingTrackOffset, y: centerY - metrics.trackHeight / 2,
+                      width: trackWidth, height: metrics.trackHeight)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -96,8 +110,10 @@ final class StatusQuotaBarsView: NSView {
             let label = row.label as NSString
             let value = row.value as NSString
             let size = value.size(withAttributes: valueAttributes)
-            label.draw(at: NSPoint(x: bounds.minX, y: rect.midY - label.size(withAttributes: labelAttributes).height / 2),
-                       withAttributes: labelAttributes)
+            if !row.label.isEmpty {
+                label.draw(at: NSPoint(x: bounds.minX, y: rect.midY - label.size(withAttributes: labelAttributes).height / 2),
+                           withAttributes: labelAttributes)
+            }
             value.draw(at: NSPoint(x: rect.maxX + metrics.gap + metrics.valueWidth - size.width, y: rect.midY - size.height / 2),
                        withAttributes: valueAttributes)
             if row.displayPercent == nil {
