@@ -39,7 +39,7 @@ class OAuthManager: NSObject, ObservableObject {
         completionHandler = completion
         isAuthorizing = true
         receivedCode = false
-        codeVerifier = generateCodeVerifier()
+        codeVerifier = OAuthPKCE.generateCodeVerifier()
         let state = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         let server = LocalCallbackServer(port: callbackPort)
         localServer = server
@@ -60,7 +60,7 @@ class OAuthManager: NSObject, ObservableObject {
             URLQueryItem(name: "client_id", value: clientId),
             URLQueryItem(name: "redirect_uri", value: redirectURI),
             URLQueryItem(name: "scope", value: scope),
-            URLQueryItem(name: "code_challenge", value: generateCodeChallenge(from: codeVerifier)),
+            URLQueryItem(name: "code_challenge", value: OAuthPKCE.generateCodeChallenge(from: codeVerifier)),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "id_token_add_organizations", value: "true"),
             URLQueryItem(name: "codex_cli_simplified_flow", value: "true"),
@@ -145,6 +145,16 @@ class OAuthManager: NSObject, ObservableObject {
     }
 
     private func generateCodeVerifier() -> String {
+        OAuthPKCE.generateCodeVerifier()
+    }
+
+    private func generateCodeChallenge(from verifier: String) -> String {
+        OAuthPKCE.generateCodeChallenge(from: verifier)
+    }
+}
+
+enum OAuthPKCE {
+    static func generateCodeVerifier() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         return Data(bytes).base64EncodedString()
@@ -153,7 +163,7 @@ class OAuthManager: NSObject, ObservableObject {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    private func generateCodeChallenge(from verifier: String) -> String {
+    static func generateCodeChallenge(from verifier: String) -> String {
         let data = verifier.data(using: .ascii)!
         let hash = SHA256.hash(data: data)
         return Data(hash).base64EncodedString()
@@ -189,6 +199,7 @@ enum OAuthError: LocalizedError {
 @MainActor
 final class LocalCallbackServer {
     private let port: UInt16
+    private let callbackPath: String
     private(set) var listeningPort: UInt16 = 0
     private var acceptTimer: Timer?
     private var listenerFD: Int32 = -1
@@ -201,7 +212,10 @@ final class LocalCallbackServer {
     private var expectedState = ""
     private var handler: ((String) -> Void)?
 
-    init(port: UInt16) { self.port = port }
+    init(port: UInt16, callbackPath: String = "/auth/callback") {
+        self.port = port
+        self.callbackPath = callbackPath
+    }
 
     func start(expectedState: String, handler: @escaping (String) -> Void) throws {
         stop()
@@ -287,7 +301,7 @@ final class LocalCallbackServer {
         guard let request = String(data: bytes, encoding: .utf8), request.contains("\r\n\r\n") else { return }
         let path = request.components(separatedBy: "\r\n")[0].components(separatedBy: " ")
         guard path.count >= 2, path[0] == "GET",
-              let url = URLComponents(string: "http://localhost" + path[1]), url.path == "/auth/callback",
+              let url = URLComponents(string: "http://localhost" + path[1]), url.path == callbackPath,
               url.queryItems?.first(where: { $0.name == "state" })?.value == expectedState,
               let code = url.queryItems?.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
             respond(fd, status: "400 Bad Request", body: "This authorization link is no longer valid. Return to codex-bar and use the latest page.")
