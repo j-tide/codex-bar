@@ -4,6 +4,7 @@ import SwiftUI
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
     var now = Date()
+    var visibleRefreshInterval: TimeInterval = 30
     var onReauth: (AntigravityAccount) -> Void = { _ in }
     @State private var expandedID: String?
     @State private var authorizationCode = ""
@@ -66,7 +67,14 @@ struct AntigravityPanel: View {
         }
         .frame(width: PopupLayout.columnWidth)
         .task {
-            if liveUpdates { await store.refresh(force: true, discoverIfEmpty: true) }
+            guard liveUpdates else { return }
+            let needsDiscovery = store.accounts.isEmpty
+            let hasUnread = store.accounts.contains { $0.quota == nil }
+            await store.refresh(
+                force: false,
+                discoverIfEmpty: needsDiscovery,
+                minimumInterval: (needsDiscovery || hasUnread) ? 30 : visibleRefreshInterval
+            )
         }
         .onChange(of: store.login) { previous, stage in
             if case .waiting(_, .authorizationCode) = stage {} else { authorizationCode = "" }

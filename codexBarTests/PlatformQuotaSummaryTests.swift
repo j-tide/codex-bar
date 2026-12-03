@@ -23,16 +23,16 @@ struct PlatformQuotaSummaryTests {
         #expect(codex.lines.map(\.text) == ["5h 38%", "7d 74%"])
         #expect(codex.details.contains("work@example.test") && !codex.details.contains("g@example.test"))
         let antigravity = try build("gemini", .remaining)
-        #expect(antigravity.lines.map(\.text) == ["A G·5h 62%", "A G·7d 81%"])
+        #expect(antigravity.lines.map(\.text) == ["5h 62%", "7d 81%"])
         #expect(antigravity.details.contains("g@example.test") && !antigravity.details.contains("work@example.test"))
-        #expect(try build("gemini", .used).lines.map(\.text) == ["A G·5h 38%", "A G·7d 19%"])
+        #expect(try build("gemini", .used).lines.map(\.text) == ["5h 38%", "7d 19%"])
         #expect(try build("3p", .remaining).lines.last?.value == "0%")
         #expect(try build("3p", .used).lines.last?.value == "100%")
     }
 
     @Test func missingGroupUnknownIdentityAndStaleReadingsStayDistinct() throws {
         #expect(try build("removed", .remaining).lines.last?.value == "—")
-        #expect(try build("gemini", .remaining, desktopKnown: false).lines.map(\.text) == ["A —"])
+        #expect(try build("gemini", .remaining, desktopKnown: false).lines.map(\.text) == ["—"])
         #expect(try build("gemini", .remaining, platform: .codex, codexKnown: false).lines.map(\.text) == ["7d —"])
         #expect(try build("gemini", .remaining, offline: true).lines.map(\.value) == ["62%*", "81%*"])
     }
@@ -61,7 +61,7 @@ struct PlatformQuotaSummaryTests {
         #expect(single.lines.first?.displayPercent == nil)
         let used = PlatformQuotaSummary.make(platform: .antigravity, codex: codex, desktop: desktop, pinnedGroup: "gemini",
                                              amount: .used, sourceUnavailable: true, desktopChecked: now, now: now)
-        #expect(used.lines.map(\.text) == ["A G·5h —", "A G·7d <1%*"])
+        #expect(used.lines.map(\.text) == ["5h —", "7d <1%*"])
         let amount = try #require(used.lines.last?.displayPercent)
         #expect(abs(amount - 0.2) < 0.001)
     }

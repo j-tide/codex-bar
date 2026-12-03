@@ -191,4 +191,29 @@ struct NativeQuotaStoreTests {
         #expect(try AntigravityNativeQuota.statusLine(observed,sampled:.now).email == "a@example.test")
         #expect(throws:(any Error).self) { try AntigravityQuotaCapture.receive(directoryName:"../untrusted",input:.nullDevice,temporaryRoot:root) }
     }
+
+    @Test func passiveRefreshWithinVisibleIntervalUsesCachedQuotaWithoutRequerying() async throws {
+        let id = try #require(AntigravityLoginIdentity("cached@example.test"))
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var current = start
+        let reading = try AntigravityNativeQuota.statusLine(
+            Data(#"{"email":"cached@example.test","quota":{"gemini-5h":{"remaining_fraction":0.72}}}"#.utf8),
+            sampled: start
+        )
+        let desktop = TestAntigravityDesktop(.signedIn(id))
+        let source = try NativeQuotaFixture(email: id.email)
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(id, at: start)
+        try library.setQuota(reading.quota, for: id)
+        let store = AntigravityStore(library: library, desktop: desktop, quotaSource: source, now: { current })
+
+        await store.refresh(force: false, discoverIfEmpty: false, minimumInterval: 120)
+        #expect(await desktop.observations.isEmpty)
+        #expect(await !source.started)
+
+        current = start.addingTimeInterval(121)
+        await store.refresh(force: false, discoverIfEmpty: false, minimumInterval: 120)
+        #expect(await desktop.observations == [false])
+        #expect(await source.started)
+    }
 }

@@ -12,10 +12,9 @@ struct PlatformQuotaSummary {
     static func make(platform: UsagePlatform, codex: TokenAccount?, desktop: AntigravityAccount?,
                      pinnedGroup: String, amount: QuotaAmountMode, sourceUnavailable: Bool,
                      desktopChecked: Date?, now: Date = Date()) -> Self {
-        let prefix = platform == .codex ? "" : "A"
+        let prefix = ""
         var readings: [Reading] = []
         var name = platform.name
-        var compactGroup = ""
         var date: Date?
         var stale = false
         if platform == .codex, let codex {
@@ -37,7 +36,6 @@ struct PlatformQuotaSummary {
                 if desktop.quota?.source == .imported { name += " · " + (L.zh ? "缓存" : "Cached") }
                 if let group = desktop.quota?.groups?.first(where: { $0.id == pinnedGroup }) {
                     name += " · " + group.displayName
-                    compactGroup = group.shortName + "·"
                     readings = group.displayBuckets.map { bucket in
                         Reading(name: bucket.windowLabel, remaining: bucket.remaining)
                     }
@@ -49,7 +47,7 @@ struct PlatformQuotaSummary {
         }
         if let date, !(0..<600).contains(now.timeIntervalSince(date)) { stale = true }
         let rows = readings.map {
-            MenuQuotaLine(prefix: prefix, window: compactGroup + $0.name, remainingPercent: $0.remaining,
+            MenuQuotaLine(prefix: prefix, window: $0.name, remainingPercent: $0.remaining,
                           amount: amount, isStale: stale)
         }
         let lines: [MenuQuotaLine]

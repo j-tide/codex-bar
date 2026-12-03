@@ -74,4 +74,13 @@ struct MenuQuotaPresentationTests {
         #expect(!fills[0].isHidden && fills[0].bounds.width == 0 && fills[1].isHidden)
         #expect(view.accessibilityValue() as? String == "7d 0%")
     }
+
+    @Test func providerMenuImagesAreSixteenPointTemplateMarks() {
+        for image in [CodexBrandMark.openAIMenuImage, CodexBrandMark.antigravityMenuImage] {
+            #expect(image.isTemplate)
+            #expect(image.size == NSSize(width: 16, height: 16))
+        }
+        #expect(CodexBrandMark.openAIMenuImage.accessibilityDescription == "OpenAI")
+        #expect(CodexBrandMark.antigravityMenuImage.accessibilityDescription == "Antigravity")
+    }
 }
