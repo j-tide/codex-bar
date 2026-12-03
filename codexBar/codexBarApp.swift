@@ -367,13 +367,6 @@ private final class AppStatusBarController: NSObject {
         let summary = PlatformQuotaSummary.make(platforms: platforms, codex: store.accounts.first(where: \.isActive),
             desktop: antigravity.currentAccount, pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
             amount: quotaDisplay.amountMode, sourceUnavailable: antigravity.quotaProblem != nil || antigravity.problem != nil, desktopChecked: antigravity.verifiedAt)
-        let quotaState: StatusBarQuotaState
-        if platforms == [.codex] {
-            quotaState = Self.quotaState(from: store, amountMode: quotaDisplay.amountMode)
-        } else {
-            quotaState = .init(text: summary.lines.map(\.text).joined(separator: " · "), fiveHourDisplayPercent: nil,
-                              fiveHourUsedPercent: nil, weeklyDisplayPercent: nil, weeklyUsedPercent: nil, platformRows: summary.lines)
-        }
         let iconName = platforms.contains(.codex) ? Self.iconName(from: store) : "codexappbar"
         let light: CodexSessionLight = codexHookInstaller.state.needsAction
             ? .offline
@@ -382,7 +375,7 @@ private final class AppStatusBarController: NSObject {
         capsuleView.update(
             in: statusItem,
             iconName: iconName,
-            quotaState: quotaState,
+            quotaRows: summary.lines,
             light: light,
             snapshot: taskCenter.snapshot,
             showStatusLights: quotaDisplay.showStatusLights && (!antigravity.enabled || !store.accounts.isEmpty)
@@ -390,7 +383,7 @@ private final class AppStatusBarController: NSObject {
         let tasks = Self.taskStatusToolTip(snapshot: taskCenter.snapshot, hookState: codexHookInstaller.state)
         let details = platforms.contains(.codex) || !store.accounts.isEmpty ? summary.details + "\n\nCodex · " + tasks : summary.details
         button.toolTip = details
-        button.setAccessibilityLabel("codex-bar · " + quotaState.text)
+        button.setAccessibilityLabel("codex-bar · " + quotaDisplay.amountMode.label + " · " + summary.lines.map(\.text).joined(separator: " · "))
         button.setAccessibilityHelp(details)
     }
 
@@ -443,31 +436,6 @@ private final class AppStatusBarController: NSObject {
         }
     }
 
-    private static func quotaState(from store: TokenStore, amountMode: QuotaAmountMode) -> StatusBarQuotaState {
-        guard let active = store.accounts.first(where: { $0.isActive }) else {
-            return StatusBarQuotaState.empty
-        }
-        let weeklyDisplayPercent = amountMode.displayPercent(forUsedPercent: active.weeklyUsedPercent)
-        let fiveHourDisplayPercent = active.hasFiveHourQuota
-            ? active.fiveHourUsedPercent.map {
-                amountMode.displayPercent(forUsedPercent: $0)
-            }
-            : nil
-        let text: String
-        if let fiveHourDisplayPercent {
-            text = "5h \(Int(fiveHourDisplayPercent))% · 7d \(Int(weeklyDisplayPercent))%"
-        } else {
-            text = "7d \(Int(weeklyDisplayPercent))%"
-        }
-        return StatusBarQuotaState(
-            text: text,
-            fiveHourDisplayPercent: fiveHourDisplayPercent,
-            fiveHourUsedPercent: active.hasFiveHourQuota ? active.fiveHourUsedPercent : nil,
-            weeklyDisplayPercent: weeklyDisplayPercent,
-            weeklyUsedPercent: active.weeklyUsedPercent
-        )
-    }
-
     private static func iconName(from store: TokenStore) -> String {
         let ref: [TokenAccount]
         if let active = store.accounts.first(where: { $0.isActive }) {
@@ -502,31 +470,6 @@ private final class AppStatusBarController: NSObject {
         )
         guard let record = snapshot.mostUrgent else { return summary }
         return "\(summary) · \(record.projectName) · \(L.taskStatusPhase(record.phase))"
-    }
-}
-
-struct StatusBarQuotaState {
-    let text: String
-    let fiveHourDisplayPercent: Double?
-    let fiveHourUsedPercent: Double?
-    let weeklyDisplayPercent: Double?
-    let weeklyUsedPercent: Double?
-    var platformRows: [MenuQuotaLine] = []
-
-    static let empty = StatusBarQuotaState(
-        text: "7d --",
-        fiveHourDisplayPercent: nil,
-        fiveHourUsedPercent: nil,
-        weeklyDisplayPercent: nil,
-        weeklyUsedPercent: nil
-    )
-
-    var hasBars: Bool {
-        platformRows.isEmpty && weeklyDisplayPercent != nil
-    }
-
-    var showsFiveHourQuota: Bool {
-        fiveHourDisplayPercent != nil && fiveHourUsedPercent != nil
     }
 }
 
@@ -653,23 +596,13 @@ final class StatusBarCapsuleView: NSView {
     private static let leftPadding: CGFloat = 0
     private static let rightPadding: CGFloat = 2
     private static let iconSize: CGFloat = 16
-    private static let textGap: CGFloat = 3
     private static let barsGap: CGFloat = 4
     private static let lightGap: CGFloat = 8
-    private static let textRenderPadding: CGFloat = 4
-    private static let textFont = NSFont.systemFont(ofSize: 13, weight: .regular)
-    private static let textAttributes: [NSAttributedString.Key: Any] = [
-        .font: textFont,
-        .foregroundColor: NSColor.white.withAlphaComponent(0.93)
-    ]
 
     private let iconView = NSImageView()
-    private let textField = StatusBarLabelView(labelWithString: "")
-    private let barsView = StatusQuotaBarsView()
-    private let platformView = PlatformQuotaLinesView()
+    private let barsView = StatusQuotaBarsView(frame: .zero)
     private let lightsView = StatusTaskCountsView()
     private var snapshot: TaskCenterSnapshot = .empty
-    private var quotaState = StatusBarQuotaState.empty
     private var showStatusLights = true
 
     override init(frame frameRect: NSRect) {
@@ -686,18 +619,16 @@ final class StatusBarCapsuleView: NSView {
         nil
     }
 
-    static func width(for quotaState: StatusBarQuotaState, showStatusLights: Bool, snapshot: TaskCenterSnapshot) -> CGFloat {
-        let contentWidth = contentWidth(for: quotaState)
-        let contentGap = quotaState.hasBars ? barsGap : textGap
+    private var contentWidth: CGFloat {
         let countsWidth = StatusTaskCountsView.width(for: snapshot)
-        let statusLightsWidth = showStatusLights && countsWidth > 0 ? lightGap + countsWidth : 0
-        return leftPadding + iconSize + contentGap + contentWidth + statusLightsWidth + rightPadding
+        let statusLightsWidth = showStatusLights && countsWidth > 0 ? Self.lightGap + countsWidth : 0
+        return Self.leftPadding + Self.iconSize + Self.barsGap + barsView.contentWidth + statusLightsWidth + Self.rightPadding
     }
 
     func update(
         in item: NSStatusItem,
         iconName: String,
-        quotaState: StatusBarQuotaState,
+        quotaRows: [MenuQuotaLine],
         light: CodexSessionLight,
         snapshot: TaskCenterSnapshot,
         showStatusLights: Bool
@@ -706,9 +637,9 @@ final class StatusBarCapsuleView: NSView {
         let resizingMask = autoresizingMask
         autoresizingMask = []
         defer { autoresizingMask = resizingMask }
-        configure(iconName: iconName, quotaState: quotaState, light: light,
+        configure(iconName: iconName, quotaRows: quotaRows, light: light,
                   snapshot: snapshot, showStatusLights: showStatusLights)
-        let width = Self.width(for: quotaState, showStatusLights: showStatusLights, snapshot: snapshot)
+        let width = contentWidth
 
         // AppKit can snapshot custom status content while changing the item
         // length. Lay out the new state first, including cleared hidden frames,
@@ -727,24 +658,14 @@ final class StatusBarCapsuleView: NSView {
 
     func configure(
         iconName: String,
-        quotaState: StatusBarQuotaState,
+        quotaRows: [MenuQuotaLine],
         light: CodexSessionLight,
         snapshot: TaskCenterSnapshot,
         showStatusLights: Bool
     ) {
         iconView.image = Self.statusIcon(systemName: iconName)
-        self.quotaState = quotaState
-        platformView.setRows(quotaState.platformRows)
+        barsView.setRows(quotaRows)
         self.showStatusLights = showStatusLights
-        if textField.stringValue != quotaState.text {
-            textField.stringValue = quotaState.text
-        }
-        barsView.configure(
-            fiveHourDisplayPercent: quotaState.fiveHourDisplayPercent,
-            fiveHourUsedPercent: quotaState.fiveHourUsedPercent,
-            weeklyDisplayPercent: quotaState.weeklyDisplayPercent ?? 0,
-            weeklyUsedPercent: quotaState.weeklyUsedPercent ?? 0
-        )
         self.snapshot = snapshot
         lightsView.isHidden = !showStatusLights || StatusTaskCountsView.width(for: snapshot) == 0
         lightsView.configure(snapshot: snapshot, available: light != .offline)
@@ -754,10 +675,7 @@ final class StatusBarCapsuleView: NSView {
     override func layout() {
         super.layout()
 
-        let textSize = (textField.stringValue as NSString).size(withAttributes: Self.textAttributes)
-        let useBars = quotaState.hasBars
-        let contentGap = useBars ? Self.barsGap : Self.textGap
-        let contentWidth = Self.contentWidth(for: quotaState)
+        let barsWidth = barsView.contentWidth
         let iconRect = NSRect(
             x: Self.leftPadding,
             y: (bounds.height - Self.iconSize) / 2,
@@ -766,36 +684,13 @@ final class StatusBarCapsuleView: NSView {
         )
         iconView.frame = iconRect
 
-        let contentX = iconRect.maxX + contentGap
-        platformView.isHidden = quotaState.platformRows.isEmpty
-        if !quotaState.platformRows.isEmpty {
-            textField.isHidden = true
-            barsView.isHidden = true
-            platformView.frame = NSRect(x: contentX, y: 0, width: contentWidth, height: bounds.height)
-        } else if useBars {
-            textField.isHidden = true
-            barsView.isHidden = false
-            barsView.frame = NSRect(
-                x: contentX,
-                y: 0,
-                width: contentWidth,
-                height: bounds.height
-            )
-        } else {
-            barsView.isHidden = true
-            textField.isHidden = false
-            textField.frame = NSRect(
-                x: contentX,
-                y: (bounds.height - textSize.height) / 2 - 0.3,
-                width: contentWidth,
-                height: textSize.height + 1
-            )
-        }
+        let contentX = iconRect.maxX + Self.barsGap
+        barsView.frame = NSRect(x: contentX, y: 0, width: barsWidth, height: bounds.height)
 
         if showStatusLights && StatusTaskCountsView.width(for: snapshot) > 0 {
             lightsView.isHidden = false
             lightsView.frame = NSRect(
-                x: contentX + contentWidth + Self.lightGap,
+                x: contentX + barsWidth + Self.lightGap,
                 y: 0,
                 width: StatusTaskCountsView.width(for: snapshot),
                 height: bounds.height
@@ -814,31 +709,10 @@ final class StatusBarCapsuleView: NSView {
         iconView.translatesAutoresizingMaskIntoConstraints = true
         addSubview(iconView)
 
-        textField.font = Self.textFont
-        textField.textColor = NSColor.white.withAlphaComponent(0.93)
-        textField.translatesAutoresizingMaskIntoConstraints = true
-        addSubview(textField)
-
-        barsView.translatesAutoresizingMaskIntoConstraints = true
-        barsView.isHidden = true
         addSubview(barsView)
-        platformView.isHidden = true
-        addSubview(platformView)
 
         lightsView.translatesAutoresizingMaskIntoConstraints = true
         addSubview(lightsView)
-    }
-
-    private static func contentWidth(for quotaState: StatusBarQuotaState) -> CGFloat {
-        if !quotaState.platformRows.isEmpty { return PlatformQuotaLinesView.width(quotaState.platformRows) }
-        if quotaState.hasBars {
-            return StatusQuotaBarsView.contentWidth(for: quotaState)
-        }
-        return measuredTextWidth(for: quotaState.text)
-    }
-
-    private static func measuredTextWidth(for text: String) -> CGFloat {
-        ceil((text as NSString).size(withAttributes: textAttributes).width) + textRenderPadding
     }
 
     private static func statusIcon(systemName: String) -> NSImage? {
@@ -847,399 +721,6 @@ final class StatusBarCapsuleView: NSView {
             .applying(NSImage.SymbolConfiguration(hierarchicalColor: NSColor.white.withAlphaComponent(0.93)))
         return NSImage(systemSymbolName: systemName, accessibilityDescription: nil)?
             .withSymbolConfiguration(configuration)
-    }
-}
-
-private final class StatusQuotaBarsView: NSView {
-    private struct Metrics {
-        let itemGap: CGFloat
-        let trackWidth: CGFloat
-        let trackHeight: CGFloat
-        let labelFont: NSFont
-        let valueFont: NSFont
-        let rowCenterGap: CGFloat
-        let labelAlpha: CGFloat
-        let valueAlpha: CGFloat
-    }
-
-    private static let singleMetrics = Metrics(
-        itemGap: 4,
-        trackWidth: 44,
-        trackHeight: 5.2,
-        labelFont: .monospacedDigitSystemFont(ofSize: 10, weight: .regular),
-        valueFont: .monospacedDigitSystemFont(ofSize: 11, weight: .regular),
-        rowCenterGap: 0,
-        labelAlpha: 0.9,
-        valueAlpha: 0.98
-    )
-    private static let dualMetrics = Metrics(
-        itemGap: 3,
-        trackWidth: 44,
-        trackHeight: 3.2,
-        labelFont: .monospacedDigitSystemFont(ofSize: 7.5, weight: .medium),
-        valueFont: .monospacedDigitSystemFont(ofSize: 8, weight: .semibold),
-        rowCenterGap: 8.2,
-        labelAlpha: 0.76,
-        valueAlpha: 0.92
-    )
-    private static let labelTextYOffset: CGFloat = -0.2
-    private static let valueTextYOffset: CGFloat = -0.2
-    private static let fillAnimationKey = "codexbar.quotaFill"
-    private static let fillAnimationDuration: CFTimeInterval = 0.38
-
-    private struct RowLayout {
-        let labelRect: NSRect
-        let trackRect: NSRect
-        let valueRect: NSRect
-    }
-
-    private let fiveHourFillLayer = CAShapeLayer()
-    private let weeklyFillLayer = CAShapeLayer()
-    private var fiveHourDisplayPercent: Double?
-    private var fiveHourUsedPercent: Double?
-    private var weeklyDisplayPercent: Double = 0
-    private var weeklyUsedPercent: Double = 0
-    private var hasLaidOutFillLayers = false
-    private var lastFillBounds: NSRect = .zero
-
-    override var isFlipped: Bool { false }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setupFillLayers()
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        setupFillLayers()
-    }
-
-    func configure(
-        fiveHourDisplayPercent: Double?,
-        fiveHourUsedPercent: Double?,
-        weeklyDisplayPercent: Double,
-        weeklyUsedPercent: Double
-    ) {
-        let nextFiveHourDisplay = fiveHourDisplayPercent.map(Self.clamped)
-        let nextFiveHourUsed = fiveHourUsedPercent.map(Self.clamped)
-        let normalizedFiveHourDisplay = nextFiveHourDisplay != nil && nextFiveHourUsed != nil
-            ? nextFiveHourDisplay
-            : nil
-        let normalizedFiveHourUsed = nextFiveHourDisplay != nil && nextFiveHourUsed != nil
-            ? nextFiveHourUsed
-            : nil
-        let nextWeeklyDisplay = Self.clamped(weeklyDisplayPercent)
-        let nextWeeklyUsed = Self.clamped(weeklyUsedPercent)
-        let displayChanged = self.fiveHourDisplayPercent != normalizedFiveHourDisplay ||
-            self.weeklyDisplayPercent != nextWeeklyDisplay
-        guard self.fiveHourDisplayPercent != normalizedFiveHourDisplay ||
-            self.fiveHourUsedPercent != normalizedFiveHourUsed ||
-            self.weeklyDisplayPercent != nextWeeklyDisplay ||
-            self.weeklyUsedPercent != nextWeeklyUsed else { return }
-        let fiveHourFromPath = fiveHourFillLayer.presentation()?.path ?? fiveHourFillLayer.path
-        let weeklyFromPath = weeklyFillLayer.presentation()?.path ?? weeklyFillLayer.path
-        self.fiveHourDisplayPercent = normalizedFiveHourDisplay
-        self.fiveHourUsedPercent = normalizedFiveHourUsed
-        self.weeklyDisplayPercent = nextWeeklyDisplay
-        self.weeklyUsedPercent = nextWeeklyUsed
-        updateFillLayers(
-            animated: displayChanged && hasLaidOutFillLayers && window != nil && !isHidden,
-            fiveHourFromPath: fiveHourFromPath,
-            weeklyFromPath: weeklyFromPath
-        )
-        needsDisplay = true
-    }
-
-    override func layout() {
-        super.layout()
-        if !hasLaidOutFillLayers || !NSEqualRects(lastFillBounds, bounds) {
-            updateFillLayers(animated: false)
-            lastFillBounds = bounds
-        }
-        hasLaidOutFillLayers = true
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        if let fiveHourDisplayPercent, showsFiveHourQuota {
-            let rowOffset = Self.dualMetrics.rowCenterGap / 2
-            drawRow(
-                label: "5h",
-                displayPercent: fiveHourDisplayPercent,
-                centerY: bounds.midY + rowOffset,
-                metrics: Self.dualMetrics
-            )
-            drawRow(
-                label: "7d",
-                displayPercent: weeklyDisplayPercent,
-                centerY: bounds.midY - rowOffset,
-                metrics: Self.dualMetrics
-            )
-        } else {
-            drawRow(
-                label: "7d",
-                displayPercent: weeklyDisplayPercent,
-                centerY: bounds.midY,
-                metrics: Self.singleMetrics
-            )
-        }
-    }
-
-    private func drawRow(
-        label: String,
-        displayPercent: Double,
-        centerY: CGFloat,
-        metrics: Metrics
-    ) {
-        let labelAttributes: [NSAttributedString.Key: Any] = [
-            .font: metrics.labelFont,
-            .foregroundColor: NSColor.white.withAlphaComponent(metrics.labelAlpha)
-        ]
-        let value = Self.valueText(for: displayPercent)
-        let valueAttributes: [NSAttributedString.Key: Any] = [
-            .font: metrics.valueFont,
-            .foregroundColor: NSColor.white.withAlphaComponent(metrics.valueAlpha)
-        ]
-        let rowLayout = layoutRow(
-            label: label,
-            value: value,
-            centerY: centerY,
-            metrics: metrics
-        )
-
-        (label as NSString).draw(in: rowLayout.labelRect, withAttributes: labelAttributes)
-        drawPill(
-            rowLayout.trackRect,
-            radius: metrics.trackHeight / 2,
-            color: NSColor.white.withAlphaComponent(0.18)
-        )
-        (value as NSString).draw(in: rowLayout.valueRect, withAttributes: valueAttributes)
-    }
-
-    private func setupFillLayers() {
-        wantsLayer = true
-        layer?.masksToBounds = false
-
-        [fiveHourFillLayer, weeklyFillLayer].forEach { fillLayer in
-            fillLayer.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
-            fillLayer.masksToBounds = false
-            fillLayer.opacity = 0
-            fillLayer.zPosition = 1
-            layer?.addSublayer(fillLayer)
-        }
-    }
-
-    private func drawPill(_ rect: NSRect, radius: CGFloat, color: NSColor) {
-        color.setFill()
-        NSBezierPath(
-            roundedRect: rect,
-            xRadius: radius,
-            yRadius: radius
-        ).fill()
-    }
-
-    private func updateFillLayers(
-        animated: Bool,
-        fiveHourFromPath: CGPath? = nil,
-        weeklyFromPath: CGPath? = nil
-    ) {
-        guard bounds.width > 0 else { return }
-        let metrics = showsFiveHourQuota ? Self.dualMetrics : Self.singleMetrics
-        let rowOffset = metrics.rowCenterGap / 2
-        if let fiveHourDisplayPercent, let fiveHourUsedPercent, showsFiveHourQuota {
-            updateFillLayer(
-                fiveHourFillLayer,
-                label: "5h",
-                displayPercent: fiveHourDisplayPercent,
-                usedPercent: fiveHourUsedPercent,
-                centerY: bounds.midY + rowOffset,
-                metrics: metrics,
-                animated: animated,
-                fromPath: fiveHourFromPath
-            )
-        } else {
-            hideFillLayer(fiveHourFillLayer)
-        }
-        updateFillLayer(
-            weeklyFillLayer,
-            label: "7d",
-            displayPercent: weeklyDisplayPercent,
-            usedPercent: weeklyUsedPercent,
-            centerY: bounds.midY - rowOffset,
-            metrics: metrics,
-            animated: animated,
-            fromPath: weeklyFromPath
-        )
-    }
-
-    private func updateFillLayer(
-        _ fillLayer: CAShapeLayer,
-        label: String,
-        displayPercent: Double,
-        usedPercent: Double,
-        centerY: CGFloat,
-        metrics: Metrics,
-        animated: Bool,
-        fromPath: CGPath?
-    ) {
-        let newPath = fillPath(
-            label: label,
-            displayPercent: displayPercent,
-            centerY: centerY,
-            metrics: metrics
-        )
-        let newOpacity: Float = displayPercent > 0 ? 1 : 0
-        let oldPath = fromPath ?? fillLayer.presentation()?.path ?? fillLayer.path ?? newPath
-        let oldOpacity = fillLayer.presentation()?.opacity ?? fillLayer.opacity
-
-        fillLayer.removeAnimation(forKey: Self.fillAnimationKey)
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fillLayer.frame = bounds
-        fillLayer.fillColor = Self.color(forUsedPercent: usedPercent).cgColor
-        fillLayer.path = newPath
-        fillLayer.opacity = newOpacity
-        CATransaction.commit()
-
-        guard animated else { return }
-
-        let pathAnimation = CABasicAnimation(keyPath: "path")
-        pathAnimation.fromValue = oldPath
-        pathAnimation.toValue = newPath
-
-        let opacityAnimation = CABasicAnimation(keyPath: "opacity")
-        opacityAnimation.fromValue = oldOpacity
-        opacityAnimation.toValue = newOpacity
-
-        let group = CAAnimationGroup()
-        group.animations = [pathAnimation, opacityAnimation]
-        group.duration = Self.fillAnimationDuration
-        group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        group.isRemovedOnCompletion = true
-        fillLayer.add(group, forKey: Self.fillAnimationKey)
-    }
-
-    private func hideFillLayer(_ fillLayer: CAShapeLayer) {
-        fillLayer.removeAnimation(forKey: Self.fillAnimationKey)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fillLayer.opacity = 0
-        CATransaction.commit()
-    }
-
-    private func fillPath(
-        label: String,
-        displayPercent: Double,
-        centerY: CGFloat,
-        metrics: Metrics
-    ) -> CGPath {
-        let trackRect = layoutRow(
-            label: label,
-            value: Self.valueText(for: displayPercent),
-            centerY: centerY,
-            metrics: metrics
-        ).trackRect
-        let fillWidth: CGFloat
-        if displayPercent > 0 {
-            fillWidth = max(metrics.trackHeight, trackRect.width * CGFloat(displayPercent) / 100)
-        } else {
-            fillWidth = metrics.trackHeight
-        }
-        let fillRect = NSRect(
-            x: trackRect.minX,
-            y: trackRect.minY,
-            width: fillWidth,
-            height: trackRect.height
-        )
-        return CGPath(
-            roundedRect: fillRect,
-            cornerWidth: metrics.trackHeight / 2,
-            cornerHeight: metrics.trackHeight / 2,
-            transform: nil
-        )
-    }
-
-    private func layoutRow(
-        label: String,
-        value: String,
-        centerY: CGFloat,
-        metrics: Metrics
-    ) -> RowLayout {
-        let labelSize = Self.textSize(label, font: metrics.labelFont)
-        let valueSize = Self.textSize(value, font: metrics.valueFont)
-        // Keep both dual-quota rows on the same columns. Otherwise `100%` makes
-        // the first row wider than `99%`, and centering each row independently
-        // shifts the second row's track to the right.
-        let labelColumnWidth = Self.columnWidth(
-            labels: showsFiveHourQuota ? ["5h", "7d"] : [label],
-            font: metrics.labelFont
-        )
-        let valueColumnWidth = Self.columnWidth(labels: ["100%"], font: metrics.valueFont)
-        let contentWidth = labelColumnWidth + metrics.itemGap + metrics.trackWidth +
-            metrics.itemGap + valueColumnWidth
-        let leadingInset = max((bounds.width - contentWidth) / 2, 0)
-        let labelRect = NSRect(
-            x: leadingInset,
-            y: centerY - labelSize.height / 2 + Self.labelTextYOffset,
-            width: labelSize.width,
-            height: labelSize.height
-        )
-        let trackRect = NSRect(
-            x: leadingInset + labelColumnWidth + metrics.itemGap,
-            y: centerY - metrics.trackHeight / 2,
-            width: metrics.trackWidth,
-            height: metrics.trackHeight
-        )
-        let valueRect = NSRect(
-            x: trackRect.maxX + metrics.itemGap,
-            y: centerY - valueSize.height / 2 + Self.valueTextYOffset,
-            width: valueSize.width,
-            height: valueSize.height
-        )
-        return RowLayout(labelRect: labelRect, trackRect: trackRect, valueRect: valueRect)
-    }
-
-    private var showsFiveHourQuota: Bool {
-        fiveHourDisplayPercent != nil && fiveHourUsedPercent != nil
-    }
-
-    static func contentWidth(for quotaState: StatusBarQuotaState) -> CGFloat {
-        let metrics = quotaState.showsFiveHourQuota ? dualMetrics : singleMetrics
-        let labels = quotaState.showsFiveHourQuota ? ["5h", "7d"] : ["7d"]
-        let values = quotaState.showsFiveHourQuota
-            ? [quotaState.fiveHourDisplayPercent ?? 0, quotaState.weeklyDisplayPercent ?? 0]
-            : [quotaState.weeklyDisplayPercent ?? 0]
-        let valueTexts = values.map { valueText(for: $0) }
-
-        // Size the outer capsule from the values that are actually visible so
-        // the status lights keep a tight, consistent gap after the percentages.
-        return columnWidth(labels: labels, font: metrics.labelFont) + metrics.itemGap +
-            metrics.trackWidth + metrics.itemGap +
-            columnWidth(labels: valueTexts, font: metrics.valueFont)
-    }
-
-    private static func columnWidth(labels: [String], font: NSFont) -> CGFloat {
-        labels.reduce(0) { width, label in
-            max(width, ceil(textSize(label, font: font).width))
-        }
-    }
-
-    private static func textSize(_ text: String, font: NSFont) -> NSSize {
-        (text as NSString).size(withAttributes: [.font: font])
-    }
-
-    private static func valueText(for displayPercent: Double) -> String {
-        "\(Int(clamped(displayPercent)))%"
-    }
-
-    private static func color(forUsedPercent usedPercent: Double) -> NSColor {
-        CodexStatusPalette.menuBarColor(forUsedPercent: usedPercent)
-    }
-
-    nonisolated private static func clamped(_ percent: Double) -> Double {
-        min(max(percent, 0), 100)
     }
 }
 

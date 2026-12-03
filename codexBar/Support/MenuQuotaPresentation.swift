@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 
 enum MenuQuotaSource: String, CaseIterable, Identifiable {
@@ -29,41 +28,27 @@ enum MenuQuotaSource: String, CaseIterable, Identifiable {
 struct MenuQuotaLine: Equatable {
     let prefix: String
     let window: String
-    let value: String
+    let remainingPercent: Double?
+    let amount: QuotaAmountMode
+    let isStale: Bool
+
+    init(prefix: String, window: String, remainingPercent: Double?, amount: QuotaAmountMode, isStale: Bool = false) {
+        self.prefix = prefix
+        self.window = window
+        self.remainingPercent = remainingPercent.flatMap { (0...100).contains($0) ? $0 : nil }
+        self.amount = amount
+        self.isStale = isStale
+    }
+
+    var usedPercent: Double? { remainingPercent.map { 100 - $0 } }
+    var displayPercent: Double? { amount == .remaining ? remainingPercent : usedPercent }
     var label: String { [prefix, window].filter { !$0.isEmpty }.joined(separator: " ") }
+    var percentageText: String {
+        guard let number = displayPercent else { return "—" }
+        if number > 0 && number < 1 { return "<1%" }
+        if number > 99 && number < 100 { return ">99%" }
+        return "\(Int(number.rounded()))%"
+    }
+    var value: String { percentageText + (isStale && displayPercent != nil ? "*" : "") }
     var text: String { "\(label) \(value)" }
-}
-
-final class PlatformQuotaLinesView: NSView {
-    private static let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
-    private var rows: [MenuQuotaLine] = []
-
-    static func width(_ rows: [MenuQuotaLine]) -> CGFloat {
-        let attrs: [NSAttributedString.Key: Any] = [.font: font]
-        let prefix = rows.map { ($0.label as NSString).size(withAttributes: attrs).width }.max() ?? 0
-        return ceil(prefix + (" 100%*" as NSString).size(withAttributes: attrs).width) + 2
-    }
-
-    func setRows(_ rows: [MenuQuotaLine]) {
-        guard self.rows != rows else { return }
-        self.rows = rows
-        setAccessibilityElement(!rows.isEmpty)
-        setAccessibilityRole(.staticText)
-        setAccessibilityValue(rows.map(\.text).joined(separator: ", "))
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let attrs: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: NSColor.labelColor]
-        let height: CGFloat = 10
-        for (index, row) in rows.enumerated() {
-            let center = bounds.midY + CGFloat(rows.count - 1 - 2 * index) * height / 2
-            let label = row.label as NSString
-            let number = row.value as NSString
-            let textHeight = number.size(withAttributes: attrs).height
-            let y = center - textHeight / 2
-            label.draw(at: NSPoint(x: 0, y: y), withAttributes: attrs)
-            number.draw(at: NSPoint(x: bounds.width - number.size(withAttributes: attrs).width, y: y), withAttributes: attrs)
-        }
-    }
 }
