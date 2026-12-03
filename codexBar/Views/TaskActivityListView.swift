@@ -188,7 +188,7 @@ private struct ActivitySummaryBadge: View {
     }
 }
 
-private struct TaskNotificationControl: View {
+struct TaskNotificationControl: View {
     @AppStorage("languageOverride") private var chinese = L.systemIsChinese
     let openSettings: (@escaping (Bool) -> Void) -> Void
     @ObservedObject var notifications: TaskNotificationService

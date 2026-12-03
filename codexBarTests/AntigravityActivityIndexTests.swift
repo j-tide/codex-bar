@@ -48,6 +48,15 @@ struct AntigravityActivityIndexTests {
         #expect(try index.running(in: root, for: next, desktop: 123, holdsPresence: live).map(\.id) == [newID])
         try execute("UPDATE conversation_summaries SET status = 'CASCADE_RUN_STATUS_IDLE', not_fully_idle = 0")
         #expect(try index.running(in: root, for: next, desktop: 123, holdsPresence: live).isEmpty)
+        let completedSnapshot = try index.snapshot(in: root, for: first, desktop: 123, holdsPresence: live)
+        #expect(completedSnapshot.items == [
+            .init(id: foreground, title: "Running", phase: .ready),
+            .init(id: background, title: "Still running a command", phase: .ready),
+        ])
+        #expect(completedSnapshot.completedEvents[foreground] == 5)
+        index.markRead(foreground)
+        let afterRead = try index.snapshot(in: root, for: first, desktop: 123, holdsPresence: live)
+        #expect(afterRead.items == [.init(id: background, title: "Still running a command", phase: .ready)])
         try execute("DROP TABLE conversation_summaries")
         #expect(throws: AntigravityActivityIndex.ReadError.unsupported) {
             try index.running(in: root, for: next, desktop: 123, holdsPresence: live)
