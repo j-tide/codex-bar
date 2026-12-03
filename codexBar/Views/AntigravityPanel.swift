@@ -10,12 +10,12 @@ struct AntigravityPanel: View {
     @Environment(\.popupLiveUpdates) private var liveUpdates
 
     var body: some View {
-        let availability = store.accounts.map { $0.quota?.isAvailable(at: now) }
+        // An incoming quota can be newer than the menu's minute tick.
+        let displayDate = liveUpdates ? Date() : now
+        let rows = store.orderedAccounts.map { (account: $0, status: $0.quota?.availability(at: displayDate) ?? .unread) }
         PopupSection(title: L.zh ? "Antigravity 额度" : "Antigravity quota", spacing: 8) {
             Spacer()
-            AccountAvailabilitySummary(available: availability.filter { $0 == true }.count,
-                                       unavailable: availability.filter { $0 == false }.count,
-                                       unknown: availability.filter { $0 == nil }.count)
+            AccountAvailabilitySummary(states: rows.map(\.status))
         } content: {
             if store.accounts.isEmpty && store.login == .idle && (store.problem == nil || store.needsAccessibilityPermission) {
                 AccountEmptyState(hint: L.zh ? "点击下方添加 Google 账号" : "Add a Google account below")
@@ -23,8 +23,8 @@ struct AntigravityPanel: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         LazyVStack(spacing: 7) {
-                            ForEach(store.orderedAccounts) { account in
-                                accountRow(account)
+                            ForEach(rows, id: \.account.id) { row in
+                                accountRow(row.account, status: row.status, at: displayDate)
                             }
                         }
                         if store.login.intent != nil || store.problem != nil { loginStatus }
@@ -52,13 +52,16 @@ struct AntigravityPanel: View {
         }
     }
 
-    private func accountRow(_ account: AntigravityAccount) -> some View {
+    private func accountRow(_ account: AntigravityAccount, status: AccountQuotaAvailability, at date: Date) -> some View {
         let isCurrent = store.currentAccount?.identity == account.identity
-        let available = account.quota?.isAvailable(at: now)
-        let color = available.map { $0 ? CodexStatusPalette.ok : CodexStatusPalette.unavailable } ?? Color.secondary
+        let color: Color = switch status {
+        case .available: CodexStatusPalette.ok
+        case .unavailable: CodexStatusPalette.unavailable
+        case .cached, .partial, .unread: .secondary
+        }
         let plan = account.displayPlan.map { AccountPlanBadge(antigravity: $0) }
         let compact = store.accounts.count >= 3
-        let expanded = expandedID.map { $0 == account.id } ?? (!compact && (isCurrent || store.accounts.count == 1))
+        let expanded = expandedID == account.id
         return AccountCard(title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
                            inset: true, compact: compact, plan: plan, onToggleDetails: {
                                expandedID = expandedID == account.id ? nil : account.id
@@ -75,14 +78,16 @@ struct AntigravityPanel: View {
                 .disabled(store.login != .idle)
         } metadata: {
             Group {
-                if let date = account.quota?.observedAt {
-                    let origin = account.quota?.source == .imported
-                        ? (L.zh ? "缓存" : "Cached") : (L.zh ? "上次读取" : "Last read")
-                    let day: Date.FormatStyle.DateStyle = Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .numeric
-                    Text("\(origin) \(date.formatted(date: day, time: .shortened))")
-                        .help(date.formatted(date: .abbreviated, time: .standard))
-                } else {
+                if status == .unread {
                     Text(L.zh ? "待读取" : "Not yet read")
+                } else if let sample = account.quota?.observedAt {
+                    let origin = status == .cached
+                        ? (L.zh ? "缓存" : "Cached") : (L.zh ? "上次读取" : "Last read")
+                    let day: Date.FormatStyle.DateStyle = Calendar.current.isDate(sample, inSameDayAs: date) ? .omitted : .numeric
+                    Text("\(origin) \(sample.formatted(date: day, time: .shortened))")
+                        .help(sample.formatted(date: .abbreviated, time: .standard))
+                } else {
+                    Text(L.zh ? "缓存" : "Cached")
                 }
             }
             .font(.system(size: 9)).foregroundStyle(.secondary).fixedSize()
@@ -93,17 +98,16 @@ struct AntigravityPanel: View {
     }
 
     @ViewBuilder private func quotaDetail(_ account: AntigravityAccount, expanded: Bool) -> some View {
-        if let groups = account.quota?.groups, !groups.isEmpty {
-            if expanded {
-                ForEach(groups) { group in quotaGroup(group, expanded: true) }
-            } else if let group = groups.first(where: { $0.id == pinnedGroup }) ?? groups.first {
-                quotaGroup(group, expanded: false)
+        switch account.quota?.displayRows ?? .empty {
+        case .groups(let groups):
+            VStack(alignment: .leading, spacing: PopupSpacing.compact) {
+                ForEach(groups) { group in quotaGroup(group, expanded: expanded) }
             }
-        } else if let models = account.quota?.models, !models.isEmpty {
-            ForEach(expanded ? models : Array(models.prefix(1))) { model in
-                quotaColumn(model.name, remaining: model.remaining)
+        case .models(let models):
+            VStack(alignment: .leading, spacing: PopupSpacing.compact) {
+                ForEach(models) { model in quotaColumn(model.name, remaining: model.remaining) }
             }
-        } else {
+        case .empty:
             quotaColumn(nil, remaining: nil)
         }
     }
@@ -123,7 +127,7 @@ struct AntigravityPanel: View {
                 ForEach(group.displayBuckets) { bucket in
                     let label = expanded ? bucket.windowLabel : group.compactName + " " + bucket.windowLabel
                     quotaColumn(label, remaining: bucket.remaining, reset: bucket.resetDate,
-                                showReset: store.accounts.count < 3)
+                                showReset: expanded || store.accounts.count < 3)
                 }
             }
         }

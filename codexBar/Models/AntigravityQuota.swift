@@ -1,5 +1,9 @@
 import Foundation
 
+nonisolated enum AccountQuotaAvailability: CaseIterable, Sendable {
+    case available, unavailable, cached, partial, unread
+}
+
 nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
     struct Bucket: Codable, Identifiable, Equatable, Sendable {
         let id: String
@@ -31,8 +35,11 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         enum CodingKeys: String, CodingKey { case displayName = "display_name", buckets }
         var displayBuckets: [Bucket] { buckets.sorted { $0.displayOrder < $1.displayOrder } }
         var id: String {
-            if buckets.contains(where: { $0.id.hasPrefix("gemini-") }) { return "gemini" }
-            if buckets.contains(where: { $0.id.hasPrefix("3p-") }) { return "3p" }
+            for bucket in buckets {
+                guard let separator = bucket.id.lastIndex(of: "-") else { continue }
+                let group = bucket.id[..<separator]
+                if group == "gemini" || group == "3p" { return String(group) }
+            }
             return displayName
         }
         var shortName: String {
@@ -72,11 +79,28 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         case groups = "quota_groups", models, lastUpdated = "last_updated", subscriptionTier = "subscription_tier", isForbidden = "is_forbidden"
         case rawTier = "raw_tier", source
     }
-    var plan: AntigravityPlan? { AntigravityPlan.resolve(rawTier: rawTier, name: subscriptionTier) }
-    var hasReadings: Bool {
-        isForbidden == true || groups?.contains { $0.buckets.contains { $0.remaining != nil } } == true ||
-            models?.contains { $0.remaining != nil } == true
+    enum DisplayRows {
+        case groups([Group]), models([Model]), empty
+
+        var count: Int {
+            switch self {
+            case .groups(let groups): groups.count
+            case .models(let models): models.count
+            case .empty: 0
+            }
+        }
     }
+
+    var displayRows: DisplayRows {
+        let groups = (groups ?? []).filter { !$0.buckets.isEmpty }
+        if !groups.isEmpty && (hasGroupReadings || !hasModelReadings) { return .groups(groups) }
+        if let models, !models.isEmpty { return .models(models) }
+        return .empty
+    }
+    var plan: AntigravityPlan? { AntigravityPlan.resolve(rawTier: rawTier, name: subscriptionTier) }
+    private var hasGroupReadings: Bool { groups?.contains { $0.buckets.contains { $0.remaining != nil } } == true }
+    private var hasModelReadings: Bool { models?.contains { $0.remaining != nil } == true }
+    var hasReadings: Bool { isForbidden == true || hasGroupReadings || hasModelReadings }
     var observedAt: Date? {
         guard let lastUpdated, lastUpdated > 0 else { return nil }
         let time = Double(lastUpdated)
@@ -89,17 +113,21 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
     }
 
     /// One usable model group is enough. Each of its quota windows must still have capacity.
-    func isAvailable(at date: Date) -> Bool? {
-        guard isFresh(at: date) else { return nil }
-        if isForbidden == true { return false }
+    func availability(at date: Date) -> AccountQuotaAvailability {
+        guard hasReadings else { return .unread }
+        guard source != .imported, isFresh(at: date) else { return .cached }
+        if isForbidden == true { return .unavailable }
         let limits: [[Double?]]
-        if let groups, !groups.isEmpty {
+        switch displayRows {
+        case .groups(let groups):
             limits = groups.map { $0.buckets.map(\.remaining) }
-        } else {
-            limits = (models ?? []).map { [$0.remaining] }
+        case .models(let models):
+            limits = models.map { [$0.remaining] }
+        case .empty:
+            return .unread
         }
-        if limits.contains(where: { !$0.isEmpty && $0.allSatisfy { ($0 ?? 0) > 0 } }) { return true }
-        if !limits.isEmpty && limits.allSatisfy({ $0.contains(0) }) { return false }
-        return nil
+        if limits.contains(where: { !$0.isEmpty && $0.allSatisfy { ($0 ?? 0) > 0 } }) { return .available }
+        if !limits.isEmpty && limits.allSatisfy({ $0.contains(0) }) { return .unavailable }
+        return .partial
     }
 }

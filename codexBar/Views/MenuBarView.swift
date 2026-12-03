@@ -81,14 +81,21 @@ struct MenuBarView: View {
     private var contentBudget: CGFloat { max(0, popupAvailableHeight - chromeHeight - 1) }
 
     private var activityViewportHeight: CGFloat {
-        let top: CGFloat
+        let standardLimit = contentBudget * 0.55
         switch platform {
         case .codex:
-            top = max(taskSectionHeight, accountSectionHeight(for: store.accounts.count))
+            return min(standardLimit, max(taskSectionHeight, accountSectionHeight(for: store.accounts.count)))
         case .antigravity:
-            top = accountSectionHeight(for: antigravity.accounts.count)
+            let accounts = antigravity.orderedAccounts
+            let extraRows = accounts.prefix(3).reduce(0) { total, account in
+                total + max(0, (account.quota?.displayRows.count ?? 0) - 1)
+            }
+            // The default card has one quota row. Each additional row includes its bar and, in small pools, its reset time.
+            let rowHeight: CGFloat = accounts.count < 3 ? 45 : 28
+            let preferred = accountSectionHeight(for: accounts.count) + CGFloat(extraRows) * rowHeight
+            let limit = max(standardLimit, contentBudget - PopupLayout.insightsHeight)
+            return min(preferred, limit)
         }
-        return min(top, contentBudget * 0.55)
     }
 
     private var insightsHeight: CGFloat {
