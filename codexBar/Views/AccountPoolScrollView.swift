@@ -2,29 +2,81 @@ import SwiftUI
 
 struct AccountAvailabilitySummary: View {
     @EnvironmentObject private var language: LanguageSettings
-    let available: Int
-    let unavailable: Int
-    var unknown: Int = 0
+    private let counts: [AccountQuotaAvailability: Int]
 
-    private var tint: Color {
-        unavailable > 0 ? CodexStatusPalette.unavailable : available > 0 && unknown == 0 ? CodexStatusPalette.ok : .secondary
+    init(available: Int, unavailable: Int) {
+        counts = [.available: available, .unavailable: unavailable]
+    }
+
+    init(states: [AccountQuotaAvailability]) {
+        counts = states.reduce(into: [:]) { $0[$1, default: 0] += 1 }
+    }
+
+    private var reported: [AccountQuotaAvailability] {
+        AccountQuotaAvailability.allCases.filter { counts[$0, default: 0] > 0 }
+    }
+
+    private var available: Int { counts[.available, default: 0] }
+    private var unavailable: Int { counts[.unavailable, default: 0] }
+    private var hasUnconfirmed: Bool { counts[.cached] != nil || counts[.partial] != nil || counts[.unread] != nil }
+
+    private func name(_ state: AccountQuotaAvailability) -> String {
+        switch state {
+        case .available: L.zh ? "可用" : "available"
+        case .unavailable: L.zh ? "不可用" : "unavailable"
+        case .cached: L.zh ? "缓存" : "cached"
+        case .partial: L.zh ? "读数不全" : "partial"
+        case .unread: L.zh ? "待读取" : "unread"
+        }
+    }
+
+    var label: String {
+        let states = reported
+        guard let first = states.first else { return L.zh ? "暂无账号" : "No accounts" }
+        if !hasUnconfirmed && unavailable > 0 {
+            return "\(available) \(name(.available)) · \(unavailable) \(name(.unavailable))"
+        }
+        if states.count == 1 {
+            let title = first == .available ? (L.zh ? "全部可用" : "All available") : name(first).localizedCapitalized
+            return "\(title) · \(counts[first, default: 0])"
+        }
+        return states.map { "\(counts[$0, default: 0]) \(name($0))" }.joined(separator: " · ")
+    }
+
+    private var unconfirmedIcon: String {
+        if unavailable > 0 { return "exclamationmark.circle.fill" }
+        switch reported {
+        case [.cached]: return "clock.arrow.circlepath"
+        case [.unread]: return "clock"
+        case [.partial]: return "circle.lefthalf.filled"
+        default: return "person.2"
+        }
+    }
+
+    private var helpText: String {
+        if counts[.cached] != nil { return label + (L.zh ? "。缓存账号显示上次取得的额度。" : ". Cached accounts show their last reading.") }
+        if !hasUnconfirmed && unavailable > 0 {
+            return L.zh ? "不可用包括授权失效、账号受限或额度耗尽" : "Unavailable includes expired authorization, restricted accounts, or exhausted quota"
+        }
+        return label
     }
 
     var body: some View {
         let _ = language.identity
+        let tint: Color = unavailable > 0 ? CodexStatusPalette.unavailable : (available > 0 && !hasUnconfirmed ? CodexStatusPalette.ok : .secondary)
         HStack(spacing: 5) {
-            if unknown > 0 {
-                Image(systemName: "clock")
-                Text(L.zh ? "待读取" : "Awaiting quota")
-                Text("·").opacity(0.5)
-                Text("\(unknown)").fontWeight(.semibold)
+            if hasUnconfirmed {
+                Image(systemName: unconfirmedIcon)
+                ViewThatFits(in: .horizontal) {
+                    Text(label).fixedSize()
+                    let total = counts.values.reduce(0, +)
+                    Text(L.zh ? "\(total) 个账号" : "\(total) accounts").fixedSize()
+                }
             } else if unavailable > 0 {
-                Text(L.zh ? "\(available) 可用" : "\(available) available")
-                    .foregroundStyle(.secondary)
+                Text("\(available) \(name(.available))").foregroundStyle(.secondary)
                 Text("·").foregroundStyle(.tertiary)
                 Image(systemName: "exclamationmark.circle.fill")
-                Text(L.zh ? "\(unavailable) 不可用" : "\(unavailable) unavailable")
-                    .fontWeight(.semibold)
+                Text("\(unavailable) \(name(.unavailable))").fontWeight(.semibold)
             } else if available > 0 {
                 Image(systemName: "checkmark.circle.fill")
                 Text(L.zh ? "全部可用" : "All available")
@@ -32,7 +84,7 @@ struct AccountAvailabilitySummary: View {
                 Text("\(available)").fontWeight(.semibold)
             } else {
                 Image(systemName: "person.crop.circle")
-                Text(L.zh ? "暂无账号" : "No accounts")
+                Text(label)
             }
         }
         .font(.system(size: 10, weight: .medium))
@@ -40,13 +92,11 @@ struct AccountAvailabilitySummary: View {
         .foregroundStyle(tint)
         .padding(.horizontal, 8).frame(height: 25)
         .popupGlass(radius: PopupControlMetrics.compactRadius, tint: tint.opacity(unavailable > 0 ? 0.10 : 0.06))
-        .fixedSize()
-        .accessibilityElement(children: .combine)
-        .help(unknown == 0
-            ? (L.zh ? "不可用包括授权失效、账号受限或额度耗尽" : "Unavailable includes expired authorization, restricted accounts, or exhausted quota")
-            : (L.zh ? "\(available) 可用，\(unavailable) 不可用，\(unknown) 个账号待获取最新额度" : "\(available) available, \(unavailable) unavailable, \(unknown) awaiting a fresh quota reading"))
+        .fixedSize(horizontal: !hasUnconfirmed, vertical: true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .help(helpText)
     }
-
 }
 
 struct AccountEmptyState: View {

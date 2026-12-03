@@ -62,5 +62,25 @@ struct PlatformPanelLayoutTests {
         let disconnectedSize = NSHostingView(rootView: content(antigravity: disconnected)).fittingSize
         #expect(abs(disconnectedSize.width - connectedSize.width) <= 1)
         #expect(disconnectedSize.height < connectedSize.height)
+
+        let bothGroups = try AntigravityNativeQuota.statusLine(
+            Data(#"{"email":"test@example.test","quota":{"gemini-5h":{"remaining_fraction":0.63},"gemini-weekly":{"remaining_fraction":0.75},"3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":0.19}}}"#.utf8),
+            sampled: .now).quota
+        var threeAccountHeights: [CGFloat] = []
+        for count in [3, 12] {
+            let pool = AntigravityAccountLibrary(file: nil)
+            for i in 0..<count {
+                let id = try #require(AntigravityLoginIdentity("user\(i)@example.test"))
+                try pool.remember(id, at: .now)
+                try pool.setQuota(bothGroups, for: id)
+            }
+            let store = AntigravityStore(library: pool, desktop: TestAntigravityDesktop(.unavailable))
+            let heights = [CGFloat(660), 900].map { height in
+                NSHostingView(rootView: content(antigravity: store).environment(\.popupAvailableHeight, height)).fittingSize.height
+            }
+            #expect(heights[0] <= 660 && heights[1] <= 900)
+            if count == 3 { threeAccountHeights = heights }
+            else { #expect(heights == threeAccountHeights) }
+        }
     }
 }

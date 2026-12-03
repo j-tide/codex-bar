@@ -323,6 +323,10 @@ final class CompactPopoverTests: XCTestCase {
     }
 
     func testManyAccountsKeepPopoverHeightBounded() throws {
+        let suite = "tests.codex.account-layout.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(UsagePlatform.codex.rawValue, forKey: "viewedUsagePlatform")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -363,6 +367,7 @@ final class CompactPopoverTests: XCTestCase {
             let store = TokenStore(poolURL: poolURL, authURL: root.appendingPathComponent("auth.json"))
             XCTAssertEqual(store.accounts.count, count)
             let content = MenuBarView(liveUpdates: false)
+                .defaultAppStorage(defaults)
                 .environmentObject(store).environmentObject(OAuthManager.shared)
                 .environmentObject(LanguageSettings.shared).environmentObject(RefreshFrequencySettings.shared)
                 .environmentObject(QuotaDisplaySettings.shared).environmentObject(tasks)
