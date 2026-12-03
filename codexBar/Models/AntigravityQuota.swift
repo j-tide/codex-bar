@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum AccountQuotaAvailability: CaseIterable, Sendable {
-    case available, unavailable, cached, partial, unread
+    case available, unavailable, partial, unread
 }
 
 nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
@@ -107,15 +107,15 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         return Date(timeIntervalSince1970: time >= 1_000_000_000_000 ? time / 1000 : time)
     }
 
-    func isFresh(at date: Date) -> Bool {
-        guard let observedAt else { return false }
-        return (0..<600).contains(date.timeIntervalSince(observedAt))
+    func isCached(at date: Date) -> Bool {
+        guard hasReadings else { return false }
+        guard source != .imported, let observedAt else { return true }
+        return !(0..<600).contains(date.timeIntervalSince(observedAt))
     }
 
-    /// One usable model group is enough. Each of its quota windows must still have capacity.
-    func availability(at date: Date) -> AccountQuotaAvailability {
+    /// Use the latest recorded limits. A group is usable if every reported window has capacity.
+    var availability: AccountQuotaAvailability {
         guard hasReadings else { return .unread }
-        guard source != .imported, isFresh(at: date) else { return .cached }
         if isForbidden == true { return .unavailable }
         let limits: [[Double?]]
         switch displayRows {

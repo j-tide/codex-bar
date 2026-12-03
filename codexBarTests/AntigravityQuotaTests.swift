@@ -3,40 +3,41 @@ import Testing
 @testable import codexAppBar
 
 struct AntigravityQuotaTests {
-    @Test func cardAvailabilityDistinguishesMissingPartialAndCachedReadings() throws {
+    @Test func availabilityUsesRemainingQuotaForBothNativeAndCachedReadings() throws {
         let now = Date(timeIntervalSince1970: 1_796_176_800)
-        func reading(_ groups: [[Double?]], forbidden: Bool = false) -> AntigravityQuota {
+        func reading(_ groups: [[Double?]], forbidden: Bool = false, source: AntigravityQuota.Source? = nil) -> AntigravityQuota {
             let groups = groups.enumerated().map { index, values in
                 AntigravityQuota.Group(displayName: "Group \(index)", buckets: values.enumerated().map { i, fraction in
                     .init(id: String(i), window: i == 0 ? "5h" : "weekly", remainingFraction: fraction, resetTime: nil)
                 })
             }
             return .init(groups: groups, models: nil, lastUpdated: Int64(now.timeIntervalSince1970),
-                         subscriptionTier: nil, isForbidden: forbidden)
+                         subscriptionTier: nil, isForbidden: forbidden, source: source)
         }
-        #expect(reading([]).availability(at: now) == .unread)
-        #expect(reading([[nil, nil]]).availability(at: now) == .unread)
-        #expect(reading([[nil, 0.6]]).availability(at: now) == .partial)
-        #expect(reading([[0.6, 0.0]]).availability(at: now) == .unavailable)
-        #expect(reading([[0.6, 0.0], [0.3]]).availability(at: now) == .available)
-        #expect(reading([[0.7]], forbidden: true).availability(at: now) == .unavailable)
+        for source: AntigravityQuota.Source? in [nil, .imported] {
+            #expect(reading([], source: source).availability == .unread)
+            #expect(reading([[nil, nil]], source: source).availability == .unread)
+            #expect(reading([[nil, 0.6]], source: source).availability == .partial)
+            #expect(reading([[0.6, 0.0]], source: source).availability == .unavailable)
+            #expect(reading([[0.6, 0.0], [0.3]], source: source).availability == .available)
+            #expect(reading([[0.7]], forbidden: true, source: source).availability == .unavailable)
+        }
         let native = reading([[1.0]])
-        #expect(native.availability(at: now.addingTimeInterval(599)) == .available)
-        #expect(native.availability(at: now.addingTimeInterval(600)) == .cached)
-        #expect(native.availability(at: now.addingTimeInterval(-1)) == .cached)
-        var archived = native
-        archived.source = .imported
-        #expect(archived.availability(at: now) == .cached)
+        #expect(!native.isCached(at: now.addingTimeInterval(599)))
+        #expect(native.isCached(at: now.addingTimeInterval(600)))
+        #expect(native.isCached(at: now.addingTimeInterval(-1)))
+        #expect(reading([[1.0]], source: .imported).isCached(at: now))
+        #expect(!reading([], source: .imported).isCached(at: now))
         let identity = try #require(AntigravityLoginIdentity("Example@domain.test"))
         let imported = AntigravityAccount(identity: identity, lastSeen: now, quota: nil)
         #expect(imported.displayName == "@example" && imported.email == "example@domain.test")
     }
 
-    @MainActor @Test func summaryCountsFreshCachedAndNeverReadAccountsSeparately() {
-        #expect(AccountAvailabilitySummary(states: [.cached, .available, .cached]).label ==
-                (L.zh ? "1 可用 · 2 缓存" : "1 available · 2 cached"))
-        #expect(AccountAvailabilitySummary(states: [.cached, .cached]).label ==
-                (L.zh ? "缓存 · 2" : "Cached · 2"))
+    @MainActor @Test func summaryIncludesUsableCachedAccountsInTheTotal() {
+        #expect(AccountAvailabilitySummary(states: [.available, .available, .available], cachedCount: 2).label ==
+                (L.zh ? "全部可用 · 3" : "All available · 3"))
+        #expect(AccountAvailabilitySummary(states: [.available, .unavailable], cachedCount: 2).label ==
+                (L.zh ? "1 可用 · 1 不可用" : "1 available · 1 unavailable"))
         #expect(AccountAvailabilitySummary(states: [.unread]).label ==
                 (L.zh ? "待读取 · 1" : "Unread · 1"))
         #expect(AccountAvailabilitySummary(states: [.unread, .unavailable, .partial]).label ==
@@ -75,7 +76,7 @@ struct AntigravityQuotaTests {
             #expect(models.map(\.name) == ["Gemini", "Claude", "GPT"])
             #expect(models.compactMap(\.remaining) == [0, 48, 18])
             #expect(quota.displayRows.count == 3)
-            #expect(quota.availability(at: Date(timeIntervalSince1970: 1796176800)) == .available)
+            #expect(quota.availability == .available)
         }
     }
 

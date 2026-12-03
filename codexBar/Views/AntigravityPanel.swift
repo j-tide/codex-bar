@@ -12,10 +12,13 @@ struct AntigravityPanel: View {
     var body: some View {
         // An incoming quota can be newer than the menu's minute tick.
         let displayDate = liveUpdates ? Date() : now
-        let rows = store.orderedAccounts.map { (account: $0, status: $0.quota?.availability(at: displayDate) ?? .unread) }
+        let rows = store.orderedAccounts.map { account in
+            (account: account, status: account.quota?.availability ?? .unread,
+             isCached: account.quota?.isCached(at: displayDate) ?? false)
+        }
         PopupSection(title: L.zh ? "Antigravity 额度" : "Antigravity quota", spacing: 8) {
             Spacer()
-            AccountAvailabilitySummary(states: rows.map(\.status))
+            AccountAvailabilitySummary(states: rows.map(\.status), cachedCount: rows.filter(\.isCached).count)
         } content: {
             if store.accounts.isEmpty && store.login == .idle && (store.problem == nil || store.needsAccessibilityPermission) {
                 AccountEmptyState(hint: L.zh ? "点击下方添加 Google 账号" : "Add a Google account below")
@@ -24,7 +27,7 @@ struct AntigravityPanel: View {
                     VStack(alignment: .leading, spacing: 8) {
                         LazyVStack(spacing: 7) {
                             ForEach(rows, id: \.account.id) { row in
-                                accountRow(row.account, status: row.status, at: displayDate)
+                                accountRow(row.account, status: row.status, isCached: row.isCached, at: displayDate)
                             }
                         }
                         if store.login.intent != nil || store.problem != nil { loginStatus }
@@ -52,12 +55,12 @@ struct AntigravityPanel: View {
         }
     }
 
-    private func accountRow(_ account: AntigravityAccount, status: AccountQuotaAvailability, at date: Date) -> some View {
+    private func accountRow(_ account: AntigravityAccount, status: AccountQuotaAvailability, isCached: Bool, at date: Date) -> some View {
         let isCurrent = store.currentAccount?.identity == account.identity
         let color: Color = switch status {
         case .available: CodexStatusPalette.ok
         case .unavailable: CodexStatusPalette.unavailable
-        case .cached, .partial, .unread: .secondary
+        case .partial, .unread: .secondary
         }
         let plan = account.displayPlan.map { AccountPlanBadge(antigravity: $0) }
         let compact = store.accounts.count >= 3
@@ -81,7 +84,7 @@ struct AntigravityPanel: View {
                 if status == .unread {
                     Text(L.zh ? "待读取" : "Not yet read")
                 } else if let sample = account.quota?.observedAt {
-                    let origin = status == .cached
+                    let origin = isCached
                         ? (L.zh ? "缓存" : "Cached") : (L.zh ? "上次读取" : "Last read")
                     let day: Date.FormatStyle.DateStyle = Calendar.current.isDate(sample, inSameDayAs: date) ? .omitted : .numeric
                     Text("\(origin) \(sample.formatted(date: day, time: .shortened))")
