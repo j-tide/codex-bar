@@ -25,5 +25,5 @@ struct MenuQuotaLine: Equatable {
         return "\(Int(number.rounded()))%"
     }
     var value: String { percentageText + (isStale && displayPercent != nil ? "*" : "") }
-    var text: String { "\(label) \(value)" }
+    var text: String { [label, value].filter { !$0.isEmpty }.joined(separator: " ") }
 }

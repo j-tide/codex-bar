@@ -381,7 +381,7 @@ private final class AppStatusBarController: NSObject {
         let summary = PlatformQuotaSummary.make(platform: platform, codex: store.accounts.first(where: \.isActive),
             desktop: antigravity.currentAccount, pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
             amount: quotaDisplay.amountMode, sourceUnavailable: antigravity.quotaProblem != nil || antigravity.problem != nil, desktopChecked: antigravity.verifiedAt)
-        let iconName = platform == .codex ? Self.iconName(from: store) : "codexappbar"
+        let iconName = platform == .codex ? Self.iconName(from: store) : "antigravity"
         let activeSnapshot = platform == .codex ? taskCenter.snapshot : antigravityTasks.taskSnapshot
         let light: CodexSessionLight = if platform == .codex {
             codexHookInstaller.state.needsAction ? .offline : taskCenter.snapshot.aggregateLight
@@ -480,7 +480,7 @@ private final class AppStatusBarController: NSObject {
         }) {
             return "bolt.circle.fill"
         }
-        return "codexappbar"
+        return "openai"
     }
 
     private static func taskStatusToolTip(
@@ -740,7 +740,8 @@ final class StatusBarCapsuleView: NSView {
     }
 
     private static func statusIcon(systemName: String) -> NSImage? {
-        if systemName == "codexappbar" { return CodexBrandMark.menuImage }
+        if systemName == "openai" || systemName == "codexappbar" { return CodexBrandMark.openAIMenuImage }
+        if systemName == "antigravity" { return CodexBrandMark.antigravityMenuImage }
         let configuration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
             .applying(NSImage.SymbolConfiguration(hierarchicalColor: NSColor.white.withAlphaComponent(0.93)))
         return NSImage(systemSymbolName: systemName, accessibilityDescription: nil)?
