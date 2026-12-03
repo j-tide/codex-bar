@@ -233,11 +233,13 @@ final class AntigravityStore: ObservableObject {
         return added
     }
 
-    func refresh(force: Bool = false, openDesktop: Bool = false, expectedAccount: AntigravityLoginIdentity? = nil,
+    enum DesktopRefreshMode { case passive, onCLIFailure, open }
+
+    func refresh(force: Bool = false, desktopMode: DesktopRefreshMode = .passive, expectedAccount: AntigravityLoginIdentity? = nil,
                  discoverIfEmpty: Bool = false) async {
-        guard !refreshing, login == .idle, enabled || openDesktop || discoverIfEmpty else { return }
+        guard !refreshing, login == .idle, enabled || desktopMode != .passive || discoverIfEmpty else { return }
         let interval: TimeInterval = discoverIfEmpty ? 30 : 300
-        if !force, !openDesktop, let lastPassiveRefresh, (0..<interval).contains(now().timeIntervalSince(lastPassiveRefresh)) { return }
+        if !force, desktopMode == .passive, let lastPassiveRefresh, (0..<interval).contains(now().timeIntervalSince(lastPassiveRefresh)) { return }
         lastPassiveRefresh = now()
         refreshing = true
         let token = generation
@@ -245,49 +247,62 @@ final class AntigravityStore: ObservableObject {
         let read = readSequence
         func stillValid() -> Bool { token == generation && read == readSequence && login == .idle && !Task.isCancelled }
         defer { if token == generation { refreshing = false } }
-        let evidence: AntigravitySessionEvidence
-        var desktopFailure: Error?
-        do { evidence = try await desktop.observe(interactive: openDesktop) }
-        catch { evidence = .unavailable; desktopFailure = error }
-        guard stillValid() else { return }
-        let desktopIdentity: AntigravityLoginIdentity?
-        switch evidence {
-        case .signedOut, .authorizationCode:
-            verified = nil
-            verifiedAt = nil
-            quotaProblem = nil
-            desktopProblem = .native(.needsLogin)
-            return
-        case .signedIn(let id): desktopIdentity = id
-        case .unavailable: desktopIdentity = nil
-        }
-        do {
-            if let desktopIdentity {
-                try accept(desktopIdentity)
-                if let expectedAccount, expectedAccount != desktopIdentity { throw AntigravityQuotaReadError.mismatchedAccount }
-            }
-            // Without a visible account page, the official CLI reports its signed-in email and quotas together.
-            let snapshot = try await quotaSource.read(expected: desktopIdentity, openDesktop: openDesktop && desktopIdentity != nil)
+        var cliFailure: Error?
+        while stillValid() {
+            let openDesktop = desktopMode == .open || cliFailure != nil
+            let evidence: AntigravitySessionEvidence
+            var desktopFailure: Error?
+            do { evidence = try await desktop.observe(interactive: openDesktop) }
+            catch { evidence = .unavailable; desktopFailure = error }
             guard stillValid() else { return }
-            guard let identity = AntigravityLoginIdentity(snapshot.email),
-                  desktopIdentity == nil || desktopIdentity == identity else { throw AntigravityQuotaReadError.mismatchedAccount }
-            try accept(identity)
-            if let expectedAccount, expectedAccount != identity {
-                quotaProblem = AntigravityQuotaReadError.mismatchedAccount.localizedDescription
-                return
-            }
-            try library.setQuota(snapshot.quota, for: identity)
-            if accounts != library.entries { accounts = library.entries }
-            quotaProblem = nil
-        } catch {
-            guard stillValid() else { return }
-            if desktopIdentity == nil {
+            let desktopIdentity: AntigravityLoginIdentity?
+            switch evidence {
+            case .signedOut, .authorizationCode:
                 verified = nil
                 verifiedAt = nil
-                if error as? AntigravityQuotaReadError == .needsLogin { desktopProblem = .native(.needsLogin) }
-                else { desktopProblem = desktopFailure.map(DesktopProblem.init) }
+                quotaProblem = nil
+                desktopProblem = .native(.needsLogin)
+                return
+            case .signedIn(let id): desktopIdentity = id
+            case .unavailable: desktopIdentity = nil
             }
-            quotaProblem = desktopProblem == nil ? error.localizedDescription : nil
+            do {
+                if let desktopIdentity {
+                    try accept(desktopIdentity)
+                    if let expectedAccount, expectedAccount != desktopIdentity { throw AntigravityQuotaReadError.mismatchedAccount }
+                } else if let cliFailure {
+                    throw cliFailure
+                }
+                let snapshot: AntigravityQuotaObservation
+                do {
+                    snapshot = try await quotaSource.read(expected: desktopIdentity, openDesktop: openDesktop && desktopIdentity != nil)
+                } catch where desktopMode == .onCLIFailure && !openDesktop && desktopFailure == nil && !(error is CancellationError) {
+                    // Retry once from the official window within the same account read.
+                    cliFailure = error
+                    continue
+                }
+                guard stillValid() else { return }
+                guard let identity = AntigravityLoginIdentity(snapshot.email),
+                      desktopIdentity == nil || desktopIdentity == identity else { throw AntigravityQuotaReadError.mismatchedAccount }
+                try accept(identity)
+                if let expectedAccount, expectedAccount != identity {
+                    quotaProblem = AntigravityQuotaReadError.mismatchedAccount.localizedDescription
+                    return
+                }
+                try library.setQuota(snapshot.quota, for: identity)
+                if accounts != library.entries { accounts = library.entries }
+                quotaProblem = nil
+            } catch {
+                guard stillValid() else { return }
+                if desktopIdentity == nil {
+                    verified = nil
+                    verifiedAt = nil
+                    if error as? AntigravityQuotaReadError == .needsLogin { desktopProblem = .native(.needsLogin) }
+                    else { desktopProblem = desktopFailure.map(DesktopProblem.init) }
+                }
+                quotaProblem = desktopProblem == nil ? error.localizedDescription : nil
+            }
+            return
         }
     }
 

@@ -11,11 +11,11 @@ nonisolated enum AntigravityQuotaReadError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .unavailable: return L.zh ? "暂时读不到原生额度。打开 Antigravity 设置 → 模型，再点「读取桌面额度」。" : "Open Models in Antigravity Settings, then choose Read desktop quota."
+        case .unavailable: return L.zh ? "暂时读不到原生额度。请在 Antigravity 打开设置 → 模型，再点面板右上角的刷新按钮。" : "Open Settings → Models in Antigravity, then refresh the panel."
         case .mismatchedAccount: return L.zh ? "此读数属于另一个账号，请核对桌面登录。" : "This reading belongs to a different account. Check the desktop login."
         case .expired: return L.zh ? "额度读数已过期，请刷新。" : "The quota reading has expired. Refresh to update."
-        case .needsLogin: return L.zh ? "官方 CLI 需要登录，可改用「读取桌面额度」。" : "The official CLI requires sign-in. Use Read desktop quota instead."
-        case .missingCLI: return L.zh ? "当前未找到官方 agy，可使用「读取桌面额度」。" : "The official agy CLI is unavailable. Use Read desktop quota."
+        case .needsLogin: return L.zh ? "官方 CLI 需要登录。可点面板右上角的刷新按钮，从 Antigravity 桌面读取额度。" : "The official CLI requires sign-in. Refresh the panel to read the quota from Antigravity desktop."
+        case .missingCLI: return L.zh ? "未找到官方 agy。可点面板右上角的刷新按钮，从 Antigravity 桌面读取额度。" : "The official agy CLI is unavailable. Refresh the panel to read the quota from Antigravity desktop."
         case .timedOut: return L.zh ? "原生额度读取超时，保留上次读数。" : "Native quota reading timed out. The previous reading is retained."
         }
     }
