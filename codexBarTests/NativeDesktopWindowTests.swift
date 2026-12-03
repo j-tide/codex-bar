@@ -39,7 +39,7 @@ struct NativeDesktopWindowTests {
             let records = try await desktop.sampleModelQuota(expected: target)
             #expect(records.contains("Weekly Limit Remaining 81%"))
             #expect(records.contains("Five Hour Limit Remaining 62%"))
-            await store.refresh(force: true, openDesktop: true)
+            await store.refresh(force: true, desktopMode: .open)
             let groups = try #require(store.currentAccount?.quota?.groups)
             #expect(groups.first?.buckets.map(\.remaining) == [81,62])
             #expect(try String(contentsOfFile: statePath, encoding: .utf8) == "account")

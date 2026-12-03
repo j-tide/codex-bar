@@ -291,7 +291,8 @@ private final class AppStatusBarController: NSObject {
             defer { self?.isRefreshingFromMenu = false }
             async let radarRefresh: Void = CodexRadarService.shared.refresh()
             let viewingAntigravity = UsagePlatform.selected() == .antigravity
-            async let antigravityRefresh: Void = AntigravityStore.shared.refresh(force: true, discoverIfEmpty: viewingAntigravity)
+            async let antigravityRefresh: Void = AntigravityStore.shared.refresh(
+                force: true, desktopMode: viewingAntigravity ? .onCLIFailure : .passive, discoverIfEmpty: viewingAntigravity)
             if AntigravityStore.shared.enabled || viewingAntigravity {
                 TokenStatsService.antigravity.refresh()
                 await GeminiRadarService.shared.refresh()

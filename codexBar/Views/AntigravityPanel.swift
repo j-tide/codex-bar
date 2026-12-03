@@ -73,7 +73,7 @@ struct AntigravityPanel: View {
         } actions: {
             AccountCardActions(accountName: account.email, compact: compact, refreshing: store.refreshing,
                                refresh: {
-                                   Task { await store.refresh(force: true, openDesktop: true, expectedAccount: account.identity) }
+                                   Task { await store.refresh(force: true, desktopMode: .open, expectedAccount: account.identity) }
                                }, refreshLabel: L.refreshUsage,
                                activate: isCurrent ? nil : {
                                    AntigravitySwitchPrompt.request(account) { Task { await store.begin(.activate(account.identity)) } }

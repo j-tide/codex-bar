@@ -4,14 +4,20 @@ import Testing
 
 actor TestAntigravityDesktop: AntigravityAccountSurface {
     var evidence: AntigravitySessionEvidence
+    private let evidenceWhenOpened: AntigravitySessionEvidence?
+    private(set) var observations: [Bool] = []
     private var observationError: NativeAntigravityError?
     var requests: [AntigravityLoginIdentity?] = []
     var block = false
     var deferred: CheckedContinuation<AntigravityLoginStep, Never>?
-    init(_ evidence: AntigravitySessionEvidence) { self.evidence = evidence }
+    init(_ evidence: AntigravitySessionEvidence, whenOpened: AntigravitySessionEvidence? = nil) {
+        self.evidence = evidence
+        self.evidenceWhenOpened = whenOpened
+    }
     func observe(interactive: Bool) async throws -> AntigravitySessionEvidence {
+        observations.append(interactive)
         if let observationError { throw observationError }
-        return evidence
+        return interactive ? (evidenceWhenOpened ?? evidence) : evidence
     }
     func show(_ value: AntigravitySessionEvidence) { evidence = value }
     func setObservationError(_ error: NativeAntigravityError?) { observationError = error }

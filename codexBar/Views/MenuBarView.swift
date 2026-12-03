@@ -636,7 +636,7 @@ struct MenuBarView: View {
             if case .waiting = antigravity.login {
                 await antigravity.checkDesktop(interactive: true)
             }
-            await antigravity.refresh(force: true, discoverIfEmpty: true)
+            await antigravity.refresh(force: true, desktopMode: .onCLIFailure, discoverIfEmpty: true)
             await scores
             return
         }
