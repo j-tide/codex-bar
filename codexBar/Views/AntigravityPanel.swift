@@ -1,11 +1,9 @@
 import AppKit
-import ApplicationServices
 import SwiftUI
 
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
     var now = Date()
-    @AppStorage("antigravity.inspectedAccount") private var inspectedID: String?
     @State private var expandedID: String?
     @State private var authorizationCode = ""
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
@@ -13,7 +11,6 @@ struct AntigravityPanel: View {
 
     var body: some View {
         let availability = store.accounts.map { $0.quota?.isAvailable(at: now) }
-        let selectedID = store.accountForInspection(inspectedID)?.id
         PopupSection(title: L.zh ? "Antigravity 额度" : "Antigravity quota", spacing: 8) {
             Spacer()
             AccountAvailabilitySummary(available: availability.filter { $0 == true }.count,
@@ -26,8 +23,8 @@ struct AntigravityPanel: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         LazyVStack(spacing: 7) {
-                            ForEach(orderedAccounts) { account in
-                                accountRow(account, selected: selectedID == account.id)
+                            ForEach(store.orderedAccounts) { account in
+                                accountRow(account)
                             }
                         }
                         if store.login.intent != nil || store.problem != nil { loginStatus }
@@ -41,19 +38,11 @@ struct AntigravityPanel: View {
         }
         .frame(width: PopupLayout.columnWidth)
         .task {
-            if liveUpdates { await store.refreshToolsCache() }
-        }
-        .task(id: store.needsAccessibilityPermission) {
-            guard liveUpdates, !store.accounts.isEmpty || store.needsAccessibilityPermission else { return }
-            while store.needsAccessibilityPermission && !AXIsProcessTrusted() {
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            }
-            if !Task.isCancelled { await store.checkDesktop(interactive: false) }
+            if liveUpdates { await store.refresh(force: true, discoverIfEmpty: true) }
         }
         .onChange(of: store.login) { previous, stage in
             if case .waiting(_, .authorizationCode) = stage {} else { authorizationCode = "" }
             if case .activate(let target) = previous.intent, stage == .idle, store.currentAccount?.identity == target {
-                inspectedID = nil
                 expandedID = nil
             }
         }
@@ -63,44 +52,32 @@ struct AntigravityPanel: View {
         }
     }
 
-    private var orderedAccounts: [AntigravityAccount] {
-        guard let first = store.accountForInspection() else { return [] }
-        return [first] + store.accounts.filter { $0.id != first.id }
-    }
-
-    private func accountRow(_ account: AntigravityAccount, selected: Bool) -> some View {
+    private func accountRow(_ account: AntigravityAccount) -> some View {
         let isCurrent = store.currentAccount?.identity == account.identity
-        let selectedInTools = store.currentAccount == nil && store.toolsSelection == account.identity
-        let toolsLabel = L.zh ? "Tools 已选" : "Tools selected"
         let available = account.quota?.isAvailable(at: now)
         let color = available.map { $0 ? CodexStatusPalette.ok : CodexStatusPalette.unavailable } ?? Color.secondary
         let plan = account.displayPlan.map { AccountPlanBadge(antigravity: $0) }
         let compact = store.accounts.count >= 3
-        let expanded = selected && (!compact || expandedID == account.id)
+        let expanded = expandedID.map { $0 == account.id } ?? (!compact && (isCurrent || store.accounts.count == 1))
         return AccountCard(title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
-                           inset: true, compact: compact, inspected: selected,
-                           inspectionLabel: selectedInTools ? toolsLabel : nil, plan: plan, onSelect: {
-                               inspectedID = account.id
+                           inset: true, compact: compact, plan: plan, onToggleDetails: {
                                expandedID = expandedID == account.id ? nil : account.id
                            }) {
-            if selectedInTools && !selected {
-                AccountCardBadge(color: .secondary) { Text(toolsLabel) }
-            }
+            EmptyView()
         } actions: {
-            AccountCardActions(accountName: account.email, compact: compact && !expanded, refreshing: store.refreshing,
+            AccountCardActions(accountName: account.email, compact: compact, refreshing: store.refreshing,
                                refresh: {
                                    Task { await store.refresh(force: true, openDesktop: true, expectedAccount: account.identity) }
-                               }, refreshLabel: L.zh ? "读取桌面额度" : "Read desktop quota",
+                               }, refreshLabel: L.refreshUsage,
                                activate: isCurrent ? nil : {
                                    AntigravitySwitchPrompt.request(account) { Task { await store.begin(.activate(account.identity)) } }
-                               }, secondaryActivationTitle: selectedInTools ? (L.zh ? "在桌面使用" : "Use on desktop") : nil,
-                               removeFromList: true, delete: { store.forget(account.identity) })
+                               }, removeFromList: true, delete: { store.forget(account.identity) })
                 .disabled(store.login != .idle)
         } metadata: {
             Group {
                 if let date = account.quota?.observedAt {
-                    let origin = account.quota?.source == .toolsCache
-                        ? (L.zh ? "Tools 缓存" : "Tools cache") : (L.zh ? "上次读取" : "Last read")
+                    let origin = account.quota?.source == .imported
+                        ? (L.zh ? "缓存" : "Cached") : (L.zh ? "上次读取" : "Last read")
                     let day: Date.FormatStyle.DateStyle = Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .numeric
                     Text("\(origin) \(date.formatted(date: day, time: .shortened))")
                         .help(date.formatted(date: .abbreviated, time: .standard))

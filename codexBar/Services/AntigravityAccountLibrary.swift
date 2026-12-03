@@ -6,7 +6,7 @@ nonisolated enum AntigravityAccountImportError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidExport:
-            L.zh ? "请选择包含有效账号的 Antigravity Tools 导出文件。" : "Choose an Antigravity Tools export containing valid accounts."
+            L.zh ? "请选择包含有效 Antigravity 账号的 JSON 文件。" : "Choose a JSON file containing valid Antigravity accounts."
         case .loginInProgress:
             L.zh ? "请在本次登录或切换结束后再导入。" : "Wait for the current sign-in or account switch to finish before importing."
         }
@@ -15,11 +15,12 @@ nonisolated enum AntigravityAccountImportError: LocalizedError, Equatable {
 
 @MainActor
 final class AntigravityAccountLibrary {
-    private struct ToolsExportEntry: Decodable {
+    private struct ExportEntry: Decodable {
         let identity: AntigravityLoginIdentity
+        let quota: AntigravityQuota?
 
         enum CodingKeys: String, CodingKey {
-            case email
+            case email, quota
             case refreshToken = "refresh_token"
         }
 
@@ -30,6 +31,7 @@ final class AntigravityAccountLibrary {
                 throw AntigravityAccountImportError.invalidExport
             }
             self.identity = identity
+            quota = try? fields.decode(AntigravityQuota.self, forKey: .quota)
         }
     }
 
@@ -57,29 +59,32 @@ final class AntigravityAccountLibrary {
         try save(updated)
     }
 
-    func importToolsAccounts(_ data: Data, at date: Date) throws -> Int {
-        guard let exported = try? JSONDecoder().decode([ToolsExportEntry].self, from: data), !exported.isEmpty else {
+    func importAccounts(_ data: Data, at date: Date) throws -> Int {
+        guard let exported = try? JSONDecoder().decode([ExportEntry].self, from: data), !exported.isEmpty else {
             throw AntigravityAccountImportError.invalidExport
         }
-        var seen = Set(entries.map(\.identity))
-        let added = exported.compactMap { row -> AntigravityAccount? in
-            guard seen.insert(row.identity).inserted else { return nil }
-            return AntigravityAccount(identity: row.identity, lastSeen: date, quota: nil)
+        var updated = entries
+        var indices = Dictionary(uniqueKeysWithValues: updated.indices.map { (updated[$0].identity, $0) })
+        for row in exported {
+            let index = indices[row.identity] ?? updated.count
+            if index == updated.count {
+                indices[row.identity] = index
+                updated.append(AntigravityAccount(identity: row.identity, lastSeen: date, quota: nil))
+            }
+            if var quota = row.quota, let sampled = quota.observedAt, sampled <= date {
+                quota.source = .imported
+                updated[index].apply(quota)
+            }
         }
-        if !added.isEmpty { try save(entries + added) }
-        return added.count
+        let added = updated.count - entries.count
+        if updated != entries { try save(updated) }
+        return added
     }
 
     func setQuota(_ quota: AntigravityQuota, for identity: AntigravityLoginIdentity) throws {
-        try applyQuotas([identity: quota])
-    }
-
-    func applyQuotas(_ snapshots: [AntigravityLoginIdentity: AntigravityQuota]) throws {
-        guard !snapshots.isEmpty else { return }
+        guard let index = entries.firstIndex(where: { $0.identity == identity }) else { return }
         var updated = entries
-        for index in updated.indices {
-            if let snapshot = snapshots[updated[index].identity] { updated[index].apply(snapshot) }
-        }
+        updated[index].apply(quota)
         if updated != entries { try save(updated) }
     }
 

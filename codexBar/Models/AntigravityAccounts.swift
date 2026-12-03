@@ -36,7 +36,7 @@ nonisolated struct AntigravityAccount: Identifiable, Codable, Equatable, Sendabl
         }
         guard incoming.hasReadings else { return }
         if let previous = quota?.observedAt {
-            if date < previous || (date == previous && incoming.source == .toolsCache && quota?.source == nil) { return }
+            if date < previous || (date == previous && incoming.source == .imported && quota?.source == nil) { return }
         }
         quota = incoming
     }

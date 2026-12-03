@@ -280,16 +280,12 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
     let isActive: Bool
     let inset: Bool
     let compact: Bool
-    var inspected: Bool? = nil
-    var inspectionLabel: String? = nil
     var plan: AccountPlanBadge?
-    var onSelect: (() -> Void)? = nil
+    var onToggleDetails: (() -> Void)? = nil
     @ViewBuilder var badges: () -> Badges
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var metadata: () -> Metadata
     @ViewBuilder var details: () -> Details
-
-    private var highlighted: Bool { inspected ?? isActive }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -304,12 +300,6 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
                     AccountCardBadge(color: PopupLayout.accent) {
                         Image(systemName: "checkmark.circle.fill")
                         Text(L.zh ? "当前账号" : "Current")
-                    }
-                }
-                if inspected == true && !isActive {
-                    AccountCardBadge(color: PopupLayout.accent) {
-                        Image(systemName: "checkmark")
-                        Text(inspectionLabel ?? (L.zh ? "已选中" : "Selected"))
                     }
                 }
                 Spacer(minLength: PopupSpacing.compact)
@@ -334,20 +324,20 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
         .padding(.horizontal, inset ? 10 : 0)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(highlighted ? PopupLayout.accent.opacity(0.09) : Color.primary.opacity(compact ? 0.025 : 0))
+                .fill(isActive ? PopupLayout.accent.opacity(0.09) : Color.primary.opacity(compact ? 0.025 : 0))
         )
         .overlay(alignment: .leading) {
-            if highlighted {
+            if isActive {
                 Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 7)
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: highlighted)
-        .accessibilityAddTraits(highlighted ? .isSelected : [])
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: isActive)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     @ViewBuilder private func selectable<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        if let onSelect {
-            Button(action: onSelect, label: content).buttonStyle(.plain)
+        if let onToggleDetails {
+            Button(action: onToggleDetails, label: content).buttonStyle(.plain)
         } else {
             content()
         }
@@ -355,7 +345,7 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
 
     private var titleLabel: some View {
         Text(title)
-            .font(.system(size: 13, weight: highlighted ? .semibold : .medium))
+            .font(.system(size: 13, weight: isActive ? .semibold : .medium))
             .foregroundColor(.primary)
             .lineLimit(1).truncationMode(.middle)
             .help(title)
@@ -370,7 +360,6 @@ struct AccountCardActions: View {
     var refreshLabel: String = L.refreshUsage
     var reauthorize: (() -> Void)? = nil
     let activate: (() -> Void)?
-    var secondaryActivationTitle: String? = nil
     var removeFromList = false
     let delete: () -> Void
 
@@ -396,7 +385,6 @@ struct AccountCardActions: View {
     var body: some View {
         if compact {
             Menu {
-                if let secondaryActivationTitle, let activate { Button(secondaryActivationTitle, action: activate) }
                 Button(refreshLabel) { refresh?() }.disabled(refreshing || refresh == nil)
                 if let reauthorize { Button(L.reauth, action: reauthorize) }
                 Divider()
@@ -424,8 +412,8 @@ struct AccountCardActions: View {
         if let reauthorize {
             Button(L.reauth, action: reauthorize)
                 .font(.system(size: 10, weight: .medium)).popupGlassButton(tint: .orange, compact: true)
-        } else if let activate, !compact || secondaryActivationTitle == nil {
-            Button(secondaryActivationTitle ?? L.switchBtn, action: activate)
+        } else if let activate {
+            Button(L.switchBtn, action: activate)
                 .font(.system(size: 11)).popupGlassButton(tint: PopupLayout.accent, compact: true)
         }
     }

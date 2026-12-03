@@ -285,16 +285,16 @@ struct MenuBarView: View {
                         .help(L.zh ? "添加 Google 账号" : "Add Google account")
 
                         if antigravity.login == .idle {
-                            Button { Task { await antigravity.checkDesktop(interactive: true) } } label: {
+                            Button { Task { await antigravity.refresh(force: true, openDesktop: true) } } label: {
                                 Label(L.zh ? "核对桌面" : "Check desktop", systemImage: "macwindow")
                             }
                         }
 
-                        Button { Task { await importAntigravityAccounts() } } label: {
+                        Button(action: importAntigravityAccounts) {
                             Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
                         }
                         .disabled(antigravity.login != .idle)
-                        .help(L.zh ? "导入 Antigravity Tools 账号 JSON" : "Import Antigravity Tools accounts from JSON")
+                        .help(L.zh ? "导入 Antigravity 账号 JSON" : "Import Antigravity accounts from JSON")
                     }
                     .font(.system(size: 12))
                     .frame(height: 18)
@@ -436,7 +436,7 @@ struct MenuBarView: View {
                 if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval {
                     lastVisibleRefresh = tickDate
                     TokenStatsService.antigravity.refreshIfNeeded()
-                    Task { await antigravity.refreshToolsCache() }
+                    Task { await antigravity.refresh(discoverIfEmpty: true) }
                 }
                 return
             }
@@ -643,7 +643,7 @@ struct MenuBarView: View {
             guard !refreshingAntigravity else { return }
             refreshingAntigravity = true
             defer { refreshingAntigravity = false }
-            async let quotas: Void = antigravity.refresh(force: true)
+            async let quotas: Void = antigravity.refresh(force: true, discoverIfEmpty: true)
             async let scores: Void = GeminiRadarService.shared.refresh()
             TokenStatsService.antigravity.refresh()
             _ = await (quotas, scores)
@@ -682,11 +682,12 @@ struct MenuBarView: View {
         }
     }
 
-    private func importAntigravityAccounts() async {
-        guard let url = selectAccountExport(message: L.zh ? "选择 Antigravity Tools 导出的账号 JSON" : "Choose the account JSON exported by Antigravity Tools") else { return }
+    private func importAntigravityAccounts() {
+        guard let url = selectAccountExport(message: L.zh ? "选择 Antigravity 账号 JSON 文件" : "Choose an Antigravity account JSON file") else { return }
         let alert = NSAlert()
         do {
-            let count = try await antigravity.importToolsAccounts(Data(contentsOf: url))
+            let count = try antigravity.importAccounts(Data(contentsOf: url))
+            Task { await antigravity.refresh(force: true) }
             alert.messageText = count > 0 ? L.importedCount(count) : (L.zh ? "这些账号已在列表中" : "These accounts are already in the list")
             alert.informativeText = L.zh
                 ? "账号显示在 Antigravity 额度栏。点击邮箱查看额度，点击「切换」在官方桌面登录该账号。"

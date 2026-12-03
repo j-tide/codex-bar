@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 nonisolated protocol AntigravityQuotaSource: Sendable {
-    func read(expected: AntigravityLoginIdentity, openDesktop: Bool) async throws -> AntigravityQuotaObservation
+    func read(expected: AntigravityLoginIdentity?, openDesktop: Bool) async throws -> AntigravityQuotaObservation
 }
 
 actor AntigravityQuotaReader: AntigravityQuotaSource {
@@ -15,8 +15,8 @@ actor AntigravityQuotaReader: AntigravityQuotaSource {
         self.execute = execute
     }
 
-    func read(expected: AntigravityLoginIdentity, openDesktop: Bool) async throws -> AntigravityQuotaObservation {
-        if openDesktop {
+    func read(expected: AntigravityLoginIdentity?, openDesktop: Bool) async throws -> AntigravityQuotaObservation {
+        if openDesktop, let expected {
             let labels = try await desktop.sampleModelQuota(expected: expected)
             return try AntigravityNativeQuota.display(labels, sampled: Date(), expected: expected.email,
                                                        verifiedDesktopAccount: expected.email)
@@ -24,8 +24,8 @@ actor AntigravityQuotaReader: AntigravityQuotaSource {
         let bytes = try await execute()
         try Task.checkCancellation()
         let date = Date()
-        if bytes.first == 123 { return try AntigravityNativeQuota.statusLine(bytes, sampled: date, expected: expected.email) }
-        return try AntigravityNativeQuota.display([String(decoding: bytes, as: UTF8.self)], sampled: date, expected: expected.email)
+        if bytes.first == 123 { return try AntigravityNativeQuota.statusLine(bytes, sampled: date, expected: expected?.email) }
+        return try AntigravityNativeQuota.display([String(decoding: bytes, as: UTF8.self)], sampled: date, expected: expected?.email)
     }
 }
 
@@ -53,84 +53,110 @@ nonisolated enum OfficialUsageCommand {
 
     private final class Invocation: @unchecked Sendable {
         let program: URL
-        private let process = Process()
         private let lock = NSLock()
+        private var child: Process?
         private var cancelled = false
+
         init(program: URL) { self.program = program }
 
         func cancel() {
-            lock.lock()
-            cancelled = true
-            let id = process.isRunning ? process.processIdentifier : 0
-            lock.unlock()
-            if id > 0 { kill(id, SIGTERM) }
-        }
-        private var isCancelled: Bool { lock.withLock { cancelled } }
-        func run() throws -> Data {
-            try Task.checkCancellation()
-            process.executableURL = program
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("codexbar-usage-" + UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            var arguments = ["--print-timeout", "12s", "--print", "/usage"]
-            if Bundle.main.bundleURL.pathExtension == "app", let binary = Bundle.main.executableURL {
-                let line = ["type": "command", "command": AntigravityQuotaCapture.command(for: binary, directory: directory)]
-                let settings = try JSONEncoder().encode(["statusLine": line])
-                arguments.insert(contentsOf: ["--settings", String(decoding: settings, as: UTF8.self)], at: 0)
+            lock.withLock {
+                cancelled = true
+                if let child, child.isRunning { child.terminate() }
             }
-            process.arguments = arguments
+        }
+
+        func run() throws -> Data {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("codexbar-usage-" + UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             defer { try? FileManager.default.removeItem(at: directory) }
+            if Bundle.main.bundleURL.pathExtension == "app", let executable = Bundle.main.executableURL {
+                let line = ["type": "command", "command": AntigravityQuotaCapture.command(for: executable, directory: directory)]
+                let settings = try JSONEncoder().encode(["statusLine": line])
+                do {
+                    return try sample(arguments: ["--settings", String(decoding: settings, as: UTF8.self)],
+                                      directory: directory, statusLine: true)
+                } catch let error as AntigravityQuotaReadError where error == .unavailable || error == .timedOut {
+                    // Older clients can provide a labeled account and quotas through /usage.
+                }
+            }
+            return try sample(arguments: ["--print-timeout", "12s", "--print", "/usage"], directory: directory, statusLine: false)
+        }
+
+        /// agy publishes the authenticated email to its interactive status line, even before a conversation starts.
+        private func sample(arguments: [String], directory: URL, statusLine: Bool) throws -> Data {
+            var master: Int32 = -1, slave: Int32 = -1
+            var size = winsize(ws_row: 35, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0)
+            guard openpty(&master, &slave, nil, nil, &size) == 0 else { throw AntigravityQuotaReadError.unavailable }
+            let terminal = FileHandle(fileDescriptor: master, closeOnDealloc: true)
+            let childTerminal = FileHandle(fileDescriptor: slave, closeOnDealloc: true)
+            let flags = fcntl(master, F_GETFL)
+            guard flags >= 0, fcntl(master, F_SETFL, flags | O_NONBLOCK) == 0,
+                  fcntl(master, F_SETFD, FD_CLOEXEC) == 0, fcntl(slave, F_SETFD, FD_CLOEXEC) == 0 else {
+                throw AntigravityQuotaReadError.unavailable
+            }
+            let process = Process()
+            process.executableURL = program
+            process.arguments = arguments
             process.currentDirectoryURL = directory
-            process.standardInput = FileHandle.nullDevice
             var environment = ProcessInfo.processInfo.environment
+            environment["TERM"] = "xterm-256color"
             environment["NO_COLOR"] = "1"
             environment["BROWSER"] = "/usr/bin/false"
             process.environment = environment
-            let output = Pipe(), diagnostics = Pipe()
-            process.standardOutput = output
-            process.standardError = diagnostics
-            let completion = DispatchSemaphore(value: 0)
-            process.terminationHandler = { _ in completion.signal() }
+            process.standardInput = statusLine ? childTerminal : FileHandle.nullDevice
+            process.standardOutput = childTerminal
+            process.standardError = childTerminal
+            let finished = DispatchSemaphore(value: 0)
+            process.terminationHandler = { _ in finished.signal() }
             try lock.withLock {
                 if cancelled { throw CancellationError() }
                 try process.run()
+                child = process
             }
             defer {
-                if process.isRunning { process.terminate(); if completion.wait(timeout: .now()+0.3) == .timedOut, process.isRunning { kill(process.processIdentifier,SIGKILL) } }
-            }
-            let stdout = output.fileHandleForReading.fileDescriptor
-            let stderr = diagnostics.fileHandleForReading.fileDescriptor
-            for descriptor in [stdout,stderr] {
-                let flags = fcntl(descriptor,F_GETFL)
-                guard flags >= 0, fcntl(descriptor,F_SETFL,flags | O_NONBLOCK) >= 0 else { throw AntigravityQuotaReadError.unavailable }
-            }
-            var data = Data(), errorTail = Data()
-            var buffer = [UInt8](repeating: 0, count: 8192)
-            let deadline = ContinuousClock.now.advanced(by: .seconds(15))
-            repeat {
-                if isCancelled { throw CancellationError() }
-                for descriptor in [stdout,stderr] {
-                    while true {
-                        let count = Darwin.read(descriptor,&buffer,buffer.count)
-                        if count <= 0 { break }
-                        if descriptor == stdout {
-                            guard data.count + count <= 262144 else { throw AntigravityQuotaReadError.unavailable }
-                            data.append(contentsOf: buffer.prefix(count))
-                        } else {
-                            errorTail.append(contentsOf: buffer.prefix(count))
-                            if errorTail.count > 16384 { errorTail.removeFirst(errorTail.count-16384) }
-                        }
+                // Closing the master first also releases a child draining its terminal during exit.
+                try? terminal.close()
+                if process.isRunning {
+                    process.terminate()
+                    if finished.wait(timeout: .now() + 0.5) == .timedOut, process.isRunning {
+                        kill(process.processIdentifier, SIGKILL)
+                        _ = finished.wait(timeout: .now() + 1)
                     }
                 }
-                if let projected = try? Data(contentsOf: directory.appendingPathComponent(AntigravityQuotaCapture.filename)), !projected.isEmpty { return projected }
-                let message = String(decoding: errorTail, as: UTF8.self).lowercased() + String(decoding: data.suffix(4096), as: UTF8.self).lowercased()
-                if message.contains("authentication required") || message.contains("paste the authorization code") || message.contains("please sign in") { throw AntigravityQuotaReadError.needsLogin }
-                if !process.isRunning {
-                    guard process.terminationStatus == 0, !data.isEmpty else { throw AntigravityQuotaReadError.unavailable }
-                    return data
+                lock.withLock { child = nil }
+            }
+            try childTerminal.close()
+            let deadline = ContinuousClock.now.advanced(by: .seconds(statusLine ? 9 : 15))
+            let result = directory.appendingPathComponent(AntigravityQuotaCapture.filename)
+            var firstIdentityAt: ContinuousClock.Instant?
+            var output = Data()
+            var buffer = [UInt8](repeating: 0, count: 16_384)
+            repeat {
+                if lock.withLock({ cancelled }) { throw CancellationError() }
+                let count = Darwin.read(master, &buffer, buffer.count)
+                if count > 0 {
+                    output.append(contentsOf: buffer.prefix(count))
+                    if statusLine {
+                        if output.count > 16_384 { output = Data(output.suffix(16_384)) }
+                    } else if output.count > 262_144 { throw AntigravityQuotaReadError.unavailable }
                 }
-                if ContinuousClock.now >= deadline { break }
-                Thread.sleep(forTimeInterval: 0.06)
-            } while true
+                if statusLine, let data = try? Data(contentsOf: result),
+                   let snapshot = try? AntigravityNativeQuota.statusLine(data, sampled: Date()) {
+                    let first = firstIdentityAt ?? .now
+                    firstIdentityAt = first
+                    if (snapshot.quota.hasReadings && snapshot.quota.plan != nil) || first.duration(to: .now) >= .seconds(1) { return data }
+                }
+                let message = String(decoding: output.suffix(8192), as: UTF8.self).lowercased()
+                if message.contains("authentication required") || message.contains("paste the authorization code") || message.contains("please sign in") {
+                    throw AntigravityQuotaReadError.needsLogin
+                }
+                if !process.isRunning && count <= 0 {
+                    guard !statusLine, process.terminationStatus == 0, !output.isEmpty else { throw AntigravityQuotaReadError.unavailable }
+                    return output
+                }
+                if count <= 0 { Thread.sleep(forTimeInterval: 0.06) }
+            } while ContinuousClock.now < deadline
             throw AntigravityQuotaReadError.timedOut
         }
     }

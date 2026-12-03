@@ -56,7 +56,17 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
     let subscriptionTier: String?
     let isForbidden: Bool?
     var rawTier: String? = nil
-    enum Source: String, Codable, Sendable { case toolsCache }
+    enum Source: String, Codable, Sendable {
+        case imported
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            switch try container.decode(String.self) {
+            case "toolsCache", "imported": self = .imported
+            default: throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown quota source")
+            }
+        }
+    }
     var source: Source? = nil
     enum CodingKeys: String, CodingKey {
         case groups = "quota_groups", models, lastUpdated = "last_updated", subscriptionTier = "subscription_tier", isForbidden = "is_forbidden"

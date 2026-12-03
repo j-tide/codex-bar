@@ -27,11 +27,10 @@ final class AntigravityStore: ObservableObject {
         }
     }
 
-    static let shared = AntigravityStore(toolsCache: AntigravityToolsQuotaCache())
+    static let shared = AntigravityStore()
     @Published private(set) var accounts: [AntigravityAccount]
     @Published private(set) var verified: AntigravityLoginIdentity?
     @Published private(set) var verifiedAt: Date?
-    @Published private(set) var toolsSelection: AntigravityLoginIdentity?
     @Published private(set) var login = Login.idle
     @Published private var desktopProblem: DesktopProblem?
     var problem: String? { desktopProblem?.description }
@@ -42,9 +41,6 @@ final class AntigravityStore: ObservableObject {
     private let library: AntigravityAccountLibrary
     private let desktop: any AntigravityAccountSurface
     private let quotaSource: any AntigravityQuotaSource
-    private let toolsCache: AntigravityToolsQuotaCache?
-    private var lastCacheRead: (identities: Set<AntigravityLoginIdentity>, date: Date)?
-    private var cacheReadSequence = 0
     private let now: () -> Date
     private var generation = 0
     private var readSequence = 0
@@ -52,18 +48,16 @@ final class AntigravityStore: ObservableObject {
     private var actionTask: Task<Void, Never>?
     private var poll: Task<Void, Never>?
     private let pollInterval: Duration
-    private var lastQuotaAttempt: (AntigravityLoginIdentity, Date)?
+    private var lastPassiveRefresh: Date?
 
     init(library: AntigravityAccountLibrary? = nil,
          desktop: any AntigravityAccountSurface = AntigravityDesktopAccess.shared,
          quotaSource: any AntigravityQuotaSource = AntigravityQuotaReader.shared,
-         toolsCache: AntigravityToolsQuotaCache? = nil,
          pollInterval: Duration = .seconds(2), now: @escaping () -> Date = Date.init) {
         let library = library ?? AntigravityAccountLibrary()
         self.library = library
         self.desktop = desktop
         self.quotaSource = quotaSource
-        self.toolsCache = toolsCache
         self.pollInterval = pollInterval
         self.now = now
         accounts = library.entries
@@ -76,11 +70,9 @@ final class AntigravityStore: ObservableObject {
     }
     var fetchedAt: Date? { currentAccount?.quota?.observedAt }
 
-    func accountForInspection(_ preferredID: String? = nil) -> AntigravityAccount? {
-        if let preferredID, let preferred = accounts.first(where: { $0.id == preferredID }) { return preferred }
-        if let currentAccount { return currentAccount }
-        if let toolsSelection, let selected = accounts.first(where: { $0.identity == toolsSelection }) { return selected }
-        return accounts.first
+    var orderedAccounts: [AntigravityAccount] {
+        guard let currentAccount else { return accounts }
+        return [currentAccount] + accounts.filter { $0.identity != currentAccount.identity }
     }
 
     func begin(_ intent: Intent, onAccessibilityRequired: (@MainActor () -> Void)? = nil) async {
@@ -228,67 +220,74 @@ final class AntigravityStore: ObservableObject {
         guard login == .idle else { return }
         do {
             try library.forget(identity)
+            readSequence &+= 1
             accounts = library.entries
             if verified == identity { verified = nil; verifiedAt = nil }
-            if toolsSelection == identity { toolsSelection = nil }
         } catch { desktopProblem = DesktopProblem(error) }
     }
 
-    func importToolsAccounts(_ data: Data) async throws -> Int {
+    func importAccounts(_ data: Data) throws -> Int {
         guard login == .idle else { throw AntigravityAccountImportError.loginInProgress }
-        let added = try library.importToolsAccounts(data, at: now())
-        if added > 0 { accounts = library.entries }
-        await refreshToolsCache(force: true)
+        let added = try library.importAccounts(data, at: now())
+        if accounts != library.entries { accounts = library.entries }
         return added
     }
 
-    func refreshToolsCache(force: Bool = false) async {
-        guard let toolsCache, !accounts.isEmpty else { return }
-        let identities = Set(accounts.map(\.identity))
-        let date = now()
-        if !force, let lastCacheRead, lastCacheRead.identities == identities,
-           (0..<30).contains(date.timeIntervalSince(lastCacheRead.date)) { return }
-        lastCacheRead = (identities, date)
-        cacheReadSequence &+= 1
-        let read = cacheReadSequence
-        let snapshot = await toolsCache.read(for: identities, at: date)
-        guard read == cacheReadSequence else { return }
-        let selection = snapshot.selectedAccount.flatMap { id in accounts.contains(where: { $0.identity == id }) ? id : nil }
-        if toolsSelection != selection { toolsSelection = selection }
-        do {
-            try library.applyQuotas(snapshot.quotas)
-            if accounts != library.entries { accounts = library.entries }
-        } catch { quotaProblem = error.localizedDescription }
-    }
-
-    func refresh(force: Bool = false, openDesktop: Bool = false, expectedAccount: AntigravityLoginIdentity? = nil) async {
-        guard !refreshing, login == .idle, enabled || openDesktop else { return }
+    func refresh(force: Bool = false, openDesktop: Bool = false, expectedAccount: AntigravityLoginIdentity? = nil,
+                 discoverIfEmpty: Bool = false) async {
+        guard !refreshing, login == .idle, enabled || openDesktop || discoverIfEmpty else { return }
+        let interval: TimeInterval = discoverIfEmpty ? 30 : 300
+        if !force, !openDesktop, let lastPassiveRefresh, (0..<interval).contains(now().timeIntervalSince(lastPassiveRefresh)) { return }
+        lastPassiveRefresh = now()
         refreshing = true
         let token = generation
+        readSequence &+= 1
+        let read = readSequence
+        func stillValid() -> Bool { token == generation && read == readSequence && login == .idle && !Task.isCancelled }
         defer { if token == generation { refreshing = false } }
-        await refreshToolsCache(force: force)
-        guard generation == token, !Task.isCancelled else { return }
-        await checkDesktop(interactive: openDesktop)
-        guard generation == token, login == .idle, let identity = verified else { return }
-        if let expectedAccount, expectedAccount != identity {
-            quotaProblem = L.zh ? "请先切换到所选账号，再读取其桌面额度。" : "Switch to the selected account before reading its desktop quota."
+        let evidence: AntigravitySessionEvidence
+        var desktopFailure: Error?
+        do { evidence = try await desktop.observe(interactive: openDesktop) }
+        catch { evidence = .unavailable; desktopFailure = error }
+        guard stillValid() else { return }
+        let desktopIdentity: AntigravityLoginIdentity?
+        switch evidence {
+        case .signedOut, .authorizationCode:
+            verified = nil
+            verifiedAt = nil
+            quotaProblem = nil
+            desktopProblem = .native(.needsLogin)
             return
+        case .signedIn(let id): desktopIdentity = id
+        case .unavailable: desktopIdentity = nil
         }
-        if !force, let last = lastQuotaAttempt, last.0 == identity,
-           now().timeIntervalSince(last.1) < (quotaProblem == nil ? 300 : 120) { return }
-        lastQuotaAttempt = (identity, now())
         do {
-            let snapshot = try await quotaSource.read(expected: identity, openDesktop: openDesktop)
-            guard !Task.isCancelled, generation == token, login == .idle, verified == identity else { return }
-            guard snapshot.email == identity.email else { throw AntigravityQuotaReadError.mismatchedAccount }
+            if let desktopIdentity {
+                try accept(desktopIdentity)
+                if let expectedAccount, expectedAccount != desktopIdentity { throw AntigravityQuotaReadError.mismatchedAccount }
+            }
+            // Without a visible account page, the official CLI reports its signed-in email and quotas together.
+            let snapshot = try await quotaSource.read(expected: desktopIdentity, openDesktop: openDesktop && desktopIdentity != nil)
+            guard stillValid() else { return }
+            guard let identity = AntigravityLoginIdentity(snapshot.email),
+                  desktopIdentity == nil || desktopIdentity == identity else { throw AntigravityQuotaReadError.mismatchedAccount }
+            try accept(identity)
+            if let expectedAccount, expectedAccount != identity {
+                quotaProblem = AntigravityQuotaReadError.mismatchedAccount.localizedDescription
+                return
+            }
             try library.setQuota(snapshot.quota, for: identity)
-            accounts = library.entries
-            verifiedAt = now()
+            if accounts != library.entries { accounts = library.entries }
             quotaProblem = nil
         } catch {
-            guard generation == token, verified == identity, !Task.isCancelled else { return }
-            if error as? NativeAntigravityError == .accessibility { recordDesktopError(error) }
-            else { quotaProblem = error.localizedDescription }
+            guard stillValid() else { return }
+            if desktopIdentity == nil {
+                verified = nil
+                verifiedAt = nil
+                if error as? AntigravityQuotaReadError == .needsLogin { desktopProblem = .native(.needsLogin) }
+                else { desktopProblem = desktopFailure.map(DesktopProblem.init) }
+            }
+            quotaProblem = desktopProblem == nil ? error.localizedDescription : nil
         }
     }
 
@@ -300,6 +299,7 @@ final class AntigravityStore: ObservableObject {
         poll?.cancel()
         poll = nil
         refreshing = false
+        lastPassiveRefresh = nil
         sendingCode = false
         startingIdentity = nil
     }

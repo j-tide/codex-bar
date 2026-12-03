@@ -30,13 +30,22 @@ nonisolated enum AntigravityNativeQuota {
             let disabled: Bool?
         }
         let email: String?
-        let quota: [String: Bucket]
+        let quota: [String: Bucket]?
         let plan_tier: String?
+        var agent_state: String?
+
+        var signedInIdentity: AntigravityLoginIdentity? {
+            // A fresh TUI can stay on its welcome screen ("initializing") after account quotas arrive.
+            guard agent_state != "authenticating", agent_state != "initializing" || quota?.isEmpty == false,
+                  let email else { return nil }
+            return AntigravityLoginIdentity(email)
+        }
     }
 
     static func projectStatusLine(_ data: Data) throws -> Data {
-        _ = try statusLine(data, sampled: Date())
-        let status = try JSONDecoder().decode(Status.self, from: data)
+        var status = try JSONDecoder().decode(Status.self, from: data)
+        guard status.signedInIdentity != nil else { throw AntigravityQuotaReadError.unavailable }
+        status.agent_state = nil
         return try JSONEncoder().encode(status)
     }
 
@@ -48,12 +57,13 @@ nonisolated enum AntigravityNativeQuota {
 
     static func statusLine(_ data: Data, sampled: Date, expected: String? = nil) throws -> AntigravityQuotaObservation {
         let report = try JSONDecoder().decode(Status.self, from: data)
-        guard let email = identity(report.email) else { throw AntigravityQuotaReadError.unavailable }
+        guard let email = report.signedInIdentity?.email else { throw AntigravityQuotaReadError.unavailable }
         if let expected, expected.lowercased() != email { throw AntigravityQuotaReadError.mismatchedAccount }
         var names: [String: String] = [:]
         var groups: [String: [AntigravityQuota.Bucket]] = [:]
-        for key in report.quota.keys.sorted() {
-            guard let value = report.quota[key], value.disabled != true else { continue }
+        let quota = report.quota ?? [:]
+        for key in quota.keys.sorted() {
+            guard let value = quota[key], value.disabled != true else { continue }
             let parts = key.lowercased().split(separator: "-")
             guard parts.count >= 2, let suffix = parts.last else { continue }
             let window: String
@@ -73,7 +83,7 @@ nonisolated enum AntigravityNativeQuota {
             let buckets = groups[key, default: []].sorted { $0.window == "5h" && $1.window != "5h" }
             return AntigravityQuota.Group(displayName: names[key] ?? key, buckets: buckets)
         }
-        return try observation(email: email, groups: values, plan: report.plan_tier, date: sampled)
+        return observation(email: email, groups: values, plan: report.plan_tier, date: sampled)
     }
 
     static func display(_ strings: [String], sampled: Date, expected: String? = nil,
@@ -140,7 +150,8 @@ nonisolated enum AntigravityNativeQuota {
         let groups = ["gemini","3p"].compactMap { key in
             buckets[key].map { AntigravityQuota.Group(displayName: key == "gemini" ? "Gemini" : "Claude / GPT", buckets: $0) }
         }
-        return try observation(email: email, groups: groups, plan: planLabels.count == 1 ? planLabels.first : nil, date: sampled)
+        guard groups.contains(where: { $0.buckets.contains { $0.remaining != nil } }) else { throw AntigravityQuotaReadError.unavailable }
+        return observation(email: email, groups: groups, plan: planLabels.count == 1 ? planLabels.first : nil, date: sampled)
     }
 
     private static func resetDate(in text: String, relativeTo date: Date) -> Date? {
@@ -160,8 +171,7 @@ nonisolated enum AntigravityNativeQuota {
         return seconds > 0 && seconds < 366 * 86400 ? date.addingTimeInterval(TimeInterval(seconds)) : nil
     }
 
-    private static func observation(email: String, groups: [AntigravityQuota.Group], plan: String?, date: Date) throws -> AntigravityQuotaObservation {
-        guard groups.contains(where: { $0.buckets.contains { $0.remaining != nil } }) else { throw AntigravityQuotaReadError.unavailable }
+    private static func observation(email: String, groups: [AntigravityQuota.Group], plan: String?, date: Date) -> AntigravityQuotaObservation {
         return AntigravityQuotaObservation(email: email, sampled: date,
             quota: .init(groups: groups, models: nil, lastUpdated: Int64(date.timeIntervalSince1970), subscriptionTier: plan, isForbidden: nil))
     }

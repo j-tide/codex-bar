@@ -3,6 +3,18 @@ import Testing
 @testable import codexAppBar
 
 struct AntigravityNativeQuotaTests {
+    @Test func aSignedInStatusLineCanIdentifyTheAccountBeforeQuotasArrive() throws {
+        let sample = Data(#"{"email":" User@Example.test ","agent_state":"idle"}"#.utf8)
+        let projected = try AntigravityNativeQuota.projectStatusLine(sample)
+        let status = try AntigravityNativeQuota.statusLine(projected, sampled: .now)
+        #expect(status.email == "user@example.test" && !status.quota.hasReadings)
+        let welcome = Data(#"{"email":"actual@example.test","agent_state":"initializing","quota":{"gemini-5h":{"remaining_fraction":0.9}}}"#.utf8)
+        #expect(try AntigravityNativeQuota.statusLine(AntigravityNativeQuota.projectStatusLine(welcome), sampled: .now).email == "actual@example.test")
+        for phase in ["authenticating", "initializing"] {
+            let transient = Data(#"{"email":"old@example.test","agent_state":"\#(phase)"}"#.utf8)
+            #expect(throws: AntigravityQuotaReadError.unavailable) { try AntigravityNativeQuota.projectStatusLine(transient) }
+        }
+    }
     let now = Date(timeIntervalSince1970: 1_796_170_800)
     @Test func decodesOfficialStatusLineWithAccountAndIndependentBuckets() throws {
         let input = Data(#"{"email":"Work@Example.test","plan_tier":"Pro","quota":{"gemini-weekly":{"remaining_fraction":0.9378,"reset_time":"2026-12-06T07:50:32Z"},"gemini-5h":{"remaining_fraction":0,"reset_in_seconds":3600},"3p-weekly":{"remaining_amount":230},"other-weekly":{"disabled":true,"remaining_fraction":0.1}}}"#.utf8)

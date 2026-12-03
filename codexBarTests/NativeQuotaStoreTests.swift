@@ -11,7 +11,7 @@ private actor NativeQuotaFixture: AntigravityQuotaSource {
     init(email: String) throws {
         response = try AntigravityNativeQuota.statusLine(Data(#"{"email":"\#(email)","quota":{"gemini-weekly":{"remaining_fraction":0.8}}}"#.utf8),sampled:.now)
     }
-    func read(expected: AntigravityLoginIdentity, openDesktop: Bool) async throws -> AntigravityQuotaObservation {
+    func read(expected: AntigravityLoginIdentity?, openDesktop: Bool) async throws -> AntigravityQuotaObservation {
         started = true
         if failure { throw AntigravityQuotaReadError.timedOut }
         if delayed { return try await withCheckedThrowingContinuation { continuation = $0 } }
@@ -19,11 +19,58 @@ private actor NativeQuotaFixture: AntigravityQuotaSource {
     }
     func delay() { delayed = true }
     func fail() { failure = true }
+    func switchTo(_ email: String) throws {
+        response = try AntigravityNativeQuota.statusLine(Data(#"{"email":"\#(email)","quota":{"gemini-weekly":{"remaining_fraction":0.64}}}"#.utf8), sampled: .now)
+    }
     func finish() { continuation?.resume(returning: response); continuation=nil }
 }
 
 @MainActor
 struct NativeQuotaStoreTests {
+    @Test func onlyTheSignedInAntigravityAccountIsPinnedEvenWithoutWindowAccess() async throws {
+        let first = try #require(AntigravityLoginIdentity("first@example.test"))
+        let second = try #require(AntigravityLoginIdentity("second@example.test"))
+        let desktop = TestAntigravityDesktop(.unavailable)
+        await desktop.setObservationError(.accessibility)
+        let native = try NativeQuotaFixture(email: second.email)
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(first, at: .now)
+        try library.remember(second, at: .now)
+        let store = AntigravityStore(library: library, desktop: desktop, quotaSource: native)
+        #expect(store.accounts.count == 2 && store.currentAccount == nil)
+        await store.refresh(force: true)
+        #expect(store.orderedAccounts.map(\.identity) == [second, first] && store.currentAccount?.identity == second)
+        #expect(store.currentAccount?.quota?.groups?.first?.buckets.first?.remaining == 80)
+        try await native.switchTo(first.email)
+        await store.refresh(force: true)
+        #expect(store.orderedAccounts.first?.identity == first && store.currentAccount?.identity == first)
+        #expect(store.currentAccount?.quota?.groups?.first?.buckets.first?.remaining == 64)
+        await native.fail()
+        await store.refresh(force: true)
+        #expect(store.currentAccount == nil && store.accounts.allSatisfy { $0.quota != nil })
+    }
+
+    @Test func desktopSignOutAndAccountConflictCannotPromoteAnotherAccount() async throws {
+        let desktopID = try #require(AntigravityLoginIdentity("desktop@example.test"))
+        let native = try NativeQuotaFixture(email: "different@example.test")
+        let desktop = TestAntigravityDesktop(.signedOut)
+        let store = AntigravityStore(library: .init(file: nil), desktop: desktop, quotaSource: native)
+        await store.refresh(force: true, discoverIfEmpty: true)
+        #expect(store.currentAccount == nil && store.accounts.isEmpty)
+        #expect(await !native.started)
+        await desktop.show(.signedIn(desktopID))
+        await store.refresh(force: true, discoverIfEmpty: true)
+        #expect(store.currentAccount?.identity == desktopID && store.currentAccount?.quota == nil)
+        #expect(store.accounts.count == 1 && store.quotaProblem != nil)
+    }
+
+    @Test func aFreshInstallCanDiscoverTheOfficialSessionBeforeAnyAccountsAreImported() async throws {
+        let native = try NativeQuotaFixture(email: "native@example.test")
+        let store = AntigravityStore(library: .init(file: nil), desktop: TestAntigravityDesktop(.unavailable), quotaSource: native)
+        await store.refresh(force: true, discoverIfEmpty: true)
+        #expect(store.accounts.count == 1 && store.currentAccount?.email == "native@example.test")
+    }
+
     @Test func aRowRefreshCannotAssignAnotherDesktopAccountsQuota() async throws {
         let active = try #require(AntigravityLoginIdentity("active@example.test"))
         let other = try #require(AntigravityLoginIdentity("other@example.test"))

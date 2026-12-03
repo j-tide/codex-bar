@@ -34,10 +34,10 @@ struct PlatformQuotaSummary {
                 if let desktop {
                     name += " · " + desktop.email
                     if let checked = desktopChecked {
-                        name += "\n\(L.zh ? "桌面上次核对" : "Desktop last checked") \(checked.formatted(date: .abbreviated, time: .shortened))"
+                        name += "\n\(L.zh ? "账号上次核对" : "Account last checked") \(checked.formatted(date: .abbreviated, time: .shortened))"
                     }
                     date = desktop.quota?.observedAt
-                    if desktop.quota?.source == .toolsCache { name += " · " + (L.zh ? "Tools 缓存" : "Tools cache") }
+                    if desktop.quota?.source == .imported { name += " · " + (L.zh ? "缓存" : "Cached") }
                     if let group = desktop.quota?.groups?.first(where: { $0.id == pinnedGroup }) {
                         name += " · " + group.displayName
                         compactGroup = group.shortName + "·"
@@ -47,7 +47,7 @@ struct PlatformQuotaSummary {
                     } else {
                         name += " · " + (L.zh ? "关注组无读数" : "Pinned group unavailable")
                     }
-                } else { name += " · " + (L.zh ? "桌面身份待核对" : "Desktop identity unconfirmed") }
+                } else { name += " · " + (L.zh ? "当前账号待核对" : "Current account unconfirmed") }
                 stale = sourceUnavailable || (desktop != nil && date == nil)
             }
             if let date, now.timeIntervalSince(date) >= 600 { stale = true }
