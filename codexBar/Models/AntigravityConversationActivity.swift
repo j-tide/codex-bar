@@ -1,8 +1,10 @@
 import Foundation
 
 nonisolated struct AntigravityConversationActivity: Equatable, Identifiable, Sendable {
+    enum Phase: Equatable, Sendable { case running, background }
     let id: UUID
     let title: String
+    var phase: Phase = .running
 }
 
 extension AntigravityScreen {

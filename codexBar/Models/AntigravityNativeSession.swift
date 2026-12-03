@@ -32,7 +32,7 @@ nonisolated protocol AntigravityAccountSurface: Sendable {
 }
 
 nonisolated enum NativeAntigravityError: LocalizedError, Equatable {
-    case missingDesktop, accessibility, accountView, needsLogin, identityChanged, unavailableQuota, commandTimedOut
+    case missingDesktop, accessibility, accountView, needsLogin, identityChanged, unavailableQuota, commandTimedOut, activityUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -43,6 +43,7 @@ nonisolated enum NativeAntigravityError: LocalizedError, Equatable {
         case .identityChanged: return L.zh ? "桌面账号已改变，请重新核对后操作。" : "The desktop account changed. Check it before continuing."
         case .unavailableQuota: return L.zh ? "尚未取得可核对的额度，请在 Antigravity 设置 → 模型查看额度后刷新。" : "Open Models in Antigravity Settings and refresh to read its quota."
         case .commandTimedOut: return L.zh ? "读取 Antigravity 额度超时。" : "Reading Antigravity quota timed out."
+        case .activityUnavailable: return L.zh ? "暂时读不到 Antigravity 的本机会话状态。" : "Antigravity’s local conversation status is temporarily unavailable."
         }
     }
 }

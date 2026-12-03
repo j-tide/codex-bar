@@ -3,6 +3,8 @@ import SwiftUI
 
 struct AntigravityActivityView: View {
     @Environment(\.popupLiveUpdates) private var liveUpdates
+    let account: AntigravityLoginIdentity?
+    let checkingAccount: Bool
     var isSwitchingAccount: Bool
     @State private var state = LoadState.loading
 
@@ -23,6 +25,9 @@ struct AntigravityActivityView: View {
             ScrollView {
                 if isSwitchingAccount {
                     status(L.zh ? "正在切换 Antigravity 账号" : "Switching Antigravity accounts")
+                } else if account == nil {
+                    status(checkingAccount ? (L.zh ? "正在核对 Antigravity 当前账号" : "Checking the current Antigravity account")
+                           : (L.zh ? "核对当前 Antigravity 账号后可查看对话" : "Check the current Antigravity account to see conversations"))
                 } else {
                     switch state {
                     case .loading:
@@ -42,12 +47,15 @@ struct AntigravityActivityView: View {
                     case .unavailable(let message):
                         status(message, title: L.zh ? "暂时无法读取" : "Activity unavailable")
                     case .ready(let items) where items.isEmpty:
-                        status(L.zh ? "当前侧栏暂无进行中的对话" : "No running conversations visible in the sidebar")
+                        TaskActivityEmptyState(title: L.zh ? "当前账号暂无进行中的对话" : "No running conversations for this account")
+                            .frame(maxWidth: .infinity)
                     case .ready(let items):
                         LazyVStack(spacing: 4) {
                             ForEach(items) { item in
-                                TaskActivityLine(title: item.title, stateText: L.zh ? "处理中" : "Running",
+                                TaskActivityLine(title: item.title.isEmpty ? (L.zh ? "新对话" : "New conversation") : item.title,
+                                                 stateText: item.phase == .background ? (L.zh ? "后台运行" : "In background") : (L.zh ? "处理中" : "Running"),
                                                  stateColor: CodexStatusPalette.running)
+                                    .help(item.title)
                             }
                         }
                     }
@@ -56,10 +64,10 @@ struct AntigravityActivityView: View {
         }
         .task(id: isSwitchingAccount) {
             state = .loading
-            guard liveUpdates, !isSwitchingAccount else { return }
+            guard liveUpdates, !isSwitchingAccount, let account else { return }
             while !Task.isCancelled {
                 do {
-                    let snapshot = try await AntigravityDesktopAccess.shared.runningConversations()
+                    let snapshot = try await AntigravityDesktopAccess.shared.runningConversations(for: account)
                     try Task.checkCancellation()
                     state = snapshot.map(LoadState.ready) ?? .unavailable(
                         L.zh ? "请打开 Antigravity 桌面的对话侧栏" : "Open the conversation sidebar in Antigravity desktop"

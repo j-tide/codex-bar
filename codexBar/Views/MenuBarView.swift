@@ -157,7 +157,8 @@ struct MenuBarView: View {
                         if platform == .codex {
                             TaskActivityListView(onOpenNotificationSettings: onOpenNotificationSettings, onInstallHooks: installCodexHooks)
                         } else {
-                            AntigravityActivityView(isSwitchingAccount: antigravity.login != .idle)
+                            AntigravityActivityView(account: antigravity.currentAccount?.identity, checkingAccount: antigravity.refreshing,
+                                                    isSwitchingAccount: antigravity.login != .idle)
                                 .id(antigravity.verified)
                         }
                     }

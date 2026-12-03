@@ -103,13 +103,13 @@ struct TaskActivityListView: View {
 
 struct TaskActivityEmptyState: View {
     let title: String
-    let detail: String
+    var detail: String? = nil
 
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 25)).accessibilityHidden(true)
             Text(title)
-            Text(detail).font(.system(size: 11)).multilineTextAlignment(.center)
+            if let detail { Text(detail).font(.system(size: 11)).multilineTextAlignment(.center) }
         }
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)

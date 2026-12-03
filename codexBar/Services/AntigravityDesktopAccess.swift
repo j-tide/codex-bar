@@ -87,6 +87,7 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
     static let shared = AntigravityDesktopAccess()
     private let identifier: String
     private let receiverRequirement: String
+    private var activityIndex = AntigravityActivityIndex()
     private var loginProcess: pid_t?
     init() {
         identifier = "com.google.antigravity"
@@ -108,9 +109,26 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         return frame.view.evidence
     }
 
-    func runningConversations() async throws -> [AntigravityConversationActivity]? {
-        guard let app = try await desktop(open: false) else { throw NativeAntigravityError.missingDesktop }
+    func runningConversations(for account: AntigravityLoginIdentity) async throws -> [AntigravityConversationActivity]? {
+        let target = identifier
+        let apps = await MainActor.run { NSRunningApplication.runningApplications(withBundleIdentifier: target) }
+        guard let app = apps.first else { throw NativeAntigravityError.missingDesktop }
+        guard apps.count == 1 else { return nil }
         guard verifiedReceiver(app.processIdentifier) else { return nil }
+        if target == "com.google.antigravity", let bundle = app.bundleURL {
+            let pid = app.processIdentifier
+            let root = AntigravityUsageIndex.desktopRoot.deletingLastPathComponent()
+            do {
+                return try activityIndex.running(in: root, for: account, desktop: pid) { file in
+                    AntigravityActivityIndex.holdsPresence(file, desktopPID: pid, bundle: bundle)
+                }
+            } catch AntigravityActivityIndex.ReadError.unsupported {
+                // Older desktop versions can still expose running conversations in their sidebar.
+            } catch {
+                if !AXIsProcessTrusted() { throw NativeAntigravityError.activityUnavailable }
+            }
+        }
+        guard AXIsProcessTrusted() else { throw NativeAntigravityError.accessibility }
         return try read(app, activityOnly: true).view.runningConversations
     }
 
