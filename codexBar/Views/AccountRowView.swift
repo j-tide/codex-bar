@@ -320,9 +320,10 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(isActive ? PopupLayout.accent.opacity(0.09) : Color.primary.opacity(compact ? 0.025 : 0))
         )
-        .overlay(alignment: .leading) {
+        .overlay {
             if isActive {
-                Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 7)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(PopupLayout.accent.opacity(0.28), lineWidth: 1)
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: isActive)
@@ -441,6 +442,7 @@ struct AccountQuotaColumn: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var quotaDisplay: QuotaDisplaySettings
     var label: String? = nil
+    var includeModePrefix = true
     let usedPercent: Double?
     let resetDescription: String
     let showReset: Bool
@@ -449,10 +451,11 @@ struct AccountQuotaColumn: View {
     var body: some View {
         let displayPercent = usedPercent.map { quotaDisplay.amountMode.displayPercent(forUsedPercent: $0) }
         let usageColor = usedPercent.map { CodexStatusPalette.color(forUsedPercent: $0) } ?? .secondary
-        let heading = label.map { "\(quotaDisplay.amountMode.shortLabel) \($0)" } ?? quotaDisplay.amountMode.label
+        let accessibleHeading = label.map { "\(quotaDisplay.amountMode.shortLabel) \($0)" } ?? quotaDisplay.amountMode.label
+        let visibleHeading = label.map { includeModePrefix ? "\(quotaDisplay.amountMode.shortLabel) \($0)" : $0 } ?? quotaDisplay.amountMode.label
         VStack(alignment: .leading, spacing: PopupSpacing.compact) {
             HStack(spacing: PopupSpacing.compact) {
-                Text(heading)
+                Text(visibleHeading)
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                 Spacer()
@@ -475,17 +478,18 @@ struct AccountQuotaColumn: View {
             .frame(height: 5)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: displayPercent)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(heading)
+            .accessibilityLabel(accessibleHeading)
             .accessibilityValue(displayPercent.map { "\(Int($0))%" } ?? (L.zh ? "暂无读数" : "No reading"))
 
-            if showReset {
-                Text(label.map { "\($0): \(resetDescription)" } ?? resetDescription)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
+            if showReset, !resetDescription.isEmpty {
+                Text(resetDescription)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary.opacity(0.85))
+                    .monospacedDigit()
                     .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity)
-        .help(resetDescription.isEmpty ? heading : "\(heading): \(resetDescription)")
+        .help(resetDescription.isEmpty ? accessibleHeading : "\(accessibleHeading) · \(resetDescription)")
     }
 }

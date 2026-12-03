@@ -18,6 +18,7 @@ struct PlatformPanelTests {
         }
         let view = NSHostingView(rootView: AntigravityPanel(store: store)
             .environmentObject(LanguageSettings.shared)
+            .environmentObject(QuotaDisplaySettings.shared)
             .frame(height: 190))
         #expect(abs(view.fittingSize.width - PopupLayout.columnWidth) <= 1)
     }
