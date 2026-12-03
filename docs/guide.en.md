@@ -19,7 +19,7 @@
 
 ## Using both platforms
 
-Use the Codex / Antigravity control at the top right of the panel to switch pages. The last refresh time appears to its left. Click the menu bar quota source in the footer to cycle through Auto (Both when both platforms are available), Codex and Antigravity. The Used / Remaining setting is separate.
+Use the Codex / Antigravity control at the top right of the panel to switch platforms. The menu bar immediately shows quota bars for the selected platform. The last refresh time appears to the left of the switch. Use the Used / Remaining control in the footer to change what the bars measure.
 
 On the Antigravity page, choose **Add** in the footer. The app opens the official desktop account settings. It can remember the signed-in account, select a saved account in a supported chooser, or initiate Google's sign-in. If Accessibility access is missing, **Add** opens the Accessibility pane in System Settings. Allow codex-bar there, then return to the popup and choose **Add** again. Saved accounts appear in the quota panel. Select an email to view its quota, or choose **Switch** to sign into another account. On a single-account desktop, confirming a switch signs out and starts Google sign-in. The desktop, CLI and IDE can share the resulting login. [Google authentication](https://antigravity.google/docs/install/)
 

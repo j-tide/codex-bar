@@ -39,8 +39,7 @@ struct MenuBarView: View {
     @EnvironmentObject var appUpdater: AppUpdateService
     @ObservedObject var radar = CodexRadarService.shared
     @ObservedObject var antigravity = AntigravityStore.shared
-    @AppStorage("viewedUsagePlatform") private var platform: UsagePlatform = .codex
-    @AppStorage("quotaMenuSource") private var menuSource: MenuQuotaSource = .automatic
+    @AppStorage(UsagePlatform.selectionKey) private var platform: UsagePlatform = .codex
     @State private var chromeHeight: CGFloat = 108
     @State private var isRefreshing = false
     @State private var refreshingAntigravity = false
@@ -342,19 +341,6 @@ struct MenuBarView: View {
                     .buttonStyle(.borderless)
                     .focusable(false)
                     .help(quotaDisplay.amountHelpText)
-
-                    let bothAvailable = !store.accounts.isEmpty && antigravity.enabled
-                    Button { menuSource = menuSource.next } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "menubar.rectangle").font(.system(size: 11))
-                            Text(menuSource.label(bothAvailable: bothAvailable)).font(.system(size: 10, weight: .medium))
-                        }.fixedSize().frame(height: 18)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("quota-menu-source")
-                    .accessibilityLabel(L.zh ? "菜单栏额度来源" : "Menu bar quota source")
-                    .accessibilityValue(menuSource.label(bothAvailable: bothAvailable))
-                    .help((L.zh ? "下次显示：" : "Show next: ") + menuSource.next.label(bothAvailable: bothAvailable))
 
                     Button {
                         quotaDisplay.toggleStatusLights()

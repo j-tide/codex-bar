@@ -1,34 +1,41 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import codexAppBar
 
 @MainActor
 struct MenuQuotaPresentationTests {
-    @Test func sourceCyclesInOneClickAndPersistsSeparatelyFromPanelSelection() throws {
-        let domain = "tests.quota-cycle.\(UUID().uuidString)"
+    @Test func menuReadsThePersistedHeaderSelectionAfterEachSwitch() throws {
+        let domain = "tests.platform-selection.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
-        defaults.set(UsagePlatform.antigravity.rawValue, forKey: "viewedUsagePlatform")
-        var source = MenuQuotaSource.automatic
-        for next in [MenuQuotaSource.codex, .antigravity, .automatic] {
-            source = source.next
-            defaults.set(source.rawValue, forKey: "quotaMenuSource")
-            #expect(MenuQuotaSource(rawValue: defaults.string(forKey: "quotaMenuSource") ?? "") == next)
-            #expect(defaults.string(forKey: "viewedUsagePlatform") == "antigravity")
+        let header = AppStorage(wrappedValue: UsagePlatform.codex, UsagePlatform.selectionKey, store: defaults)
+        for platform in [UsagePlatform.antigravity, .codex] {
+            header.wrappedValue = platform
+            #expect(UsagePlatform.selected(in: defaults) == platform)
+            let reopened = try #require(UserDefaults(suiteName: domain))
+            #expect(UsagePlatform.selected(in: reopened) == platform)
         }
-        #expect(source.label(bothAvailable: true) != source.label(bothAvailable: false))
     }
-    @Test func automaticAndPinnedProviderModesAreIndependentOfPanelSelection() {
-        #expect(MenuQuotaSource.automatic.platforms(hasCodex: true, hasAntigravity: true) == [.codex,.antigravity])
-        #expect(MenuQuotaSource.automatic.platforms(hasCodex: false, hasAntigravity: true) == [.antigravity])
-        #expect(MenuQuotaSource.automatic.platforms(hasCodex: true, hasAntigravity: false) == [.codex])
-        #expect(MenuQuotaSource.antigravity.platforms(hasCodex: true, hasAntigravity: false) == [.antigravity])
+
+    @Test func oldMenuPinDoesNotOverrideTheHeaderOrItsDefault() throws {
+        let domain = "tests.legacy-menu-pin.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        defaults.set("antigravity", forKey: "quotaMenuSource")
+        #expect(UsagePlatform.selected(in: defaults) == .codex)
+        defaults.set("unknown-platform", forKey: UsagePlatform.selectionKey)
+        #expect(UsagePlatform.selected(in: defaults) == .codex)
+        defaults.set("antigravity", forKey: UsagePlatform.selectionKey)
+        defaults.set("codex", forKey: "quotaMenuSource")
+        #expect(UsagePlatform.selected(in: defaults) == .antigravity)
     }
+
     @Test func twoBarsReserveSpaceForMissingExtremeAndStalePercentages() {
         let samples: [Double?] = [nil, 0, 0.25, 83, 99.75, 100]
         let view = StatusQuotaBarsView(frame: .zero)
         let widths = samples.map { sample in
-            view.setRows([.init(prefix: "C", window: "5h", remainingPercent: sample, amount: .remaining, isStale: true),
+            view.setRows([.init(prefix: "A", window: "G·5h", remainingPercent: sample, amount: .remaining, isStale: true),
                           .init(prefix: "A", window: "G·7d", remainingPercent: nil, amount: .remaining)])
             return view.contentWidth
         }
@@ -37,9 +44,9 @@ struct MenuQuotaPresentationTests {
 
     @Test func twoBarsExposeTheirValuesToAccessibility() {
         let view = StatusQuotaBarsView(frame: NSRect(x: 0, y: 0, width: 110, height: 22))
-        view.setRows([.init(prefix: "C", window: "5h", remainingPercent: 38, amount: .remaining),
+        view.setRows([.init(prefix: "A", window: "G·5h", remainingPercent: 38, amount: .remaining),
                       .init(prefix: "A", window: "G·7d", remainingPercent: nil, amount: .remaining)])
-        #expect(view.accessibilityValue() as? String == "C 5h 38%, A G·7d —")
+        #expect(view.accessibilityValue() as? String == "A G·5h 38%, A G·7d —")
         view.setRows([])
         #expect(!view.isAccessibilityElement())
     }
@@ -47,7 +54,7 @@ struct MenuQuotaPresentationTests {
     @Test func nativeTracksAlignAndFillFromTheReadingWhenTheModeChanges() throws {
         let view = StatusQuotaBarsView(frame: NSRect(x: 0, y: 0, width: 115, height: 24))
         let full = MenuQuotaLine(prefix: "A", window: "G·7d", remainingPercent: 100, amount: .remaining)
-        let part = MenuQuotaLine(prefix: "C", window: "5h", remainingPercent: 25.5, amount: .remaining)
+        let part = MenuQuotaLine(prefix: "A", window: "G·5h", remainingPercent: 25.5, amount: .remaining)
         view.setRows([part, full])
         view.layoutSubtreeIfNeeded()
         let fills = try #require(view.layer?.sublayers?.filter { $0.name == "quota-fill" })
@@ -57,7 +64,7 @@ struct MenuQuotaPresentationTests {
         #expect(fills[0].position.x == fills[1].position.x && fills[0].position.y > fills[1].position.y)
         let color = fills[0].backgroundColor
 
-        view.setRows([.init(prefix: "C", window: "5h", remainingPercent: 25.5, amount: .used, isStale: true),
+        view.setRows([.init(prefix: "A", window: "G·5h", remainingPercent: 25.5, amount: .used, isStale: true),
                       .init(prefix: "A", window: "G·7d", remainingPercent: nil, amount: .used)])
         #expect(abs(fills[0].bounds.width / trackWidth - 0.745) < 0.001 && fills[0].backgroundColor == color)
         #expect(fills[0].opacity < 1 && fills[1].isHidden && fills[1].bounds.isEmpty)

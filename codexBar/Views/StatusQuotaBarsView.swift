@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-/// One native status-item renderer for single-window, dual-window and dual-platform quotas.
+/// Native status-item bars for the selected platform's quota windows.
 final class StatusQuotaBarsView: NSView {
     private struct Metrics {
         let gap: CGFloat
