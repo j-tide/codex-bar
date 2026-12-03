@@ -52,10 +52,6 @@ struct AccountPlanBadge {
 
 /// Small account pools show full quotas; larger pools keep backups compact.
 struct AccountRowView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.popupLiveUpdates) private var liveUpdates
-    @State private var quotaRevealed = false
-    private var quotaReveal: CGFloat { quotaRevealed || reduceMotion || !liveUpdates ? 1 : 0 }
     @EnvironmentObject var language: LanguageSettings
 
     let account: TokenAccount
@@ -91,7 +87,7 @@ struct AccountRowView: View {
                                delete: onDelete)
         } metadata: {
             subscriptionValidity
-        } details: {
+        } details: { quotaReveal in
             if shouldShowResetCreditsExpiration && !compactPool {
                 resetCreditsExpirationInfo
             }
@@ -146,13 +142,6 @@ struct AccountRowView: View {
                 }
             }
         }
-        .task {
-            guard liveUpdates, !reduceMotion else { return }
-            try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.7)) { quotaRevealed = true }
-        }
-        .onDisappear { quotaRevealed = false }
         .help(account.email)
     }
 
@@ -273,7 +262,11 @@ struct AccountRowView: View {
 }
 
 struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.popupReduceMotion) private var reduceMotion
+    @Environment(\.popupLiveUpdates) private var liveUpdates
+    @State private var quotaRevealed = false
+    private var quotaReveal: CGFloat { quotaRevealed || reduceMotion || !liveUpdates ? 1 : 0 }
+
     let title: String
     let email: String?
     let statusColor: Color
@@ -281,11 +274,12 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
     let inset: Bool
     let compact: Bool
     var plan: AccountPlanBadge?
+    var hasQuotaReadings = true
     var onToggleDetails: (() -> Void)? = nil
     @ViewBuilder var badges: () -> Badges
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var metadata: () -> Metadata
-    @ViewBuilder var details: () -> Details
+    @ViewBuilder var details: (CGFloat) -> Details
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -318,7 +312,7 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
             } else {
                 metadata()
             }
-            details()
+            details(quotaReveal)
         }
         .padding(.vertical, PopupSpacing.regular)
         .padding(.horizontal, inset ? 10 : 0)
@@ -333,6 +327,13 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: isActive)
         .accessibilityAddTraits(isActive ? .isSelected : [])
+        .task(id: hasQuotaReadings) {
+            guard liveUpdates, !reduceMotion, hasQuotaReadings, !quotaRevealed else { return }
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.7)) { quotaRevealed = true }
+        }
+        .onDisappear { quotaRevealed = false }
     }
 
     @ViewBuilder private func selectable<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -443,7 +444,7 @@ struct AccountQuotaColumn: View {
     let usedPercent: Double?
     let resetDescription: String
     let showReset: Bool
-    var reveal: CGFloat = 1
+    let reveal: CGFloat
 
     var body: some View {
         let displayPercent = usedPercent.map { quotaDisplay.amountMode.displayPercent(forUsedPercent: $0) }

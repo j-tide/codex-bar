@@ -66,7 +66,8 @@ struct AntigravityPanel: View {
         let compact = store.accounts.count >= 3
         let expanded = expandedID == account.id
         return AccountCard(title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
-                           inset: true, compact: compact, plan: plan, onToggleDetails: {
+                           inset: true, compact: compact, plan: plan,
+                           hasQuotaReadings: account.quota?.hasReadings == true, onToggleDetails: {
                                expandedID = expandedID == account.id ? nil : account.id
                            }) {
             EmptyView()
@@ -94,28 +95,28 @@ struct AntigravityPanel: View {
                 }
             }
             .font(.system(size: 9)).foregroundStyle(.secondary).fixedSize()
-        } details: {
-            quotaDetail(account, expanded: expanded)
+        } details: { quotaReveal in
+            quotaDetail(account, expanded: expanded, reveal: quotaReveal)
         }
         .help(account.email)
     }
 
-    @ViewBuilder private func quotaDetail(_ account: AntigravityAccount, expanded: Bool) -> some View {
+    @ViewBuilder private func quotaDetail(_ account: AntigravityAccount, expanded: Bool, reveal: CGFloat) -> some View {
         switch account.quota?.displayRows ?? .empty {
         case .groups(let groups):
             VStack(alignment: .leading, spacing: PopupSpacing.compact) {
-                ForEach(groups) { group in quotaGroup(group, expanded: expanded) }
+                ForEach(groups) { group in quotaGroup(group, expanded: expanded, reveal: reveal) }
             }
         case .models(let models):
             VStack(alignment: .leading, spacing: PopupSpacing.compact) {
-                ForEach(models) { model in quotaColumn(model.name, remaining: model.remaining) }
+                ForEach(models) { model in quotaColumn(model.name, remaining: model.remaining, reveal: reveal) }
             }
         case .empty:
-            quotaColumn(nil, remaining: nil)
+            quotaColumn(nil, remaining: nil, reveal: reveal)
         }
     }
 
-    private func quotaGroup(_ group: AntigravityQuota.Group, expanded: Bool) -> some View {
+    private func quotaGroup(_ group: AntigravityQuota.Group, expanded: Bool, reveal: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: PopupSpacing.compact) {
             if expanded {
                 HStack {
@@ -130,18 +131,19 @@ struct AntigravityPanel: View {
                 ForEach(group.displayBuckets) { bucket in
                     let label = expanded ? bucket.windowLabel : group.compactName + " " + bucket.windowLabel
                     quotaColumn(label, remaining: bucket.remaining, reset: bucket.resetDate,
-                                showReset: expanded || store.accounts.count < 3)
+                                showReset: expanded || store.accounts.count < 3, reveal: reveal)
                 }
             }
         }
     }
 
-    private func quotaColumn(_ label: String?, remaining: Double?, reset: Date? = nil, showReset: Bool = true) -> some View {
+    private func quotaColumn(_ label: String?, remaining: Double?, reset: Date? = nil, showReset: Bool = true,
+                             reveal: CGFloat) -> some View {
         let resetDescription = reset.map {
             $0.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()) + (L.zh ? " 重置" : " reset")
         } ?? ""
         return AccountQuotaColumn(label: label, usedPercent: remaining.map { 100 - $0 },
-                                  resetDescription: resetDescription, showReset: showReset && reset != nil)
+                                  resetDescription: resetDescription, showReset: showReset && reset != nil, reveal: reveal)
     }
 
     @ViewBuilder private var loginStatus: some View {
