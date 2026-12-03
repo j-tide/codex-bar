@@ -130,4 +130,15 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         if !limits.isEmpty && limits.allSatisfy({ $0.contains(0) }) { return .unavailable }
         return .partial
     }
+
+    var minimumRemaining: Double? {
+        switch displayRows {
+        case .groups(let groups):
+            return groups.flatMap(\.buckets).compactMap(\.remaining).min()
+        case .models(let models):
+            return models.compactMap(\.remaining).min()
+        case .empty:
+            return nil
+        }
+    }
 }
