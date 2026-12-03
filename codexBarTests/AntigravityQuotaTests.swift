@@ -101,4 +101,27 @@ struct AntigravityQuotaTests {
                                               pinnedGroup: "gemini", amount: .remaining, sourceUnavailable: false, desktopChecked: nil)
         #expect(menu.lines.map(\.window) == ["5h", "7d"])
     }
+
+    @Test func epochZeroResetTimeIsIgnoredAsNil() throws {
+        let epoch = AntigravityQuota.Bucket(id: "3p-5h", window: "5h", remainingFraction: 1.0, resetTime: "1970-01-01T00:00:00Z")
+        let ancient = AntigravityQuota.Bucket(id: "3p-7d", window: "weekly", remainingFraction: 1.0, resetTime: "1999-12-31T23:59:59Z")
+        let real = AntigravityQuota.Bucket(id: "gemini-5h", window: "5h", remainingFraction: 0.85, resetTime: "2026-12-03T14:42:00Z")
+
+        #expect(epoch.resetDate == nil)
+        #expect(ancient.resetDate == nil)
+        #expect(real.resetDate != nil)
+    }
+
+    @Test func formatResetDateFormatsSameDayAndCrossDayConcisely() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 10, minute: 0)))
+        let sameDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 14, minute: 42)))
+        let crossDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 6, minute: 20)))
+
+        #expect(AntigravityQuota.formatResetDate(sameDay, relativeTo: now, zh: true, calendar: calendar) == "14:42 重置")
+        #expect(AntigravityQuota.formatResetDate(sameDay, relativeTo: now, zh: false, calendar: calendar) == "Resets 14:42")
+        #expect(AntigravityQuota.formatResetDate(crossDay, relativeTo: now, zh: true, calendar: calendar) == "12/08 06:20 重置")
+        #expect(AntigravityQuota.formatResetDate(crossDay, relativeTo: now, zh: false, calendar: calendar) == "Resets 12/08 06:20")
+    }
 }

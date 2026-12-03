@@ -9,6 +9,7 @@ struct AntigravityPanel: View {
     @State private var expandedID: String?
     @State private var authorizationCode = ""
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
+    @EnvironmentObject private var quotaDisplay: QuotaDisplaySettings
     @Environment(\.popupLiveUpdates) private var liveUpdates
 
     var body: some View {
@@ -132,16 +133,18 @@ struct AntigravityPanel: View {
                 if status == .unread {
                     Text(L.zh ? "待读取" : "Not yet read")
                 } else if let sample = account.quota?.observedAt {
-                    let origin = isCached
-                        ? (L.zh ? "缓存" : "Cached") : (L.zh ? "上次读取" : "Last read")
-                    let day: Date.FormatStyle.DateStyle = Calendar.current.isDate(sample, inSameDayAs: date) ? .omitted : .numeric
-                    Text("\(origin) \(sample.formatted(date: day, time: .shortened))")
+                    let timeText = Self.formatSampleTime(sample, relativeTo: date)
+                    let text = isCached
+                        ? "\(quotaDisplay.amountMode.shortLabel) · \(L.zh ? "缓存" : "Cached") \(timeText)"
+                        : "\(quotaDisplay.amountMode.shortLabel) · \(timeText)"
+                    Text(text)
+                        .monospacedDigit()
                         .help(sample.formatted(date: .abbreviated, time: .standard))
                 } else {
-                    Text(L.zh ? "缓存" : "Cached")
+                    Text("\(quotaDisplay.amountMode.shortLabel) · \(L.zh ? "缓存" : "Cached")")
                 }
             }
-            .font(.system(size: 9)).foregroundStyle(.secondary).fixedSize()
+            .font(.system(size: 9.5)).foregroundStyle(.secondary).fixedSize()
         } details: { quotaReveal in
             if isExpired {
                 HStack(spacing: PopupSpacing.compact) {
@@ -154,54 +157,78 @@ struct AntigravityPanel: View {
                     Spacer()
                 }
             } else {
-                quotaDetail(account, expanded: expanded, reveal: quotaReveal)
+                quotaDetail(account, expanded: expanded, at: date, reveal: quotaReveal)
             }
         }
         .help(account.email)
     }
 
-    @ViewBuilder private func quotaDetail(_ account: AntigravityAccount, expanded: Bool, reveal: CGFloat) -> some View {
+    private static func formatSampleTime(_ sample: Date, relativeTo date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.month, .day, .hour, .minute], from: sample)
+        let timeText = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        if calendar.isDate(sample, inSameDayAs: date) {
+            return timeText
+        }
+        return String(format: "%02d/%02d %@", parts.month ?? 1, parts.day ?? 1, timeText)
+    }
+
+    @ViewBuilder private func quotaDetail(_ account: AntigravityAccount, expanded: Bool, at date: Date, reveal: CGFloat) -> some View {
         switch account.quota?.displayRows ?? .empty {
         case .groups(let groups):
-            VStack(alignment: .leading, spacing: PopupSpacing.compact) {
-                ForEach(groups) { group in quotaGroup(group, expanded: expanded, reveal: reveal) }
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                    if index > 0 {
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.07))
+                            .frame(height: 0.5)
+                    }
+                    quotaGroup(group, expanded: expanded, at: date, reveal: reveal)
+                }
             }
         case .models(let models):
             VStack(alignment: .leading, spacing: PopupSpacing.compact) {
-                ForEach(models) { model in quotaColumn(model.name, remaining: model.remaining, reveal: reveal) }
+                ForEach(models) { model in
+                    quotaColumn(model.name, remaining: model.remaining, includeModePrefix: false, at: date, reveal: reveal)
+                }
             }
         case .empty:
-            quotaColumn(nil, remaining: nil, reveal: reveal)
+            quotaColumn(nil, remaining: nil, at: date, reveal: reveal)
         }
     }
 
-    private func quotaGroup(_ group: AntigravityQuota.Group, expanded: Bool, reveal: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: PopupSpacing.compact) {
-            if expanded {
-                HStack {
-                    Text(group.displayName).font(.caption.weight(.medium))
-                    Spacer()
-                    Button { pinnedGroup = group.id } label: {
-                        Image(systemName: pinnedGroup == group.id ? "pin.fill" : "pin")
-                    }.buttonStyle(.borderless).help(L.zh ? "菜单栏关注此模型组" : "Pin this group in the menu bar")
+    private func quotaGroup(_ group: AntigravityQuota.Group, expanded: Bool, at date: Date, reveal: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: PopupSpacing.compact) {
+                Text(group.displayName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Button { pinnedGroup = group.id } label: {
+                    Image(systemName: pinnedGroup == group.id ? "pin.fill" : "pin")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(pinnedGroup == group.id ? PopupLayout.accent : Color.secondary.opacity(0.55))
                 }
+                .buttonStyle(.borderless)
+                .focusable(false)
+                .help(L.zh ? "菜单栏关注此模型组" : "Pin this group in the menu bar")
             }
             HStack(alignment: .top, spacing: PopupSpacing.regular) {
                 ForEach(group.displayBuckets) { bucket in
-                    let label = expanded ? bucket.windowLabel : group.compactName + " " + bucket.windowLabel
-                    quotaColumn(label, remaining: bucket.remaining, reset: bucket.resetDate,
-                                showReset: expanded || store.accounts.count < 3, reveal: reveal)
+                    quotaColumn(bucket.windowLabel, remaining: bucket.remaining, reset: bucket.resetDate,
+                                showReset: (expanded || store.accounts.count < 3) && bucket.resetDate != nil,
+                                includeModePrefix: false, at: date, reveal: reveal)
                 }
             }
         }
     }
 
     private func quotaColumn(_ label: String?, remaining: Double?, reset: Date? = nil, showReset: Bool = true,
-                             reveal: CGFloat) -> some View {
+                             includeModePrefix: Bool = true, at date: Date, reveal: CGFloat) -> some View {
         let resetDescription = reset.map {
-            $0.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()) + (L.zh ? " 重置" : " reset")
+            AntigravityQuota.formatResetDate($0, relativeTo: date, zh: L.zh)
         } ?? ""
-        return AccountQuotaColumn(label: label, usedPercent: remaining.map { 100 - $0 },
+        return AccountQuotaColumn(label: label, includeModePrefix: includeModePrefix,
+                                  usedPercent: remaining.map { 100 - $0 },
                                   resetDescription: resetDescription, showReset: showReset && reset != nil, reveal: reveal)
     }
 
