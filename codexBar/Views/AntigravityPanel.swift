@@ -173,11 +173,7 @@ struct AntigravityPanel: View {
             Text(issue).font(.caption2).foregroundStyle(.secondary)
         }
         if store.login.intent != nil {
-            HStack {
-                Button(L.zh ? "核对桌面" : "Check desktop") { Task { await store.checkDesktop(interactive: true) } }
-                    .buttonStyle(.borderless)
-                Button(L.cancel) { store.cancel() }.buttonStyle(.borderless)
-            }.font(.caption2)
+            Button(L.cancel) { store.cancel() }.buttonStyle(.borderless).font(.caption2)
         }
     }
 

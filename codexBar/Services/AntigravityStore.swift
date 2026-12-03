@@ -315,7 +315,7 @@ final class AntigravityStore: ObservableObject {
             }
             guard let self, generation == sequence, !Task.isCancelled, login.intent != nil else { return }
             login = .idle
-            desktopProblem = .message(L.zh ? "等待桌面登录超时，可在登录后点「核对桌面」。" : "Desktop sign-in timed out. Check the desktop after signing in.")
+            desktopProblem = .message(L.zh ? "等待 Antigravity 登录超时。完成登录后可点击面板右上角的刷新按钮。" : "Antigravity sign-in timed out. After signing in, use Refresh at the top right of the panel.")
         }
     }
 }

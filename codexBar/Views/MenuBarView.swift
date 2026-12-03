@@ -292,12 +292,6 @@ struct MenuBarView: View {
                         .accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
                         .help(L.zh ? "添加 Google 账号" : "Add Google account")
 
-                        if antigravity.login == .idle {
-                            Button { Task { await antigravity.refresh(force: true, openDesktop: true) } } label: {
-                                Label(L.zh ? "核对桌面" : "Check desktop", systemImage: "macwindow")
-                            }
-                        }
-
                         Button(action: importAntigravityAccounts) {
                             Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
                         }
@@ -651,10 +645,13 @@ struct MenuBarView: View {
             guard !refreshingAntigravity else { return }
             refreshingAntigravity = true
             defer { refreshingAntigravity = false }
-            async let quotas: Void = antigravity.refresh(force: true, discoverIfEmpty: true)
             async let scores: Void = GeminiRadarService.shared.refresh()
             TokenStatsService.antigravity.refresh()
-            _ = await (quotas, scores)
+            if case .waiting = antigravity.login {
+                await antigravity.checkDesktop(interactive: true)
+            }
+            await antigravity.refresh(force: true, discoverIfEmpty: true)
+            await scores
             return
         }
         let accountIDs = Set(store.accounts.map(\.id))
