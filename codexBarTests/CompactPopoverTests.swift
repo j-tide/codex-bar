@@ -109,8 +109,7 @@ final class CompactPopoverTests: XCTestCase {
         let view = StatusBarCapsuleView(frame: button.bounds)
         view.autoresizingMask = [.width, .height]
         button.addSubview(view)
-        let quota = StatusBarQuotaState(text: "7d 14%", fiveHourDisplayPercent: nil,
-            fiveHourUsedPercent: nil, weeklyDisplayPercent: 14, weeklyUsedPercent: 86)
+        let quota = [MenuQuotaLine(prefix: "", window: "7d", remainingPercent: 14, amount: .remaining)]
         let now = Date()
         let states: [TaskActivityState] = [.needsAttention, .running, .ready]
         button.postsFrameChangedNotifications = true
@@ -130,7 +129,7 @@ final class CompactPopoverTests: XCTestCase {
                         state: state, phase: .processing, projectName: "test", updatedAt: now, source: "Stop")
                 }
                 let snapshot = TaskCenterSnapshot(records: records, now: now)
-                view.update(in: item, iconName: "bolt.circle.fill", quotaState: quota,
+                view.update(in: item, iconName: "bolt.circle.fill", quotaRows: quota,
                     light: .running, snapshot: snapshot, showStatusLights: true)
 
                 // Check immediately: AppKit may capture the button before the
@@ -152,11 +151,11 @@ final class CompactPopoverTests: XCTestCase {
             }
         }
         NotificationCenter.default.removeObserver(observer)
-        view.update(in: item, iconName: "bolt.circle.fill", quotaState: quota,
+        view.update(in: item, iconName: "bolt.circle.fill", quotaRows: quota,
             light: .offline, snapshot: .empty, showStatusLights: false)
         let compactWidth = item.length
         item.length += 31
-        view.update(in: item, iconName: "bolt.circle.fill", quotaState: quota,
+        view.update(in: item, iconName: "bolt.circle.fill", quotaRows: quota,
             light: .offline, snapshot: .empty, showStatusLights: false)
         XCTAssertEqual(item.length, compactWidth, "Repair a stale native width even when the model is unchanged")
         XCTAssertEqual(view.bounds.width, compactWidth)
@@ -170,16 +169,15 @@ final class CompactPopoverTests: XCTestCase {
         let view = StatusBarCapsuleView(frame: button.bounds)
         view.autoresizingMask = [.width, .height]
         button.addSubview(view)
-        let quotaLabel = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusBarLabelView }.first)
+        let bars = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusQuotaBarsView }.first)
         let counts = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusTaskCountsView }.first)
         let countLabels = counts.subviews.compactMap { $0 as? StatusBarLabelView }
         XCTAssertEqual(countLabels.count, 3)
         let record = TaskActivityRecord(taskKey: "run", eventKey: "run", state: .running,
             phase: .processing, projectName: "test", updatedAt: Date(), source: "UserPromptSubmit")
-        let quota = StatusBarQuotaState(text: "7d 53%", fiveHourDisplayPercent: nil,
-            fiveHourUsedPercent: nil, weeklyDisplayPercent: 53, weeklyUsedPercent: 47)
+        let quota = [MenuQuotaLine(prefix: "", window: "7d", remainingPercent: 53, amount: .remaining)]
         for snapshot in [TaskCenterSnapshot.empty, TaskCenterSnapshot(records: [record])] {
-            view.update(in: item, iconName: "codexappbar", quotaState: quota,
+            view.update(in: item, iconName: "codexappbar", quotaRows: quota,
                 light: .running, snapshot: snapshot, showStatusLights: true)
             let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
@@ -189,7 +187,11 @@ final class CompactPopoverTests: XCTestCase {
 
             // Draw the real text views, including hidden labels, without waiting
             // for the system menu bar to request another snapshot.
-            for label in [quotaLabel] + countLabels {
+            bars.needsDisplay = false
+            bars.draw(bars.bounds)
+            bars.setRows(quota)
+            XCTAssertFalse(bars.needsDisplay, "An unchanged quota bar must not schedule another snapshot")
+            for label in countLabels {
                 let text = label.stringValue
                 let color = label.textColor
                 label.needsDisplay = false
