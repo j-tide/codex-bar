@@ -375,7 +375,7 @@ enum L {
     }
     static var codexResetWindowFallback: String { zh ? "速蹬窗口已开启" : "Speedrun window is open" }
     static var codexResetWindowSourceHelp: String { zh ? "打开官方证据" : "Open official source" }
-    static var radarScoreTitle: String { zh ? "雷达分" : "Radar Score" }
+    static var radarScoreTitle: String { zh ? "模型智商" : "Model IQ" }
     static var radarScoreExplanationTitle: String { zh ? "评分说明" : "About the score" }
     static var radarFourTasks: String { zh ? "四项评测" : "4 tasks" }
     static var radarTestWindow: String { zh ? "本轮测试" : "Test window" }
@@ -391,8 +391,8 @@ enum L {
         zh ? "部分档位成绩不完整 · 可刷新重试" : "Some results are incomplete · refresh to retry"
     }
     static var radarMatrixNotice: String {
-        zh ? "— 表示暂无完整成绩或不支持该档位；0 为有效分数。保留两位小数，悬停查看精确分数、覆盖题数和排名。"
-           : "— means incomplete grades or an unsupported effort; 0 is valid. Values show two decimals. Hover for precise scores, coverage and rank."
+        zh ? "— 表示不支持该档位；待测 表示尚未取得完整成绩；0 为有效分数。保留两位小数，悬停查看精确分数、覆盖题数和排名。"
+           : "— means unsupported effort; TBD means incomplete grades; 0 is valid. Values show two decimals. Hover for precise scores, coverage and rank."
     }
     static func radarGradedSelections(scored: Int, total: Int) -> String {
         zh ? "\(scored)/\(total) 个档位有成绩 · — 暂无评分" : "\(scored)/\(total) graded · — awaiting grades"
@@ -403,7 +403,7 @@ enum L {
     static var radarPublicSummary: String { zh ? "公开聚合成绩" : "Public scores" }
     static var radarScoreCached: String { zh ? "上次数据" : "Cached" }
     static var modelQualityTitle: String { zh ? "模型质量" : "Model Quality" }
-    static var modelQualityRefreshHelp: String { zh ? "刷新模型质量" : "Refresh model quality" }
+    static var modelQualityRefreshHelp: String { zh ? "刷新模型智商" : "Refresh Model IQ" }
     static var modelQualityOpenHelp: String { zh ? "打开 CodexRadar" : "Open CodexRadar" }
     static var modelQualityJustNow: String { zh ? "刚刚" : "Just now" }
     static func modelQualityMinutesAgo(_ minutes: Int) -> String {
@@ -449,12 +449,12 @@ enum L {
         rank: Int? = nil
     ) -> String {
         let prefix = rank.map { zh ? "第 \($0) 名，" : "No. \($0), " } ?? ""
-        guard let coverage else { return zh ? "\(prefix)\(model)，雷达分 \(score)" : "\(prefix)\(model), Radar score \(score)" }
+        guard let coverage else { return zh ? "\(prefix)\(model)，模型智商 \(score)" : "\(prefix)\(model), Model IQ \(score)" }
         return zh
-            ? "\(prefix)\(model)，雷达分 \(score)，覆盖 \(coverage) 题"
-            : "\(prefix)\(model), Radar score \(score), coverage \(coverage) tasks"
+            ? "\(prefix)\(model)，模型智商 \(score)，覆盖 \(coverage) 题"
+            : "\(prefix)\(model), Model IQ \(score), coverage \(coverage) tasks"
     }
 
     static var modelQualityReading: String { zh ? "正在读取 codexradar.com" : "Reading codexradar.com" }
-    static var modelQualityNoData: String { zh ? "暂无模型质量数据" : "No model quality data" }
+    static var modelQualityNoData: String { zh ? "暂无模型智商数据" : "No Model IQ data" }
 }

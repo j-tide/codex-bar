@@ -4,7 +4,7 @@ import XCTest
 @testable import codexAppBar
 
 final class CodexRadarPresentationTests: XCTestCase {
-    func testMatrixUsesFiveStandardEffortsAndStableFamilyOrder() {
+    func testMatrixUsesDynamicDescendingEffortsAndMeanScoreRowOrder() {
         let modelIQ = CodexRadarModelIQ(
             latest: entry(score: 120, model: "gpt-5.6-sol", effort: "medium"),
             comparisons: [
@@ -16,11 +16,11 @@ final class CodexRadarPresentationTests: XCTestCase {
 
         let matrix = CodexRadarPresentation.matrix(from: modelIQ)
 
-        XCTAssertEqual(matrix.columns.map(\.id), ["low", "medium", "high", "xhigh", "max"])
-        XCTAssertEqual(matrix.columns.map(\.label), ["low", "med", "high", "xh", "max"])
-        XCTAssertEqual(matrix.rows.map(\.displayName), ["GPT-5.6 Sol", "GPT-5.6 Terra", "GPT-5.6 Luna", "GPT-5.5"])
-        XCTAssertNil(matrix.rows[1].cell(for: "max"))
-        XCTAssertEqual(matrix.rows[1].cell(for: "high")?.score, 105)
+        XCTAssertEqual(matrix.columns.map(\.id), ["max", "high", "medium"])
+        XCTAssertEqual(matrix.columns.map(\.label), ["max", "high", "med"])
+        XCTAssertEqual(matrix.rows.map(\.displayName), ["GPT-5.6 Sol", "GPT-5.6 Luna", "GPT-5.6 Terra", "GPT-5.5"])
+        XCTAssertNil(matrix.rows[2].cell(for: "max"))
+        XCTAssertEqual(matrix.rows[2].cell(for: "high")?.score, 105)
     }
 
     func testLatestWinsWhenTheSameCellAlsoExistsInComparisons() {
@@ -92,7 +92,7 @@ final class CodexRadarPresentationTests: XCTestCase {
 
         let matrix = CodexRadarPresentation.matrix(from: modelIQ)
 
-        XCTAssertEqual(matrix.columns.map(\.id), ["low", "medium", "high", "xhigh", "max", "ultra"])
+        XCTAssertEqual(matrix.columns.map(\.id), ["ultra", "high"])
         XCTAssertEqual(matrix.rows.map(\.displayName), ["GPT-5.7", "GPT-5.5"])
         XCTAssertEqual(matrix.rows[0].cell(for: "ultra")?.score, 130)
     }
@@ -111,13 +111,13 @@ final class CodexRadarPresentationTests: XCTestCase {
         let matrix = CodexRadarPresentation.matrix(from: modelIQ)
 
         XCTAssertEqual(matrix.rows.map(\.displayName), [
-            "GPT-6 Sol", "GPT-6 Luna", "GPT-5.6 Sol", "GPT-5.6 Luna"
+            "GPT-6 Luna", "GPT-6 Sol", "GPT-5.6 Luna", "GPT-5.6 Sol"
         ])
         XCTAssertEqual(matrix.cells.count, 4)
-        XCTAssertEqual(matrix.rows[0].cell(for: "high")?.score, 110)
-        XCTAssertEqual(matrix.rows[1].cell(for: "max")?.score, 116)
-        XCTAssertEqual(matrix.rows[2].cell(for: "high")?.score, 97)
-        XCTAssertEqual(matrix.rows[3].cell(for: "max")?.score, 100)
+        XCTAssertEqual(matrix.rows[0].cell(for: "max")?.score, 116)
+        XCTAssertEqual(matrix.rows[1].cell(for: "high")?.score, 110)
+        XCTAssertEqual(matrix.rows[2].cell(for: "max")?.score, 100)
+        XCTAssertEqual(matrix.rows[3].cell(for: "high")?.score, 97)
     }
 
     func testMissingScoresKeepCatalogRowsAndEffortsWithoutEnteringRankings() {
@@ -137,6 +137,8 @@ final class CodexRadarPresentationTests: XCTestCase {
 
         XCTAssertEqual(matrix.rows.map(\.displayName), ["GPT-7-nova", "GPT-6.1 Sol"])
         XCTAssertTrue(matrix.columns.contains { $0.id == "adaptive" })
+        XCTAssertEqual(matrix.rows[0].supportedEfforts, Set(["adaptive"]))
+        XCTAssertEqual(matrix.rows[1].supportedEfforts, Set(["max"]))
         XCTAssertTrue(matrix.cells.isEmpty)
         XCTAssertNil(matrix.bestCellID)
     }
@@ -210,7 +212,7 @@ final class CodexRadarPresentationTests: XCTestCase {
         )
         let matrix = CodexRadarPresentation.matrix(from: modelIQ)
         XCTAssertEqual(matrix.rows.map(\.displayName), [
-            "GPT-6 Sol", "GPT-6 Luna", "GPT-5.6 Sol", "GPT-5.6 Terra", "GPT-5.6 Luna"
+            "GPT-6 Luna", "GPT-5.6 Luna", "GPT-6 Sol", "GPT-5.6 Sol", "GPT-5.6 Terra"
         ])
         let content = VStack(alignment: .leading, spacing: 8) {
             CodexRadarTableView(matrix: matrix)

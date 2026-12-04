@@ -24,10 +24,44 @@ struct GeminiRadarTests {
 
     @MainActor @Test func matrixPreservesNewColumnsAndRanksOnlyScoredCells() throws {
         let matrix = try GeminiRadarRound.decode(Self.sample).matrix
-        #expect(matrix.columns.map(\.id) == ["medium", "new", "low"])
+        #expect(matrix.columns.map(\.id) == ["medium", "low", "new"])
+        #expect(matrix.rows.map(\.displayName) == ["Gemini 4 Carbon", "Gemini 4 Argon"])
+        #expect(matrix.rows[1].supportedEfforts == Set(["new", "low"]))
         #expect(matrix.rows[1].cell(for: "new") == nil)
         #expect(matrix.rows[1].cell(for: "low")?.score == 0)
         #expect(matrix.rankedCellIDs == ["carbon-medium", "argon-low"])
+    }
+
+    @MainActor @Test func officialBoardFiltersExcludedLegacyModelAndSortsByMeanDescending() throws {
+        let payload = Data(#"""
+        {
+          "schema": 1,
+          "round": { "id": "official-order", "score_max": 150, "published_at": "2026-12-03T16:19:47Z" },
+          "models": [
+            { "id": "gemini-4-hydrogen", "name": "Gemini 4 Hydrogen", "variants": [
+              { "id": "h-low", "effort": "low", "score": 92.1 },
+              { "id": "h-high", "effort": "high", "score": 131.175 },
+              { "id": "h-xhigh", "effort": "xhigh", "score": 137.175 }
+            ]},
+            { "id": "gemini-4-carbon", "name": "Gemini 4 Carbon", "variants": [
+              { "id": "c-low", "effort": "low", "score": 134.8125 },
+              { "id": "c-high", "effort": "high", "score": 131.175 }
+            ]},
+            { "id": "gemini-4-argon", "name": "Gemini 4 Argon", "variants": [
+              { "id": "a-low", "effort": "low", "score": null }
+            ]},
+            { "id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "variants": [
+              { "id": "f-low", "effort": "low", "score": null }
+            ]}
+          ]
+        }
+        """#.utf8)
+        let round = try GeminiRadarRound.decode(payload)
+        let matrix = round.matrix
+        #expect(round.officialBoardModels.map(\.id) == ["gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon"])
+        #expect(matrix.columns.map(\.id) == ["xhigh", "high", "low"])
+        #expect(matrix.columns.map(\.label) == ["xh", "high", "low"])
+        #expect(matrix.rows.map(\.displayName) == ["Gemini 4 Carbon", "Gemini 4 Hydrogen", "Gemini 4 Argon"])
     }
 
     @MainActor @Test func keepsLastGoodRoundWhenSourceChangesOrGoesOffline() async throws {

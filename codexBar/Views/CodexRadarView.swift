@@ -267,7 +267,7 @@ struct CodexRadarTableView: View {
                                 .lineLimit(1).minimumScaleFactor(0.72)
                         }
                         .frame(width: modelWidth, alignment: .leading)
-                        .help(row.displayName)
+                        .help(rowHelp(for: row))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(row.displayName)
                         ForEach(matrix.columns) { column in
@@ -309,11 +309,23 @@ struct CodexRadarTableView: View {
                 .accessibilityLabel(L.modelQualityCellAccessibility(
                     model: cell.displayName, score: MetricFormat.score.text(cell.score),
                     coverage: cell.coverageText, rank: rank))
+            } else if row.supportedEfforts.contains(effort) {
+                Text(L.zh ? "待测" : "TBD")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .help(L.zh ? "\(row.displayName) \(effort)：待测试" : "\(row.displayName) \(effort): not tested")
             } else {
                 Text("—").font(.system(size: 11)).foregroundStyle(.tertiary)
-                    .help(L.zh ? "\(row.displayName) \(effort)：暂无有效判分" : "\(row.displayName) \(effort): no valid grade")
+                    .help(L.zh ? "\(row.displayName) \(effort)：不支持此档位" : "\(row.displayName) \(effort): unsupported effort")
             }
         }
+    }
+
+    private func rowHelp(for row: CodexRadarMatrixRow) -> String {
+        guard let average = row.averageScore else {
+            return "\(row.displayName) · \(L.zh ? "待测试" : "Not tested")"
+        }
+        return "\(row.displayName) · \(L.zh ? "各档均分" : "Mean") \(MetricFormat.score.text(average))"
     }
 
     private func rankColor(_ rank: Int?) -> Color {

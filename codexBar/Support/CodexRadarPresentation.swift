@@ -110,6 +110,27 @@ struct CodexRadarMatrixRow: Identifiable {
     let displayName: String
     let family: CodexRadarModelFamily
     let cellsByEffort: [String: CodexRadarMatrixCell]
+    let supportedEfforts: Set<String>
+
+    init(
+        id: String,
+        displayName: String,
+        family: CodexRadarModelFamily,
+        cellsByEffort: [String: CodexRadarMatrixCell],
+        supportedEfforts: Set<String> = []
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.family = family
+        self.cellsByEffort = cellsByEffort
+        self.supportedEfforts = supportedEfforts
+    }
+
+    var averageScore: Double? {
+        let values = cellsByEffort.values.map(\.score)
+        guard !values.isEmpty else { return nil }
+        return values.reduce(0, +) / Double(values.count)
+    }
 
     func cell(for effort: String) -> CodexRadarMatrixCell? {
         cellsByEffort[effort]
@@ -148,10 +169,12 @@ struct CodexRadarMatrix {
 }
 
 enum CodexRadarPresentation {
-    static let standardEfforts = ["low", "medium", "high", "xhigh", "max"]
+    static let descendingEfforts = ["ultra", "max", "xhigh", "high", "medium", "low", "minimal", "off"]
+    static let standardEfforts = descendingEfforts
     private static let rankingEfforts = ["ultra", "max", "xhigh", "high", "medium", "low", "off"]
 
     private static let effortLabels: [String: String] = [
+        "ultra": "ultra",
         "max": "max",
         "xhigh": "xh",
         "high": "high",
@@ -163,21 +186,52 @@ enum CodexRadarPresentation {
         uniqueKeysWithValues: rankingEfforts.enumerated().map { ($0.element, $0.offset) }
     )
 
+    static func effortLabel(for effort: String) -> String {
+        effortLabels[effort.lowercased()] ?? effort
+    }
+
+    static func orderedColumns(for efforts: some Sequence<String>) -> [CodexRadarMatrixColumn] {
+        var uniqueEfforts: [String] = []
+        for effort in efforts where !uniqueEfforts.contains(effort) {
+            uniqueEfforts.append(effort)
+        }
+        let knownOrder = Dictionary(uniqueKeysWithValues: descendingEfforts.enumerated().map { ($0.element, $0.offset) })
+        let sorted = uniqueEfforts.enumerated().sorted { lhs, rhs in
+            let leftRank = knownOrder[lhs.element.lowercased()]
+            let rightRank = knownOrder[rhs.element.lowercased()]
+            switch (leftRank, rightRank) {
+            case let (l?, r?): return l < r
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil): return lhs.offset < rhs.offset
+            }
+        }
+        return sorted.enumerated().map { index, item in
+            CodexRadarMatrixColumn(
+                id: item.element,
+                label: effortLabel(for: item.element),
+                sortOrder: index
+            )
+        }
+    }
+
     static func matrix(from modelIQ: CodexRadarModelIQ?) -> CodexRadarMatrix {
         guard let modelIQ else {
-            return CodexRadarMatrix(columns: standardColumns, rows: [], rankedCellIDs: [])
+            return CodexRadarMatrix(columns: [], rows: [], rankedCellIDs: [])
         }
 
         var cellsByID: [String: CodexRadarMatrixCell] = [:]
         var rowMetadata: [String: (name: String, family: CodexRadarModelFamily)] = [:]
-        var efforts = Set<String>()
+        var supportedEffortsByRow: [String: Set<String>] = [:]
+        var efforts: [String] = []
 
         func include(sourceID: String, entry: CodexRadarModelIQEntry?, model: String?, effort: String?, label: String?, overwrite: Bool = false) {
             let normalizedEffort = normalizeEffort(effort ?? effortFromLabel(label)) ?? "default"
             let family = CodexRadarModelFamily.resolve(model: model, label: label, id: sourceID)
             let identity = rowIdentity(model: model, label: label, effort: normalizedEffort, family: family)
             rowMetadata[identity.id] = (identity.name, family)
-            efforts.insert(normalizedEffort)
+            supportedEffortsByRow[identity.id, default: []].insert(normalizedEffort)
+            if !efforts.contains(normalizedEffort) { efforts.append(normalizedEffort) }
             guard let entry, let cell = makeCell(sourceID: sourceID, entry: entry, model: model, effort: normalizedEffort, label: label) else { return }
             if overwrite || cellsByID[cell.id] == nil { cellsByID[cell.id] = cell }
         }
@@ -196,16 +250,7 @@ enum CodexRadarPresentation {
             include(sourceID: "latest", entry: latest, model: latest.model, effort: latest.reasoningEffort, label: nil, overwrite: true)
         }
 
-        let extraEfforts = efforts
-            .subtracting(standardEfforts)
-            .sorted()
-        let columns = standardColumns + extraEfforts.enumerated().map { index, effort in
-            CodexRadarMatrixColumn(
-                id: effort,
-                label: effort,
-                sortOrder: standardEfforts.count + index
-            )
-        }
+        let columns = orderedColumns(for: efforts)
 
         let groupedRows = Dictionary(grouping: cellsByID.values, by: \.rowID)
         let rows = rowMetadata.map { id, metadata in
@@ -214,7 +259,8 @@ enum CodexRadarPresentation {
                 id: id,
                 displayName: metadata.name,
                 family: metadata.family,
-                cellsByEffort: Dictionary(uniqueKeysWithValues: cells.map { ($0.effort, $0) })
+                cellsByEffort: Dictionary(uniqueKeysWithValues: cells.map { ($0.effort, $0) }),
+                supportedEfforts: supportedEffortsByRow[id] ?? []
             )
         }
         .sorted(by: rowOrderedBefore)
@@ -246,16 +292,6 @@ enum CodexRadarPresentation {
                      : "Ranks use unrounded scores; the table shows two decimal places.")
         lines.append(L.radarOriginalScoreMethod)
         return lines.joined(separator: "\n")
-    }
-
-    private static var standardColumns: [CodexRadarMatrixColumn] {
-        standardEfforts.enumerated().map { index, effort in
-            CodexRadarMatrixColumn(
-                id: effort,
-                label: effortLabels[effort] ?? effort,
-                sortOrder: index
-            )
-        }
     }
 
     private static func makeCell(
@@ -349,6 +385,16 @@ enum CodexRadarPresentation {
         _ lhs: CodexRadarMatrixRow,
         _ rhs: CodexRadarMatrixRow
     ) -> Bool {
+        switch (lhs.averageScore, rhs.averageScore) {
+        case let (l?, r?) where abs(l - r) > 0.000001:
+            return l > r
+        case (_?, nil):
+            return true
+        case (nil, _?):
+            return false
+        default:
+            break
+        }
         let leftVersion = lhs.displayName.split(separator: " ").first.map(String.init) ?? ""
         let rightVersion = rhs.displayName.split(separator: " ").first.map(String.init) ?? ""
         let leftIsGPT = leftVersion.hasPrefix("GPT-")
