@@ -21,29 +21,7 @@ struct AntigravitySwitchTests {
         #expect(store.verified == nil)
     }
 
-    @Test func oauthConfigurationPromptValidatesAndPersistsCredentials() throws {
-        var saved: AntigravityOAuthConfig?
-        let cancelled = AntigravitySwitchPrompt.promptOAuthConfiguration(
-            current: AntigravityOAuthConfig(clientId: "client-1", clientSecret: "secret-1"),
-            present: { _ in .alertSecondButtonReturn },
-            save: { saved = $0 }
-        )
-        #expect(!cancelled && saved == nil)
-
-        let confirmed = AntigravitySwitchPrompt.promptOAuthConfiguration(
-            current: AntigravityOAuthConfig(clientId: " client-1 ", clientSecret: " secret-1 "),
-            present: { _ in .alertFirstButtonReturn },
-            save: { saved = $0 }
-        )
-        #expect(confirmed && saved == AntigravityOAuthConfig(clientId: "client-1", clientSecret: "secret-1"))
-
-        let rejectedEmpty = AntigravitySwitchPrompt.promptOAuthConfiguration(
-            current: AntigravityOAuthConfig(clientId: " ", clientSecret: "secret-1"),
-            present: { _ in .alertFirstButtonReturn },
-            save: { saved = $0 }
-        )
-        #expect(!rejectedEmpty)
-
+    @Test func unconfiguredOAuthFallsBackToNativeSwitchGuidanceAndPersistsCustomConfig() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("oauth.json")
@@ -53,6 +31,26 @@ struct AntigravitySwitchTests {
         )
         let loaded = AntigravityOAuthConfigStore.load(file: file, environment: [:])
         #expect(loaded == AntigravityOAuthConfig(clientId: "client-123", clientSecret: "secret-456"))
+
+        let beta = try #require(AntigravityLoginIdentity("beta@example.test"))
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(beta, at: .now)
+        let unconfiguredStore = AntigravityStore(
+            library: library,
+            desktop: TestAntigravityDesktop(.unavailable),
+            oauthConfig: { nil }
+        )
+        #expect(!unconfiguredStore.hasOAuthConfiguration)
+        await unconfiguredStore.refreshAccount(beta)
+        #expect(unconfiguredStore.quotaProblem?.contains("切换") == true || unconfiguredStore.quotaProblem?.contains("Switch") == true)
+        #expect(unconfiguredStore.quotaProblem?.contains("Client ID") != true)
+
+        let configuredStore = AntigravityStore(
+            library: library,
+            desktop: TestAntigravityDesktop(.unavailable),
+            oauthConfig: { loaded }
+        )
+        #expect(configuredStore.hasOAuthConfiguration)
     }
 
     @Test func aSwitchUsesOnlyTheConfirmedTarget() throws {

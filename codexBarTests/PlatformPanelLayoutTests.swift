@@ -66,6 +66,27 @@ struct PlatformPanelLayoutTests {
         let bothGroups = try AntigravityNativeQuota.statusLine(
             Data(#"{"email":"test@example.test","quota":{"gemini-5h":{"remaining_fraction":0.63},"gemini-weekly":{"remaining_fraction":0.75},"3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":0.19}}}"#.utf8),
             sampled: .now).quota
+        let twoAccountPool = AntigravityAccountLibrary(file: nil)
+        let twoA = try #require(AntigravityLoginIdentity("first@example.test"))
+        let twoB = try #require(AntigravityLoginIdentity("second@example.test"))
+        try twoAccountPool.remember(twoA, at: .now)
+        try twoAccountPool.remember(twoB, at: .now)
+        try twoAccountPool.setQuota(bothGroups, for: twoA)
+        try twoAccountPool.setQuota(bothGroups, for: twoB)
+        let twoStore = AntigravityStore(library: twoAccountPool, desktop: TestAntigravityDesktop(.signedIn(twoA)))
+        await twoStore.checkDesktop(interactive: false)
+        let constrainedHeight = NSHostingView(
+            rootView: content(antigravity: twoStore).environment(\.popupAvailableHeight, 620)
+        ).fittingSize.height
+        #expect(constrainedHeight <= 620)
+        let panelFit = NSHostingView(
+            rootView: AntigravityPanel(store: twoStore)
+                .environmentObject(LanguageSettings.shared)
+                .environmentObject(QuotaDisplaySettings.shared)
+                .frame(width: PopupLayout.columnWidth, height: 280)
+        ).fittingSize.height
+        #expect(abs(panelFit - 280) <= 1)
+
         var threeAccountHeights: [CGFloat] = []
         for count in [3, 12] {
             let pool = AntigravityAccountLibrary(file: nil)
@@ -81,6 +102,45 @@ struct PlatformPanelLayoutTests {
             #expect(heights[0] <= 660 && heights[1] <= 900)
             if count == 3 { threeAccountHeights = heights }
             else { #expect(heights == threeAccountHeights) }
+        }
+    }
+
+    @Test func compactBackupRowsAndThreeToFourAccountsFitWithoutClipping() async throws {
+        let bothGroups = try AntigravityNativeQuota.statusLine(
+            Data(#"{"email":"test@example.test","quota":{"gemini-5h":{"remaining_fraction":0.84},"gemini-weekly":{"remaining_fraction":0.52},"3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":0.99}}}"#.utf8),
+            sampled: .now).quota
+        let groups = bothGroups.groups ?? []
+        let gemini = try #require(groups.first { $0.id == "gemini" })
+        let claude = try #require(groups.first { $0.id == "3p" })
+
+        let geminiRemaining = AntigravityPanel.compactGroupSummary(for: gemini, amountMode: .remaining)
+        #expect(geminiRemaining.label == "G")
+        #expect(geminiRemaining.percentText == "52%")
+        let geminiUsed = AntigravityPanel.compactGroupSummary(for: gemini, amountMode: .used)
+        #expect(geminiUsed.percentText == "48%")
+
+        let claudeRemaining = AntigravityPanel.compactGroupSummary(for: claude, amountMode: .remaining)
+        #expect(claudeRemaining.label == "C")
+        #expect(claudeRemaining.percentText == "99%")
+
+        for count in [3, 4] {
+            let pool = AntigravityAccountLibrary(file: nil)
+            let active = try #require(AntigravityLoginIdentity("active@example.test"))
+            for i in 0..<count {
+                let id = i == 0 ? active : try #require(AntigravityLoginIdentity("backup\(i)@example.test"))
+                try pool.remember(id, at: .now)
+                try pool.setQuota(bothGroups, for: id)
+            }
+            let store = AntigravityStore(library: pool, desktop: TestAntigravityDesktop(.signedIn(active)))
+            await store.checkDesktop(interactive: false)
+            let fit = NSHostingView(
+                rootView: AntigravityPanel(store: store)
+                    .environmentObject(LanguageSettings.shared)
+                    .environmentObject(QuotaDisplaySettings.shared)
+                    .frame(width: PopupLayout.columnWidth, height: 250)
+            ).fittingSize
+            #expect(abs(fit.width - PopupLayout.columnWidth) <= 1)
+            #expect(abs(fit.height - 250) <= 1)
         }
     }
 }

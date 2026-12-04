@@ -78,4 +78,30 @@ struct AntigravityStoreTests {
         await attempt.value
         #expect(store.login == .idle && store.currentAccount == nil && store.accounts.isEmpty)
     }
+
+    @Test func authorizationCodeCanBeSubmittedDuringBrowserWaitAndReturnsSubmissionOutcome() async throws {
+        let id = try #require(AntigravityLoginIdentity("browser@example.test"))
+        let desktop = TestAntigravityDesktop(.signedOut)
+        let store = AntigravityStore(library: .init(file: nil), desktop: desktop, pollInterval: .seconds(120))
+
+        await store.begin(.add)
+        #expect(store.login == .waiting(.add, .browser))
+
+        // Invalid submission while desktop hasn't shown code field fails cleanly and keeps waiting.
+        let rejected = await store.submitAuthorizationCode("bad-code")
+        #expect(!rejected)
+        #expect(store.login == .waiting(.add, .browser))
+        #expect(store.problem != nil)
+
+        // Once the desktop shows the code input, submitting directly from .browser succeeds without waiting for poll.
+        await desktop.show(.authorizationCode)
+        let accepted = await store.submitAuthorizationCode("  isolation-fixture  ")
+        #expect(accepted)
+        #expect(await desktop.submittedCodes == 1)
+        #expect(store.problem == nil)
+
+        await desktop.show(.signedIn(id))
+        await store.checkDesktop(interactive: false)
+        #expect(store.currentAccount?.identity == id && store.login == .idle)
+    }
 }

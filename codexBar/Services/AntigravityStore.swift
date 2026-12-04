@@ -110,6 +110,8 @@ final class AntigravityStore: ObservableObject {
         }
     }
 
+    var hasOAuthConfiguration: Bool { oauthConfig() != nil }
+
     func hasCredentials(for identity: AntigravityLoginIdentity) -> Bool {
         library.hasCredentials(for: identity)
     }
@@ -233,20 +235,32 @@ final class AntigravityStore: ObservableObject {
         } catch { if generation == sequence { desktopProblem = DesktopProblem(error) } }
     }
 
-    func submitAuthorizationCode(_ input: String) async {
-        guard case .waiting(let intent, .authorizationCode) = login, !sendingCode else { return }
+    @discardableResult
+    func submitAuthorizationCode(_ input: String) async -> Bool {
+        guard case .waiting(let intent, let step) = login,
+              step == .authorizationCode || step == .browser || step == .needsDesktop,
+              !sendingCode else { return false }
         let code = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty, code.utf8.count <= 4096, code.rangeOfCharacter(from: .controlCharacters) == nil else { return }
+        guard !code.isEmpty, code.utf8.count <= 4096, code.rangeOfCharacter(from: .controlCharacters) == nil else { return false }
         let sequence = generation
         sendingCode = true
         defer { if sequence == generation { sendingCode = false } }
         do {
             try await desktop.submitAuthorizationCode(code)
-            guard sequence == generation, login.intent == intent else { return }
+            guard sequence == generation, login.intent == intent else { return false }
+            desktopProblem = nil
             login = .waiting(intent, .selected)
             await checkDesktop(interactive: false)
+            return true
         } catch {
-            if sequence == generation { desktopProblem = .message(L.zh ? "未能在原登录窗口提交授权码，请在官方窗口中填写。" : "Enter the code in the original sign-in window to complete authorization.") }
+            if sequence == generation {
+                desktopProblem = .message(
+                    L.zh
+                        ? "未检测到官方授权码输入框，请点击「切回 Antigravity 窗口」在原窗口粘贴。"
+                        : "Could not find the authorization code input. Click 'Open Antigravity window' to paste it in the official window."
+                )
+            }
+            return false
         }
     }
 
@@ -297,9 +311,15 @@ final class AntigravityStore: ObservableObject {
             await refresh(force: true, desktopMode: .open, expectedAccount: identity)
             return
         }
-        quotaProblem = L.zh
-            ? "该账号尚未保存本地登录凭证，请点击「重新授权」或「切换」后再刷新。"
-            : "This account has no local sign-in credentials yet. Reauthorize or switch to it to refresh."
+        if hasOAuthConfiguration {
+            quotaProblem = L.zh
+                ? "该账号尚未保存本地登录凭证，请点击「重新授权」或「切换」后再刷新。"
+                : "This account has no local sign-in credentials yet. Reauthorize or switch to it to refresh."
+        } else {
+            quotaProblem = L.zh
+                ? "请先点击「切换」在 Antigravity 中登录该账号后再刷新额度。"
+                : "Switch to this account in Antigravity before refreshing its quota."
+        }
     }
 
     @discardableResult
