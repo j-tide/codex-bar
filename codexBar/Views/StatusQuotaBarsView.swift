@@ -103,31 +103,61 @@ final class StatusQuotaBarsView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        if rows.count == 1, let row = rows.first, row.label.isEmpty, row.displayPercent == nil {
+            let pillHeight: CGFloat = 15
+            let pillRect = CGRect(
+                x: bounds.minX + 1,
+                y: bounds.midY - pillHeight / 2,
+                width: max(0, bounds.width - 2),
+                height: pillHeight
+            )
+            let pill = NSBezierPath(roundedRect: pillRect, xRadius: pillHeight / 2, yRadius: pillHeight / 2)
+            NSColor.labelColor.withAlphaComponent(0.08).setFill()
+            pill.fill()
+            NSColor.labelColor.withAlphaComponent(0.18).setStroke()
+            pill.lineWidth = 0.75
+            pill.stroke()
+
+            let text = (L.zh ? "暂无额度" : "No quota") as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 10, weight: .medium),
+                .foregroundColor: NSColor.labelColor.withAlphaComponent(0.68)
+            ]
+            let size = text.size(withAttributes: attrs)
+            text.draw(
+                at: NSPoint(x: pillRect.midX - size.width / 2, y: pillRect.midY - size.height / 2),
+                withAttributes: attrs
+            )
+            return
+        }
+
         let labelAttributes: [NSAttributedString.Key: Any] = [.font: metrics.labelFont, .foregroundColor: NSColor.labelColor.withAlphaComponent(0.86)]
-        let valueAttributes: [NSAttributedString.Key: Any] = [.font: metrics.valueFont, .foregroundColor: NSColor.labelColor]
         for (index, row) in rows.enumerated() {
             let rect = track(at: index)
             let label = row.label as NSString
             let value = row.value as NSString
+            let valueColor = row.displayPercent == nil ? NSColor.labelColor.withAlphaComponent(0.55) : NSColor.labelColor
+            let valueAttributes: [NSAttributedString.Key: Any] = [.font: metrics.valueFont, .foregroundColor: valueColor]
             let size = value.size(withAttributes: valueAttributes)
             if !row.label.isEmpty {
                 label.draw(at: NSPoint(x: bounds.minX, y: rect.midY - label.size(withAttributes: labelAttributes).height / 2),
                            withAttributes: labelAttributes)
             }
-            value.draw(at: NSPoint(x: rect.maxX + metrics.gap + metrics.valueWidth - size.width, y: rect.midY - size.height / 2),
+            let valueX = row.displayPercent == nil
+                ? rect.maxX + metrics.gap + (metrics.valueWidth - size.width) / 2
+                : rect.maxX + metrics.gap + metrics.valueWidth - size.width
+            value.draw(at: NSPoint(x: valueX, y: rect.midY - size.height / 2),
                        withAttributes: valueAttributes)
+            let trackPath = NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
             if row.displayPercent == nil {
-                let dash = NSBezierPath()
-                dash.move(to: NSPoint(x: rect.minX + 1, y: rect.midY))
-                dash.line(to: NSPoint(x: rect.maxX - 1, y: rect.midY))
-                dash.setLineDash([2, 3], count: 2, phase: 0)
-                dash.lineWidth = 2
-                dash.lineCapStyle = .round
-                NSColor.labelColor.withAlphaComponent(0.38).setStroke()
-                dash.stroke()
+                NSColor.labelColor.withAlphaComponent(0.13).setFill()
+                trackPath.fill()
+                NSColor.labelColor.withAlphaComponent(0.22).setStroke()
+                trackPath.lineWidth = 0.5
+                trackPath.stroke()
             } else {
                 NSColor.labelColor.withAlphaComponent(0.22).setFill()
-                NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+                trackPath.fill()
             }
         }
     }
