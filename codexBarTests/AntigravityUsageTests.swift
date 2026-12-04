@@ -62,4 +62,46 @@ struct AntigravityUsageTests {
         #expect(try read().dailyTokens == ["2026-12-01": 9, "2026-12-02": 15])
         #expect(try read().stat.threadCount == 1)
     }
+
+    @Test func persistsIncrementalCacheAcrossColdStarts() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+        let today = try Date("2026-12-01T16:00:00Z", strategy: .iso8601)
+        let cacheURL = root.appendingPathComponent("cache/antigravity-usage-v1.json")
+        let logs = root.appendingPathComponent("brain/session/.system_generated/logs")
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let file = logs.appendingPathComponent("transcript.jsonl")
+        let step1 = Self.line(step: 1, at: "2026-12-01T17:00:00Z", fields: #""input_tokens":10,"output_tokens":5"#) + Data([10])
+        try step1.write(to: file)
+
+        let firstReader = AntigravityUsageIndex(cacheURL: cacheURL)
+        let firstSnapshot = try #require(firstReader.snapshot(
+            root: root.appendingPathComponent("brain"),
+            statSince: today,
+            dailySince: today.addingTimeInterval(-86400),
+            now: today.addingTimeInterval(7200),
+            calendar: calendar
+        ))
+        #expect(firstSnapshot.stat.totalTokens == 15)
+        #expect(FileManager.default.fileExists(atPath: cacheURL.path))
+
+        let step2 = Self.line(step: 2, at: "2026-12-01T17:05:00Z", fields: #""input_tokens":20,"output_tokens":5"#) + Data([10])
+        let append = try FileHandle(forWritingTo: file)
+        try append.seekToEnd()
+        try append.write(contentsOf: step2)
+        try append.close()
+
+        let coldStartReader = AntigravityUsageIndex(cacheURL: cacheURL)
+        let reloaded = try #require(coldStartReader.snapshot(
+            root: root.appendingPathComponent("brain"),
+            statSince: today,
+            dailySince: today.addingTimeInterval(-86400),
+            now: today.addingTimeInterval(7200),
+            calendar: calendar
+        ))
+        #expect(reloaded.stat.totalTokens == 40)
+        #expect(reloaded.dailyTokens == ["2026-12-02": 40])
+    }
 }
