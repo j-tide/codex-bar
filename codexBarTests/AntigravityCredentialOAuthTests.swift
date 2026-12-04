@@ -35,6 +35,46 @@ struct AntigravityCredentialOAuthTests {
         #expect(reloaded.hasCredentials(for: beta))
     }
 
+    @Test func importingAntigravityToolsExportsSupportsArraySingleTokenAndCamelCase() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let accountsFile = folder.appendingPathComponent("antigravity-accounts.json")
+        let credentialsFile = folder.appendingPathComponent("antigravity-credentials.json")
+        let library = AntigravityAccountLibrary(file: accountsFile)
+
+        // 1. Antigravity Tools array export: [{"email": ..., "refresh_token": ...}]
+        let arrayExport = Data(#"[{"email":"one@example.test","refresh_token":"1//dummy-refresh-1"},{"email":"two@example.test","refresh_token":"1//dummy-refresh-2"}]"#.utf8)
+        #expect(try library.importAccounts(arrayExport, at: Date(timeIntervalSince1970: 2000)) == 2)
+
+        // 2. Single-account Antigravity Tools object with nested `token` and Unix expiry_timestamp
+        let singleExport = Data(#"{"email":"three@example.test","token":{"refresh_token":"1//dummy-refresh-3","access_token":"ya29.dummy-3","project_id":"proj-3","expiry_timestamp":1800000000}}"#.utf8)
+        #expect(try library.importAccounts(singleExport, at: Date(timeIntervalSince1970: 2000)) == 1)
+
+        // 3. UTF-8 BOM + camelCase fields + millisecond epoch expiry
+        let bom = Data([0xEF, 0xBB, 0xBF])
+        let camelPayload = Data(#"{"email":"four@example.test","refreshToken":"1//dummy-refresh-4","accessToken":"ya29.dummy-4","expiresAt":1800000000000}"#.utf8)
+        #expect(try library.importAccounts(bom + camelPayload, at: Date(timeIntervalSince1970: 2000)) == 1)
+
+        let one = try #require(AntigravityLoginIdentity("one@example.test"))
+        let three = try #require(AntigravityLoginIdentity("three@example.test"))
+        let four = try #require(AntigravityLoginIdentity("four@example.test"))
+        #expect(library.credentials(for: one)?.refreshToken == "1//dummy-refresh-1")
+        #expect(library.credentials(for: three)?.projectId == "proj-3")
+        #expect(library.credentials(for: three)?.accessTokenExpiresAt == Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(library.credentials(for: four)?.refreshToken == "1//dummy-refresh-4")
+        #expect(library.credentials(for: four)?.accessTokenExpiresAt == Date(timeIntervalSince1970: 1_800_000_000))
+
+        // Invalid payload without refresh_token is rejected cleanly
+        #expect(throws: AntigravityAccountImportError.invalidExport) {
+            try library.importAccounts(Data(#"[{"email":"missing@example.test"}]"#.utf8), at: .now)
+        }
+
+        let accountsText = try String(contentsOf: accountsFile, encoding: .utf8)
+        #expect(!accountsText.contains("1//dummy-refresh") && !accountsText.contains("ya29.dummy"))
+        let attrs = try FileManager.default.attributesOfItem(atPath: credentialsFile.path)
+        #expect((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    }
+
     @Test func commitOAuthAccountValidatesExpectedIdentityAndPreservesPool() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

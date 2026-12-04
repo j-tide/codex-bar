@@ -25,15 +25,35 @@ final class AntigravityAccountLibrary {
         let accessToken: String?
         let idToken: String?
         let projectId: String?
-        let expiresAt: String?
+        let expiresAt: Date?
 
         enum CodingKeys: String, CodingKey {
             case email
-            case refreshToken = "refresh_token"
-            case accessToken = "access_token"
-            case idToken = "id_token"
-            case projectId = "project_id"
-            case expiresAt = "expires_at"
+            case refreshTokenSnake = "refresh_token"
+            case refreshTokenCamel = "refreshToken"
+            case accessTokenSnake = "access_token"
+            case accessTokenCamel = "accessToken"
+            case idTokenSnake = "id_token"
+            case idTokenCamel = "idToken"
+            case projectIdSnake = "project_id"
+            case projectIdCamel = "projectId"
+            case expiresAtSnake = "expires_at"
+            case expiresAtCamel = "expiresAt"
+            case expiryTimestampSnake = "expiry_timestamp"
+            case expiryTimestampCamel = "expiryTimestamp"
+        }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            email = try? fields.decodeIfPresent(String.self, forKey: .email)
+            refreshToken = AntigravityAccountLibrary.decodeString(fields, keys: [.refreshTokenSnake, .refreshTokenCamel])
+            accessToken = AntigravityAccountLibrary.decodeString(fields, keys: [.accessTokenSnake, .accessTokenCamel])
+            idToken = AntigravityAccountLibrary.decodeString(fields, keys: [.idTokenSnake, .idTokenCamel])
+            projectId = AntigravityAccountLibrary.decodeString(fields, keys: [.projectIdSnake, .projectIdCamel])
+            expiresAt = AntigravityAccountLibrary.decodeExpiry(
+                fields,
+                keys: [.expiresAtSnake, .expiresAtCamel, .expiryTimestampSnake, .expiryTimestampCamel]
+            )
         }
     }
 
@@ -47,32 +67,68 @@ final class AntigravityAccountLibrary {
         let quota: AntigravityQuota?
 
         enum CodingKeys: String, CodingKey {
-            case email, quota, credentials
-            case refreshToken = "refresh_token"
-            case accessToken = "access_token"
-            case idToken = "id_token"
-            case projectId = "project_id"
-            case expiresAt = "expires_at"
+            case email, quota, credentials, token
+            case refreshTokenSnake = "refresh_token"
+            case refreshTokenCamel = "refreshToken"
+            case accessTokenSnake = "access_token"
+            case accessTokenCamel = "accessToken"
+            case idTokenSnake = "id_token"
+            case idTokenCamel = "idToken"
+            case projectIdSnake = "project_id"
+            case projectIdCamel = "projectId"
+            case expiresAtSnake = "expires_at"
+            case expiresAtCamel = "expiresAt"
+            case expiryTimestampSnake = "expiry_timestamp"
+            case expiryTimestampCamel = "expiryTimestamp"
         }
 
         init(from decoder: Decoder) throws {
             let fields = try decoder.container(keyedBy: CodingKeys.self)
-            let nested = try? fields.decodeIfPresent(ExportCredentials.self, forKey: .credentials)
+            let nested = (try? fields.decodeIfPresent(ExportCredentials.self, forKey: .credentials))
+                ?? (try? fields.decodeIfPresent(ExportCredentials.self, forKey: .token))
             let rawEmail = (try? fields.decodeIfPresent(String.self, forKey: .email)) ?? nested?.email ?? ""
-            let rawRefresh = ((try? fields.decodeIfPresent(String.self, forKey: .refreshToken)) ?? nested?.refreshToken ?? "")
+            let rawRefresh = (AntigravityAccountLibrary.decodeString(fields, keys: [.refreshTokenSnake, .refreshTokenCamel])
+                ?? nested?.refreshToken ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard let identity = AntigravityLoginIdentity(rawEmail), !rawRefresh.isEmpty else {
                 throw AntigravityAccountImportError.invalidExport
             }
             self.identity = identity
             self.refreshToken = rawRefresh
-            self.accessToken = (try? fields.decodeIfPresent(String.self, forKey: .accessToken)) ?? nested?.accessToken ?? ""
-            self.idToken = (try? fields.decodeIfPresent(String.self, forKey: .idToken)) ?? nested?.idToken ?? ""
-            self.projectId = (try? fields.decodeIfPresent(String.self, forKey: .projectId)) ?? nested?.projectId
-            let rawExpiry = (try? fields.decodeIfPresent(String.self, forKey: .expiresAt)) ?? nested?.expiresAt
-            self.expiresAt = rawExpiry.flatMap { try? Date($0, strategy: .iso8601) }
+            self.accessToken = AntigravityAccountLibrary.decodeString(fields, keys: [.accessTokenSnake, .accessTokenCamel])
+                ?? nested?.accessToken ?? ""
+            self.idToken = AntigravityAccountLibrary.decodeString(fields, keys: [.idTokenSnake, .idTokenCamel])
+                ?? nested?.idToken ?? ""
+            self.projectId = AntigravityAccountLibrary.decodeString(fields, keys: [.projectIdSnake, .projectIdCamel])
+                ?? nested?.projectId
+            self.expiresAt = AntigravityAccountLibrary.decodeExpiry(
+                fields,
+                keys: [.expiresAtSnake, .expiresAtCamel, .expiryTimestampSnake, .expiryTimestampCamel]
+            ) ?? nested?.expiresAt
             self.quota = try? fields.decode(AntigravityQuota.self, forKey: .quota)
         }
+    }
+
+    private static func decodeString<K: CodingKey>(_ container: KeyedDecodingContainer<K>, keys: [K]) -> String? {
+        for key in keys {
+            if let value = try? container.decodeIfPresent(String.self, forKey: key) {
+                return value
+            }
+        }
+        return nil
+    }
+
+    private static func decodeExpiry<K: CodingKey>(_ container: KeyedDecodingContainer<K>, keys: [K]) -> Date? {
+        for key in keys {
+            if let text = try? container.decodeIfPresent(String.self, forKey: key),
+               let parsed = try? Date(text, strategy: .iso8601) {
+                return parsed
+            }
+            if let epoch = try? container.decodeIfPresent(Double.self, forKey: key), epoch > 0 {
+                return Date(timeIntervalSince1970: epoch >= 1_000_000_000_000 ? epoch / 1000 : epoch)
+            }
+        }
+        return nil
     }
 
     private(set) var entries: [AntigravityAccount]
@@ -168,11 +224,14 @@ final class AntigravityAccountLibrary {
     }
 
     func importAccounts(_ data: Data, at date: Date) throws -> Int {
+        let payload = data.starts(with: [0xEF, 0xBB, 0xBF]) ? Data(data.dropFirst(3)) : data
         let exported: [ExportEntry]
-        if let rows = try? JSONDecoder().decode([ExportEntry].self, from: data), !rows.isEmpty {
+        if let rows = try? JSONDecoder().decode([ExportEntry].self, from: payload), !rows.isEmpty {
             exported = rows
-        } else if let wrapped = try? JSONDecoder().decode(WrappedExport.self, from: data), !wrapped.accounts.isEmpty {
+        } else if let wrapped = try? JSONDecoder().decode(WrappedExport.self, from: payload), !wrapped.accounts.isEmpty {
             exported = wrapped.accounts
+        } else if let single = try? JSONDecoder().decode(ExportEntry.self, from: payload) {
+            exported = [single]
         } else {
             throw AntigravityAccountImportError.invalidExport
         }
