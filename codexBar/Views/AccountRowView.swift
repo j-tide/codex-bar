@@ -282,7 +282,7 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
     @ViewBuilder var details: (CGFloat) -> Details
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: compact ? 5 : 7) {
             HStack(spacing: PopupSpacing.compact) {
                 Circle().fill(statusColor).frame(width: 7, height: 7)
                 selectable { titleLabel }
@@ -314,17 +314,18 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
             }
             details(quotaReveal)
         }
-        .padding(.vertical, PopupSpacing.regular)
+        .padding(.vertical, compact ? 6 : PopupSpacing.regular)
         .padding(.horizontal, inset ? 10 : 0)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isActive ? PopupLayout.accent.opacity(0.09) : Color.primary.opacity(compact ? 0.025 : 0))
+                .fill(isActive ? PopupLayout.accent.opacity(0.09) : Color.primary.opacity(0.03))
         )
         .overlay {
-            if isActive {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(PopupLayout.accent.opacity(0.28), lineWidth: 1)
-            }
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(
+                    isActive ? PopupLayout.accent.opacity(0.32) : Color.primary.opacity(0.10),
+                    lineWidth: isActive ? 1 : 0.75
+                )
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: isActive)
         .accessibilityAddTraits(isActive ? .isSelected : [])

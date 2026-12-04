@@ -124,6 +124,7 @@ struct AccountEmptyState: View {
 struct AccountPoolScrollView<Content: View>: View {
     @EnvironmentObject private var language: LanguageSettings
     let accountCount: Int
+    var showFooter: Bool = true
     @ViewBuilder var content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position = ScrollPosition(edge: .top)
@@ -142,7 +143,7 @@ struct AccountPoolScrollView<Content: View>: View {
     var body: some View {
         VStack(spacing: 6) {
             ScrollView(.vertical) {
-                content().padding(.trailing, 12)
+                content().padding(.trailing, metrics.canScroll ? 12 : 0)
             }
             .scrollIndicators(.hidden)
             .scrollPosition($position)
@@ -153,11 +154,22 @@ struct AccountPoolScrollView<Content: View>: View {
             } action: { _, value in
                 metrics = value
             }
+            .mask {
+                if !showFooter && metrics.canGoDown && metrics.viewport > 18 {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 14)
+                    }
+                } else {
+                    Color.black
+                }
+            }
             .overlay(alignment: .trailing) {
                 if metrics.canScroll { scrollRail.allowsHitTesting(false).accessibilityHidden(true) }
             }
 
-            if metrics.canScroll {
+            if showFooter && metrics.canScroll {
                 HStack(spacing: 5) {
                     Image(systemName: metrics.canGoDown ? "arrow.down" : "checkmark")
                         .font(.system(size: 10, weight: .semibold))
