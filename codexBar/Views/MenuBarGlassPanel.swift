@@ -9,10 +9,20 @@ final class MenuBarPopoverPlacement: ObservableObject {
     static let shadowInset: CGFloat = 24
     @Published var arrowX: CGFloat = PopupLayout.width / 2 + shadowInset
     @Published var availableHeight: CGFloat = 900
+    @Published var isVisible = false
 
     static func frame(size: NSSize, anchor: NSRect, screen: NSRect) -> NSRect {
         let x = min(max(anchor.midX - size.width / 2, screen.minX + 8), screen.maxX - size.width - 8)
         return NSRect(x: x, y: max(screen.minY + 4, anchor.minY - size.height), width: size.width, height: size.height)
+    }
+}
+
+private struct PopupIsVisibleKey: EnvironmentKey { static let defaultValue = true }
+
+extension EnvironmentValues {
+    var popupIsVisible: Bool {
+        get { self[PopupIsVisibleKey.self] }
+        set { self[PopupIsVisibleKey.self] = newValue }
     }
 }
 
@@ -22,6 +32,7 @@ struct MenuBarPopoverRoot<Content: View>: View {
     var body: some View {
         content.environment(\.popupArrowX, placement.arrowX - MenuBarPopoverPlacement.shadowInset)
             .environment(\.popupAvailableHeight, placement.availableHeight)
+            .environment(\.popupIsVisible, placement.isVisible)
             .padding(.horizontal, MenuBarPopoverPlacement.shadowInset)
             .padding(.bottom, MenuBarPopoverPlacement.shadowInset)
     }
@@ -38,6 +49,7 @@ final class MenuBarGlassPanel: NSPanel {
     private var screenObserver: NSObjectProtocol?
     private var closing = false
     private var closeTask: Task<Void, Never>?
+    var keepsContentAliveOnClose = false
     var isShown: Bool { isVisible && !closing }
 
     init() {
@@ -83,15 +95,17 @@ final class MenuBarGlassPanel: NSPanel {
         closeTask?.cancel()
         closeTask = nil
         closing = false
+        removeMonitors()
         anchorView = view
+        placement.isVisible = true
         resizeToFitContent()
         let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         alphaValue = animate ? 0 : 1
         makeKeyAndOrderFront(nil)
         if animate {
-            animateContent(from: -5, to: 0, duration: 0.20)
+            animateContent(from: -4, to: 0, duration: 0.14)
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.20
+                context.duration = 0.14
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 animator().alphaValue = 1
             }
@@ -146,11 +160,7 @@ final class MenuBarGlassPanel: NSPanel {
         if placement.arrowX != arrowX { placement.arrowX = arrowX }
     }
 
-    override func performClose(_ sender: Any?) { close() }
-    override func cancelOperation(_ sender: Any?) { close() }
-    override func close() {
-        guard !closing else { return }
-        closing = true
+    private func removeMonitors() {
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
@@ -159,18 +169,27 @@ final class MenuBarGlassPanel: NSPanel {
         keyMonitor = nil
         activationObserver = nil
         screenObserver = nil
+    }
+
+    override func performClose(_ sender: Any?) { close() }
+    override func cancelOperation(_ sender: Any?) { close() }
+    override func close() {
+        guard !closing else { return }
+        closing = true
+        placement.isVisible = false
+        removeMonitors()
         guard isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             finishClosing()
             return
         }
-        animateContent(from: 0, to: -4, duration: 0.14)
+        animateContent(from: 0, to: -4, duration: 0.11)
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.14
+            context.duration = 0.11
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
             animator().alphaValue = 0
         }
         closeTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(150))
+            try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             finishClosing()
         }
@@ -189,9 +208,13 @@ final class MenuBarGlassPanel: NSPanel {
     }
 
     private func finishClosing() {
-        super.close()
+        if keepsContentAliveOnClose {
+            orderOut(nil)
+        } else {
+            super.close()
+            contentViewController = nil
+        }
         contentView?.layer?.removeAnimation(forKey: "popupVisibility")
-        contentViewController = nil
         alphaValue = 1
         closeTask = nil
         closing = false

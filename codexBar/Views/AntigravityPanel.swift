@@ -26,6 +26,7 @@ struct AntigravityPanel: View {
     @EnvironmentObject private var quotaDisplay: QuotaDisplaySettings
     @Environment(\.popupLiveUpdates) private var liveUpdates
     @Environment(\.popupReduceMotion) private var reduceMotion
+    @Environment(\.popupIsVisible) private var popupIsVisible
 
     private var hasInlineCard: Bool {
         store.login.intent != nil
@@ -124,8 +125,8 @@ struct AntigravityPanel: View {
             }
         }
         .frame(width: PopupLayout.columnWidth)
-        .task {
-            guard liveUpdates else { return }
+        .task(id: popupIsVisible) {
+            guard liveUpdates, popupIsVisible else { return }
             let needsDiscovery = store.accounts.isEmpty
             let hasUnread = store.accounts.contains { $0.quota == nil }
             await store.refresh(
@@ -165,15 +166,23 @@ struct AntigravityPanel: View {
                 importJSONError = nil
             }
         }
-        .onDisappear {
-            authorizationCode = ""
-            expandedID = nil
-            pendingSwitchAccount = nil
-            pendingAddConfirmation.wrappedValue = false
-            pendingJSONImport.wrappedValue = false
-            importJSONText = ""
-            importJSONError = nil
+        .onChange(of: popupIsVisible) { _, visible in
+            guard !visible else { return }
+            resetTransientState()
         }
+        .onDisappear {
+            resetTransientState()
+        }
+    }
+
+    private func resetTransientState() {
+        authorizationCode = ""
+        expandedID = nil
+        pendingSwitchAccount = nil
+        pendingAddConfirmation.wrappedValue = false
+        pendingJSONImport.wrappedValue = false
+        importJSONText = ""
+        importJSONError = nil
     }
 
     private func accountRow(_ account: AntigravityAccount, status: AccountQuotaAvailability, isCached: Bool, at date: Date) -> some View {

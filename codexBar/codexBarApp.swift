@@ -44,6 +44,11 @@ struct codexBarApp: App {
             taskCenter: TaskCenterService.shared,
             codexHookInstaller: CodexHookInstallerService.shared
         )
+        TokenStatsService.shared.refreshIfNeeded()
+        if AntigravityStore.shared.enabled || UsagePlatform.selected() == .antigravity {
+            TokenStatsService.antigravity.refreshIfNeeded()
+            Task { @MainActor in await GeminiRadarService.shared.refresh() }
+        }
     }
 
     var body: some Scene {
@@ -81,7 +86,7 @@ private final class AppStatusBarController: NSObject {
     private var popover: MenuBarGlassPanel?
     private var cancellables: Set<AnyCancellable> = []
     private var capsuleView: StatusBarCapsuleView?
-    private var isRefreshingFromMenu = false
+    private var isRefreshingFromMenu = false { didSet { updateStatusItem() } }
 
     private weak var store: TokenStore?
     private weak var oauth: OAuthManager?
@@ -238,7 +243,7 @@ private final class AppStatusBarController: NSObject {
     #endif
 
     func openFromCallback() {
-        if popover?.isVisible == true { popover?.makeKeyAndOrderFront(nil) }
+        if popover?.isShown == true { popover?.makeKeyAndOrderFront(nil) }
         else { showMenuPopover() }
     }
 
@@ -296,20 +301,24 @@ private final class AppStatusBarController: NSObject {
         isRefreshingFromMenu = true
         Task { @MainActor [weak self] in
             defer { self?.isRefreshingFromMenu = false }
-            async let radarRefresh: Void = CodexRadarService.shared.refresh()
-            let viewingAntigravity = UsagePlatform.selected() == .antigravity
-            async let antigravityRefresh: Void = AntigravityStore.shared.refresh(
-                force: true, desktopMode: viewingAntigravity ? .onCLIFailure : .passive, discoverIfEmpty: viewingAntigravity)
-            if AntigravityStore.shared.enabled || viewingAntigravity {
-                TokenStatsService.antigravity.refresh()
-                await GeminiRadarService.shared.refresh()
-            }
-            await RefreshService.shared.refreshExpiring(store: store)
-            await WhamService.shared.refreshAll(store: store)
-            await radarRefresh
-            await antigravityRefresh
             TokenStatsService.shared.refresh()
             self?.taskCenter?.refresh()
+            let viewingAntigravity = UsagePlatform.selected() == .antigravity
+            let refreshAntigravityStats = AntigravityStore.shared.enabled || viewingAntigravity
+            if refreshAntigravityStats {
+                TokenStatsService.antigravity.refresh()
+            }
+            async let radarRefresh: Void = CodexRadarService.shared.refresh()
+            async let geminiRefresh: Void = {
+                if refreshAntigravityStats {
+                    await GeminiRadarService.shared.refresh()
+                }
+            }()
+            async let antigravityRefresh: Void = AntigravityStore.shared.refresh(
+                force: true, desktopMode: viewingAntigravity ? .onCLIFailure : .passive, discoverIfEmpty: viewingAntigravity)
+            await RefreshService.shared.refreshExpiring(store: store)
+            await WhamService.shared.refreshAll(store: store)
+            _ = await (radarRefresh, geminiRefresh, antigravityRefresh)
         }
     }
 
@@ -391,10 +400,27 @@ private final class AppStatusBarController: NSObject {
         let showLights = quotaDisplay.showStatusLights
             && (platform == .antigravity || !antigravity.enabled || !store.accounts.isEmpty)
 
+        let emptyStateText: String? = if platform == .antigravity {
+            if antigravity.login != .idle {
+                L.zh ? "切换中…" : "Switching…"
+            } else if antigravity.refreshing || isRefreshingFromMenu {
+                L.zh ? "正在刷新" : "Refreshing…"
+            } else if antigravity.verifiedAt == nil {
+                L.zh ? "正在获取" : "Fetching…"
+            } else if antigravity.accounts.isEmpty {
+                L.zh ? "未登录" : "No account"
+            } else {
+                L.zh ? "待获取" : "Pending"
+            }
+        } else {
+            nil
+        }
+
         capsuleView.update(
             in: statusItem,
             iconName: iconName,
             quotaRows: summary.lines,
+            emptyStateText: emptyStateText,
             light: light,
             snapshot: activeSnapshot,
             showStatusLights: showLights
@@ -421,29 +447,36 @@ private final class AppStatusBarController: NSObject {
               let taskCenter,
               let codexHookInstaller else { return }
 
-        self.popover?.close()
-        let popover = MenuBarGlassPanel()
         let appearance = UserDefaults.standard.string(forKey: "popupAppearance") ?? "system"
-        popover.appearance = appearance == "dark" ? NSAppearance(named: .darkAqua)
+        let nsAppearance = appearance == "dark" ? NSAppearance(named: .darkAqua)
             : appearance == "light" ? NSAppearance(named: .aqua) : nil
-        popover.contentViewController = FirstMouseHostingController(
-            rootView: MenuBarPopoverRoot(placement: popover.placement, content: MenuBarView(onAppearanceChange: { [weak popover] appearance in
-                popover?.setAppearance(appearance)
-            }, onOpenNotificationSettings: { [weak self] completion in
-                self?.openNotificationSettings(completion: completion)
-            })
-                .environmentObject(store)
-                .environmentObject(oauth)
-                .environmentObject(language)
-                .environmentObject(refreshFrequency)
-                .environmentObject(quotaDisplay)
-                .environmentObject(taskCenter)
-                .environmentObject(codexHookInstaller)
-                .environmentObject(AppUpdateService.shared)),
-            onSizeChange: { [weak popover] in popover?.resizeToFitContent() }
-        )
-        self.popover = popover
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        let panel: MenuBarGlassPanel
+        if let existing = self.popover, existing.contentViewController != nil {
+            panel = existing
+            panel.appearance = nsAppearance
+        } else {
+            panel = MenuBarGlassPanel()
+            panel.keepsContentAliveOnClose = true
+            panel.appearance = nsAppearance
+            panel.contentViewController = FirstMouseHostingController(
+                rootView: MenuBarPopoverRoot(placement: panel.placement, content: MenuBarView(onAppearanceChange: { [weak panel] appearance in
+                    panel?.setAppearance(appearance)
+                }, onOpenNotificationSettings: { [weak self] completion in
+                    self?.openNotificationSettings(completion: completion)
+                })
+                    .environmentObject(store)
+                    .environmentObject(oauth)
+                    .environmentObject(language)
+                    .environmentObject(refreshFrequency)
+                    .environmentObject(quotaDisplay)
+                    .environmentObject(taskCenter)
+                    .environmentObject(codexHookInstaller)
+                    .environmentObject(AppUpdateService.shared)),
+                onSizeChange: { [weak panel] in panel?.resizeToFitContent() }
+            )
+            self.popover = panel
+        }
+        panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 
     private func openNotificationSettings(completion: @escaping (Bool) -> Void) {
@@ -653,6 +686,7 @@ final class StatusBarCapsuleView: NSView {
         in item: NSStatusItem,
         iconName: String,
         quotaRows: [MenuQuotaLine],
+        emptyStateText: String? = nil,
         light: CodexSessionLight,
         snapshot: TaskCenterSnapshot,
         showStatusLights: Bool
@@ -661,8 +695,8 @@ final class StatusBarCapsuleView: NSView {
         let resizingMask = autoresizingMask
         autoresizingMask = []
         defer { autoresizingMask = resizingMask }
-        configure(iconName: iconName, quotaRows: quotaRows, light: light,
-                  snapshot: snapshot, showStatusLights: showStatusLights)
+        configure(iconName: iconName, quotaRows: quotaRows, emptyStateText: emptyStateText,
+                  light: light, snapshot: snapshot, showStatusLights: showStatusLights)
         let width = contentWidth
 
         // AppKit can snapshot custom status content while changing the item
@@ -683,12 +717,13 @@ final class StatusBarCapsuleView: NSView {
     func configure(
         iconName: String,
         quotaRows: [MenuQuotaLine],
+        emptyStateText: String? = nil,
         light: CodexSessionLight,
         snapshot: TaskCenterSnapshot,
         showStatusLights: Bool
     ) {
         iconView.image = Self.statusIcon(systemName: iconName)
-        barsView.setRows(quotaRows)
+        barsView.setRows(quotaRows, emptyStateText: emptyStateText)
         self.showStatusLights = showStatusLights
         self.snapshot = snapshot
         lightsView.isHidden = !showStatusLights || StatusTaskCountsView.width(for: snapshot) == 0

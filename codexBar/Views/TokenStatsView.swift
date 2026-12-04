@@ -52,11 +52,13 @@ struct TokenStatsView: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .task {
+        .task(id: service.platform) {
             guard liveUpdates else { return }
-            // Render cached content first and avoid competing with first layout.
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled else { return }
+            if service.stat != nil {
+                // Render cached content first without competing with opening layout.
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+            }
             service.refreshIfNeeded()
         }
     }

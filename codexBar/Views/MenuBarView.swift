@@ -19,6 +19,7 @@ private struct PopupChromeHeightKey: PreferenceKey {
 struct MenuBarView: View {
     @Environment(\.popupArrowX) private var popupArrowX
     @Environment(\.popupAvailableHeight) private var popupAvailableHeight
+    @Environment(\.popupIsVisible) private var popupIsVisible
     var liveUpdates = true
     var onAppearanceChange: (String) -> Void = { _ in }
     var onOpenNotificationSettings: (@escaping (Bool) -> Void) -> Void = { completion in completion(false) }
@@ -52,10 +53,6 @@ struct MenuBarView: View {
     @State private var pendingAntigravityAddConfirmation = false
     @State private var pendingAntigravityJSONImport = false
     @State private var expandedAntigravityAccountID: String?
-
-    // 每秒刷新相对时间显示，并按用户选择的频率决定是否拉取额度。
-    private let tickTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-    @State private var menuVisible = false
 
     private var backupAccounts: [TokenAccount] {
         store.accounts.filter { !$0.isActive }.sorted {
@@ -228,7 +225,6 @@ struct MenuBarView: View {
                     .clipped()
                     Divider().frame(width: 1)
                     TokenStatsView(service: platform == .codex ? .shared : .antigravity)
-                        .id(platform)
                         .popupEntrance(delay: 0.12)
                         .frame(width: PopupLayout.columnWidth)
                         .clipped()
@@ -516,39 +512,51 @@ struct MenuBarView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             taskCenter.notificationService.refreshAuthorizationStatus()
         }
-        .onReceive(tickTimer) { tickDate in
-            // Relative labels only show minutes; do not invalidate the entire
-            // glass panel once per second just to update an invisible clock.
-            if tickDate.timeIntervalSince(now) >= 60 { now = tickDate }
-            guard liveUpdates, menuVisible else { return }
-            if platform == .antigravity {
-                if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval {
-                    lastVisibleRefresh = tickDate
-                    TokenStatsService.antigravity.refreshIfNeeded()
-                    Task { await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.visibleInterval) }
-                }
-                return
-            }
-            guard let active = store.accounts.first(where: { $0.isActive }),
-                  !active.weeklyExhausted else { return }
-            guard tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval else { return }
-            lastVisibleRefresh = tickDate
-            Task {
-                await refreshAccount(active)
-                store.markActiveAccount()
-            }
+        .onChange(of: popupIsVisible) { _, visible in
+            guard !visible else { return }
+            pendingAntigravityAddConfirmation = false
+            pendingAntigravityJSONImport = false
+            expandedAntigravityAccountID = nil
+            showError = nil
+            showSuccess = nil
         }
-        .onAppear {
-            guard liveUpdates else { return }
-            menuVisible = true
+        .task(id: popupIsVisible) {
+            guard liveUpdates, popupIsVisible else { return }
+            let start = Date()
+            now = start
             taskCenter.notificationService.refreshAuthorizationStatus()
-            lastVisibleRefresh = Date()
+            lastVisibleRefresh = start
+            if platform == .antigravity {
+                TokenStatsService.antigravity.refreshIfNeeded()
+            } else {
+                TokenStatsService.shared.refreshIfNeeded()
+            }
             // Auth already has a directory watcher; hooks are checked by their
             // app-level timer. Opening the UI should not reread either file.
             Task { await appUpdater.checkForUpdates(silent: true) }
-        }
-        .onDisappear {
-            menuVisible = false
+            while !Task.isCancelled {
+                let sleepSeconds = max(5, min(60, Int(refreshFrequency.selection.visibleInterval)))
+                try? await Task.sleep(for: .seconds(sleepSeconds))
+                guard !Task.isCancelled else { break }
+                let tickDate = Date()
+                now = tickDate
+                if platform == .antigravity {
+                    if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval {
+                        lastVisibleRefresh = tickDate
+                        TokenStatsService.antigravity.refreshIfNeeded()
+                        Task { await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.visibleInterval) }
+                    }
+                    continue
+                }
+                guard let active = store.accounts.first(where: { $0.isActive }),
+                      !active.weeklyExhausted else { continue }
+                guard tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval else { continue }
+                lastVisibleRefresh = tickDate
+                Task {
+                    await refreshAccount(active)
+                    store.markActiveAccount()
+                }
+            }
         }
     }
 
@@ -745,6 +753,7 @@ struct MenuBarView: View {
         isRefreshing = true
         refreshingAccounts.formUnion(accountIDs)
 
+        TokenStatsService.shared.refresh()
         async let radarRefresh: Void = CodexRadarService.shared.refresh()
         async let updateCheck: Void = appUpdater.checkForUpdates(silent: true)
         await RefreshService.shared.refreshExpiring(store: store)
@@ -752,7 +761,6 @@ struct MenuBarView: View {
         await radarRefresh
         await updateCheck
         lastVisibleRefresh = Date()
-        TokenStatsService.shared.refresh()
         isRefreshing = false
         refreshingAccounts.subtract(accountIDs)
     }
@@ -765,8 +773,12 @@ struct MenuBarView: View {
             let importedKeys = try accounts.map { try store.upsertImportedAccount($0) }
             showSuccess = L.importedCount(accounts.count)
             Task {
-                for key in importedKeys {
-                    await WhamService.shared.refreshOne(key: key, store: store)
+                await withTaskGroup(of: Void.self) { group in
+                    for key in importedKeys {
+                        group.addTask { @MainActor in
+                            await WhamService.shared.refreshOne(key: key, store: store)
+                        }
+                    }
                 }
             }
         } catch {

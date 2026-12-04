@@ -147,4 +147,37 @@ final class MenuBarGlassPanelTests: XCTestCase {
         XCTAssertNil(panel.contentViewController)
         XCTAssertFalse(panel.isShown)
     }
+
+    func testReusablePanelKeepsHostedContentAliveAcrossCloseAndReopen() async throws {
+        let anchorWindow = NSWindow(contentRect: NSRect(x: 200, y: 500, width: 200, height: 24),
+                                    styleMask: .borderless, backing: .buffered, defer: false)
+        anchorWindow.isReleasedWhenClosed = false
+        let anchor = NSView(frame: NSRect(x: 20, y: 0, width: 160, height: 24))
+        anchorWindow.contentView?.addSubview(anchor)
+        defer { anchorWindow.close() }
+
+        let panel = MenuBarGlassPanel()
+        panel.keepsContentAliveOnClose = true
+        let controller = NSHostingController(rootView: Text("Warm").frame(width: 200, height: 100))
+        panel.contentViewController = controller
+
+        panel.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        XCTAssertTrue(panel.placement.isVisible)
+        XCTAssertTrue(panel.isShown)
+
+        panel.close()
+        XCTAssertFalse(panel.placement.isVisible)
+        XCTAssertFalse(panel.isShown)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertTrue(panel.contentViewController === controller)
+
+        panel.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        XCTAssertTrue(panel.placement.isVisible)
+        XCTAssertTrue(panel.isShown)
+        XCTAssertTrue(panel.contentViewController === controller)
+
+        panel.keepsContentAliveOnClose = false
+        panel.close()
+    }
 }
