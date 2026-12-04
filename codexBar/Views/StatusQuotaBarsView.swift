@@ -35,9 +35,13 @@ final class StatusQuotaBarsView: NSView {
     )
     private static let animationKey = "codexbar.quotaFill"
     private(set) var rows: [MenuQuotaLine] = []
+    private(set) var emptyStateText: String?
     private let fills = [CALayer(), CALayer()]
     private var labelWidth: CGFloat = 0
     private var lastLayoutBounds: NSRect = .zero
+    private var isEmptyPillState: Bool {
+        rows.count == 1 && rows[0].label.isEmpty && rows[0].displayPercent == nil
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -69,18 +73,27 @@ final class StatusQuotaBarsView: NSView {
         return max(Self.minTrackWidth, available)
     }
 
-    func setRows(_ newRows: [MenuQuotaLine]) {
+    func setRows(_ newRows: [MenuQuotaLine], emptyStateText: String? = nil) {
         let visible = Array(newRows.prefix(fills.count))
         let modeLabel = visible.first?.amount.label
         if accessibilityLabel() != modeLabel { setAccessibilityLabel(modeLabel) }
-        guard rows != visible else { return }
+        if rows == visible {
+            guard isEmptyPillState, self.emptyStateText != emptyStateText else { return }
+            self.emptyStateText = emptyStateText
+            setAccessibilityValue(emptyStateText ?? rows.map(\.text).joined(separator: ", "))
+            needsDisplay = true
+            return
+        }
         let previous = rows
         rows = visible
+        self.emptyStateText = emptyStateText
         if previous.map(\.label) != rows.map(\.label) || previous.count != rows.count {
             labelWidth = Self.columnWidth(rows.map(\.label), font: metrics.labelFont)
         }
         setAccessibilityElement(!rows.isEmpty)
-        setAccessibilityValue(rows.map(\.text).joined(separator: ", "))
+        setAccessibilityValue(isEmptyPillState
+            ? (emptyStateText ?? rows.map(\.text).joined(separator: ", "))
+            : rows.map(\.text).joined(separator: ", "))
         updateFills(previous: previous)
         needsDisplay = true
     }
@@ -101,30 +114,40 @@ final class StatusQuotaBarsView: NSView {
                       width: trackWidth, height: metrics.trackHeight)
     }
 
+    static func emptyPillRect(for text: String, font: NSFont, in bounds: CGRect) -> CGRect {
+        let pillHeight: CGFloat = 15
+        let horizontalPadding: CGFloat = 6
+        let textWidth = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        let pillWidth = min(max(0, bounds.width - 2), textWidth + horizontalPadding * 2)
+        return CGRect(
+            x: bounds.minX + 1,
+            y: bounds.midY - pillHeight / 2,
+            width: pillWidth,
+            height: pillHeight
+        )
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        if rows.count == 1, let row = rows.first, row.label.isEmpty, row.displayPercent == nil {
+        if isEmptyPillState {
+            let text = emptyStateText ?? (L.zh ? "正在获取" : "Fetching…")
+            let font = NSFont.systemFont(ofSize: 10, weight: .medium)
             let pillHeight: CGFloat = 15
-            let pillRect = CGRect(
-                x: bounds.minX + 1,
-                y: bounds.midY - pillHeight / 2,
-                width: max(0, bounds.width - 2),
-                height: pillHeight
-            )
+            let pillRect = Self.emptyPillRect(for: text, font: font, in: bounds)
             let pill = NSBezierPath(roundedRect: pillRect, xRadius: pillHeight / 2, yRadius: pillHeight / 2)
-            NSColor.labelColor.withAlphaComponent(0.08).setFill()
+            NSColor.labelColor.withAlphaComponent(0.07).setFill()
             pill.fill()
-            NSColor.labelColor.withAlphaComponent(0.18).setStroke()
+            NSColor.labelColor.withAlphaComponent(0.16).setStroke()
             pill.lineWidth = 0.75
             pill.stroke()
 
-            let text = (L.zh ? "暂无额度" : "No quota") as NSString
             let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: 10, weight: .medium),
-                .foregroundColor: NSColor.labelColor.withAlphaComponent(0.68)
+                .font: font,
+                .foregroundColor: NSColor.labelColor.withAlphaComponent(0.72)
             ]
-            let size = text.size(withAttributes: attrs)
-            text.draw(
+            let label = text as NSString
+            let size = label.size(withAttributes: attrs)
+            label.draw(
                 at: NSPoint(x: pillRect.midX - size.width / 2, y: pillRect.midY - size.height / 2),
                 withAttributes: attrs
             )

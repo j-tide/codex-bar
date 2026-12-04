@@ -156,4 +156,32 @@ struct MenuQuotaPresentationTests {
         view.setRows([])
         #expect(view.contentWidth == 0)
     }
+
+    @Test func emptyPillHugsStatusTextWithoutChangingReservedMenuBarWidth() {
+        let view = StatusQuotaBarsView(frame: NSRect(x: 0, y: 0, width: 100, height: 22))
+        let font = NSFont.systemFont(ofSize: 10, weight: .medium)
+        let bounds = NSRect(x: 0, y: 0, width: 100, height: 22)
+        for status in ["正在获取", "正在刷新", "Fetching…"] {
+            let rect = StatusQuotaBarsView.emptyPillRect(for: status, font: font, in: bounds)
+            let expectedTextWidth = ceil((status as NSString).size(withAttributes: [.font: font]).width)
+            #expect(rect.minX == 1)
+            #expect(rect.width == expectedTextWidth + 12)
+            #expect(rect.width < bounds.width - 20)
+        }
+
+        let emptyRow = [MenuQuotaLine(prefix: "", window: "", remainingPercent: nil, amount: .remaining)]
+        view.setRows(emptyRow, emptyStateText: "正在获取")
+        let emptyWidth = view.contentWidth
+        #expect(view.emptyStateText == "正在获取")
+        #expect(view.accessibilityValue() as? String == "正在获取")
+        view.setRows(emptyRow, emptyStateText: "正在刷新")
+        #expect(view.emptyStateText == "正在刷新")
+        #expect(view.accessibilityValue() as? String == "正在刷新")
+
+        view.setRows([
+            .init(prefix: "", window: "5h", remainingPercent: 80, amount: .remaining),
+            .init(prefix: "", window: "7d", remainingPercent: 90, amount: .remaining),
+        ])
+        #expect(view.contentWidth == emptyWidth)
+    }
 }
