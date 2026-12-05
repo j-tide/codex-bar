@@ -355,25 +355,21 @@ struct MenuBarView: View {
                             .help(L.zh ? "取消当前 Google 登录流程" : "Cancel the current Google sign-in flow")
                         }
 
-                        Menu {
-                            Button(L.zh ? "选择 JSON 文件…" : "Choose JSON File…") {
-                                importAntigravityAccounts()
-                            }
-                            Button(L.zh ? "粘贴 JSON 内容…" : "Paste JSON…") {
-                                showError = nil
-                                showSuccess = nil
-                                pendingAntigravityAddConfirmation = false
-                                pendingAntigravityJSONImport = true
-                            }
-                        } label: {
-                            Label(L.zh ? "导入" : "Import", systemImage: "doc.badge.plus")
-                                .font(.system(size: 12))
-                                .frame(height: 18, alignment: .center)
-                        }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .focusable(false)
+                        FooterMenuButton(
+                            title: L.zh ? "导入" : "Import",
+                            systemImage: "doc.badge.plus",
+                            items: [
+                                .init(title: L.zh ? "选择 JSON 文件…" : "Choose JSON File…") {
+                                    importAntigravityAccounts()
+                                },
+                                .init(title: L.zh ? "粘贴 JSON 内容…" : "Paste JSON…") {
+                                    showError = nil
+                                    showSuccess = nil
+                                    pendingAntigravityAddConfirmation = false
+                                    pendingAntigravityJSONImport = true
+                                },
+                            ]
+                        )
                         .disabled(antigravity.login != .idle)
                         .help(L.zh ? "导入 Antigravity Tools 账号 JSON（文件或粘贴）" : "Import Antigravity Tools account JSON (file or paste)")
                     }
@@ -952,6 +948,75 @@ private struct AppUpdateCompletedRow: View {
     var body: some View {
         let _ = language.identity
         AppUpdateStatusCard(content: .completed(completion), onDismiss: dismiss)
+    }
+}
+
+@MainActor
+private final class FooterMenuAction: NSObject {
+    private let handler: @MainActor () -> Void
+
+    init(handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+    }
+
+    @objc func invoke(_ sender: Any?) {
+        handler()
+    }
+}
+
+private struct FooterMenuAnchorView: NSViewRepresentable {
+    let onResolve: (NSView) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { onResolve(view) }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { onResolve(nsView) }
+    }
+}
+
+private struct FooterMenuButton: View {
+    struct Item {
+        let title: String
+        let action: @MainActor () -> Void
+    }
+
+    let title: String
+    let systemImage: String
+    let items: [Item]
+    @State private var anchorView: NSView?
+
+    var body: some View {
+        Button(action: showMenu) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 12))
+                .frame(height: 18, alignment: .center)
+        }
+        .buttonStyle(.borderless)
+        .focusable(false)
+        .background {
+            FooterMenuAnchorView { view in
+                if anchorView !== view { anchorView = view }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func showMenu() {
+        guard let anchorView else { return }
+        let menu = NSMenu()
+        for entry in items {
+            let target = FooterMenuAction(handler: entry.action)
+            let menuItem = NSMenuItem(title: entry.title, action: #selector(FooterMenuAction.invoke(_:)), keyEquivalent: "")
+            menuItem.target = target
+            menuItem.representedObject = target
+            menu.addItem(menuItem)
+        }
+        let origin = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.maxY + 4 : -4)
+        menu.popUp(positioning: nil, at: origin, in: anchorView)
     }
 }
 
