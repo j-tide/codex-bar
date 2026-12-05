@@ -143,4 +143,40 @@ struct PlatformPanelLayoutTests {
             #expect(abs(fit.height - 250) <= 1)
         }
     }
+
+    @Test func antigravityCardToggleAffordanceAndExpandedBinding() async throws {
+        let bothGroups = try AntigravityNativeQuota.statusLine(
+            Data(#"{"email":"test@example.test","quota":{"gemini-5h":{"remaining_fraction":0.84},"gemini-weekly":{"remaining_fraction":0.52},"3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":0.99}}}"#.utf8),
+            sampled: .now).quota
+
+        let active = try #require(AntigravityLoginIdentity("active@example.test"))
+        let backup = try #require(AntigravityLoginIdentity("backup@example.test"))
+        let backup2 = try #require(AntigravityLoginIdentity("backup2@example.test"))
+
+        #expect(!AntigravityPanel.canToggleDetails(isCurrent: true, compact: true))
+        #expect(!AntigravityPanel.canToggleDetails(isCurrent: true, compact: false))
+        #expect(!AntigravityPanel.canToggleDetails(isCurrent: false, compact: false))
+        #expect(AntigravityPanel.canToggleDetails(isCurrent: false, compact: true))
+
+        let pool = AntigravityAccountLibrary(file: nil)
+        for id in [active, backup, backup2] {
+            try pool.remember(id, at: .now)
+            try pool.setQuota(bothGroups, for: id)
+        }
+        let store = AntigravityStore(library: pool, desktop: TestAntigravityDesktop(.signedIn(active)))
+        await store.checkDesktop(interactive: false)
+
+        var expanded: String? = backup.email
+        let binding = Binding<String?>(get: { expanded }, set: { expanded = $0 })
+        for targetHeight in [CGFloat(320), 250] {
+            let panel = AntigravityPanel(store: store, expandedAccountID: binding)
+                .environmentObject(LanguageSettings.shared)
+                .environmentObject(QuotaDisplaySettings.shared)
+                .frame(width: PopupLayout.columnWidth, height: targetHeight)
+            let size = NSHostingView(rootView: panel).fittingSize
+            #expect(abs(size.width - PopupLayout.columnWidth) <= 1)
+            #expect(abs(size.height - targetHeight) <= 1)
+            expanded = nil
+        }
+    }
 }

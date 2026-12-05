@@ -52,7 +52,6 @@ struct MenuBarView: View {
     @State private var lastVisibleRefresh = Date()
     @State private var pendingAntigravityAddConfirmation = false
     @State private var pendingAntigravityJSONImport = false
-    @State private var expandedAntigravityAccountID: String?
 
     private var backupAccounts: [TokenAccount] {
         store.accounts.filter { !$0.isActive }.sorted {
@@ -92,16 +91,12 @@ struct MenuBarView: View {
             }
             let currentExtraRows = min(1, max(0, (antigravity.currentAccount?.quota?.displayRows.count ?? 0) - 1))
             let baseHeight: CGFloat = if accounts.count >= 3 {
-                currentExtraRows > 0 ? 250 : 224
+                currentExtraRows > 0 ? 292 : 256
             } else if accounts.count == 2 {
                 min(292, 236 + CGFloat(extraRows) * 28)
             } else {
                 accountSectionHeight(for: accounts.count)
             }
-            let hasExpandedCard = expandedAntigravityAccountID.map { id in
-                accounts.contains { $0.id == id }
-            } ?? false
-            let expandedBonus: CGFloat = hasExpandedCard ? 72 : 0
             let inlineLoginBonus: CGFloat = if pendingAntigravityJSONImport {
                 172
             } else if antigravity.login != .idle || pendingAntigravityAddConfirmation {
@@ -109,11 +104,11 @@ struct MenuBarView: View {
             } else {
                 0
             }
-            if inlineLoginBonus == 0 && expandedBonus == 0 {
+            if inlineLoginBonus == 0 {
                 return min(baseHeight, standardLimit)
             }
             let limit = max(standardLimit, contentBudget - PopupLayout.insightsHeight)
-            return min(baseHeight + inlineLoginBonus + expandedBonus, limit)
+            return min(baseHeight + inlineLoginBonus, limit)
         }
     }
 
@@ -202,7 +197,6 @@ struct MenuBarView: View {
                                 visibleRefreshInterval: refreshFrequency.selection.visibleInterval,
                                 pendingAddConfirmation: $pendingAntigravityAddConfirmation,
                                 pendingJSONImport: $pendingAntigravityJSONImport,
-                                expandedAccountID: $expandedAntigravityAccountID,
                                 onReauth: { reauthAntigravityAccount($0) },
                                 onImportJSONText: { importAntigravityAccountsText($0) }
                             )
@@ -499,13 +493,11 @@ struct MenuBarView: View {
             showSuccess = nil
             pendingAntigravityAddConfirmation = false
             pendingAntigravityJSONImport = false
-            expandedAntigravityAccountID = nil
         }
         .onChange(of: antigravity.login) { _, stage in
             if stage != .idle {
                 pendingAntigravityAddConfirmation = false
                 pendingAntigravityJSONImport = false
-                expandedAntigravityAccountID = nil
             }
         }
         .focusEffectDisabled()
@@ -516,7 +508,6 @@ struct MenuBarView: View {
             guard !visible else { return }
             pendingAntigravityAddConfirmation = false
             pendingAntigravityJSONImport = false
-            expandedAntigravityAccountID = nil
             showError = nil
             showSuccess = nil
         }

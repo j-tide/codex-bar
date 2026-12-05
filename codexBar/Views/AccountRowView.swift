@@ -261,11 +261,12 @@ struct AccountRowView: View {
 
 }
 
-struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: View {
+struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View, CollapsedSummary: View>: View {
     @Environment(\.popupReduceMotion) private var reduceMotion
     @Environment(\.popupLiveUpdates) private var liveUpdates
     @State private var quotaRevealed = false
-    private var quotaReveal: CGFloat { quotaRevealed || reduceMotion || !liveUpdates ? 1 : 0 }
+    private var quotaReveal: CGFloat { quotaRevealed || reduceMotion || !liveUpdates || onToggleDetails != nil ? 1 : 0 }
+    private var showsExpandedBody: Bool { onToggleDetails == nil || isExpanded }
 
     let title: String
     let email: String?
@@ -275,44 +276,60 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
     let compact: Bool
     var plan: AccountPlanBadge?
     var hasQuotaReadings = true
+    var isExpanded = false
     var onToggleDetails: (() -> Void)? = nil
     @ViewBuilder var badges: () -> Badges
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var metadata: () -> Metadata
     @ViewBuilder var details: (CGFloat) -> Details
+    @ViewBuilder var collapsedSummary: () -> CollapsedSummary
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 5 : 7) {
             HStack(spacing: PopupSpacing.compact) {
-                Circle().fill(statusColor).frame(width: 7, height: 7)
-                selectable { titleLabel }
-                if let plan {
-                    AccountCardBadge(color: plan.tone.color) { Text(plan.title) }
-                }
-                badges()
-                if isActive {
-                    AccountCardBadge(color: PopupLayout.accent) {
-                        Image(systemName: "checkmark.circle.fill")
-                        Text(L.zh ? "当前账号" : "Current")
+                if let onToggleDetails {
+                    Button(action: onToggleDetails) {
+                        HStack(spacing: PopupSpacing.compact) {
+                            headerLeadingContent
+                            Spacer(minLength: PopupSpacing.compact)
+                            if !isExpanded {
+                                collapsedSummary()
+                                    .fixedSize()
+                                    .transition(.opacity)
+                            }
+                            disclosureChevron
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .help("\(title)\n\(toggleHelpText)")
+                    .accessibilityHint(toggleHelpText)
+                } else {
+                    headerLeadingContent
+                    Spacer(minLength: PopupSpacing.compact)
                 }
-                Spacer(minLength: PopupSpacing.compact)
                 actions()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let email {
-                HStack(spacing: 8) {
-                    selectable {
-                        Text(email).font(.system(size: 11)).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle).help(email)
+            if showsExpandedBody {
+                VStack(alignment: .leading, spacing: compact ? 5 : 7) {
+                    if let email {
+                        HStack(spacing: 8) {
+                            selectable {
+                                Text(email).font(.system(size: 11)).foregroundStyle(.secondary)
+                                    .lineLimit(1).truncationMode(.middle).help(email)
+                            }
+                            Spacer(minLength: 0)
+                            metadata()
+                        }
+                    } else {
+                        metadata()
                     }
-                    Spacer(minLength: 0)
-                    metadata()
+                    details(quotaReveal)
                 }
-            } else {
-                metadata()
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            details(quotaReveal)
         }
         .padding(.vertical, compact ? 6 : PopupSpacing.regular)
         .padding(.horizontal, inset ? 10 : 0)
@@ -320,6 +337,7 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(isActive ? PopupLayout.accent.opacity(0.09) : Color.primary.opacity(0.03))
         )
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(
@@ -338,20 +356,93 @@ struct AccountCard<Badges: View, Actions: View, Metadata: View, Details: View>: 
         .onDisappear { quotaRevealed = false }
     }
 
+    @ViewBuilder private var headerLeadingContent: some View {
+        Circle().fill(statusColor).frame(width: 7, height: 7)
+        titleLabel
+        if let plan {
+            AccountCardBadge(color: plan.tone.color) { Text(plan.title) }
+        }
+        badges()
+        if isActive {
+            AccountCardBadge(color: PopupLayout.accent) {
+                Image(systemName: "checkmark.circle.fill")
+                Text(L.zh ? "当前账号" : "Current")
+            }
+        }
+    }
+
+    private var toggleHelpText: String {
+        isExpanded
+            ? (L.zh ? "点击收起完整额度" : "Click to collapse full quota")
+            : (L.zh ? "点击展开完整额度" : "Click to expand full quota")
+    }
+
+    private var disclosureChevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 8.5, weight: .semibold))
+            .foregroundStyle(isExpanded ? .secondary : .tertiary)
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            .frame(width: 12, height: 16)
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder private func selectable<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         if let onToggleDetails {
-            Button(action: onToggleDetails, label: content).buttonStyle(.plain)
+            Button(action: onToggleDetails, label: content)
+                .buttonStyle(.plain)
+                .focusable(false)
         } else {
             content()
         }
     }
 
-    private var titleLabel: some View {
-        Text(title)
-            .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+    @ViewBuilder private var titleLabel: some View {
+        let label = Text(title)
+            .font(.system(size: (compact && onToggleDetails != nil) ? 12 : 13, weight: isActive ? .semibold : .medium))
             .foregroundColor(.primary)
             .lineLimit(1).truncationMode(.middle)
-            .help(title)
+        if onToggleDetails == nil {
+            label.help(title)
+        } else {
+            label
+        }
+    }
+}
+
+extension AccountCard where CollapsedSummary == EmptyView {
+    init(
+        title: String,
+        email: String?,
+        statusColor: Color,
+        isActive: Bool,
+        inset: Bool,
+        compact: Bool,
+        plan: AccountPlanBadge? = nil,
+        hasQuotaReadings: Bool = true,
+        isExpanded: Bool = false,
+        onToggleDetails: (() -> Void)? = nil,
+        @ViewBuilder badges: @escaping () -> Badges,
+        @ViewBuilder actions: @escaping () -> Actions,
+        @ViewBuilder metadata: @escaping () -> Metadata,
+        @ViewBuilder details: @escaping (CGFloat) -> Details
+    ) {
+        self.init(
+            title: title,
+            email: email,
+            statusColor: statusColor,
+            isActive: isActive,
+            inset: inset,
+            compact: compact,
+            plan: plan,
+            hasQuotaReadings: hasQuotaReadings,
+            isExpanded: isExpanded,
+            onToggleDetails: onToggleDetails,
+            badges: badges,
+            actions: actions,
+            metadata: metadata,
+            details: details,
+            collapsedSummary: { EmptyView() }
+        )
     }
 }
 

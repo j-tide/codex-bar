@@ -140,10 +140,12 @@ struct AccountPoolScrollView<Content: View>: View {
         var canGoDown: Bool { offset < maximum - 1 }
     }
 
+    private var placesRailInMargin: Bool { !showFooter }
+
     var body: some View {
         VStack(spacing: 6) {
             ScrollView(.vertical) {
-                content().padding(.trailing, metrics.canScroll ? 12 : 0)
+                content().padding(.trailing, placesRailInMargin ? 0 : (metrics.canScroll ? 12 : 0))
             }
             .scrollIndicators(.hidden)
             .scrollPosition($position)
@@ -155,18 +157,27 @@ struct AccountPoolScrollView<Content: View>: View {
                 metrics = value
             }
             .mask {
-                if !showFooter && metrics.canGoDown && metrics.viewport > 18 {
+                if !showFooter {
                     VStack(spacing: 0) {
                         Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 14)
+                        LinearGradient(
+                            colors: [.black, (metrics.canGoDown && metrics.viewport > 18) ? .clear : .black],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 14)
                     }
                 } else {
                     Color.black
                 }
             }
             .overlay(alignment: .trailing) {
-                if metrics.canScroll { scrollRail.allowsHitTesting(false).accessibilityHidden(true) }
+                scrollRail
+                    .offset(x: placesRailInMargin ? 9 : 0)
+                    .opacity(metrics.canScroll ? 1 : 0)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: metrics.canScroll)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
 
             if showFooter && metrics.canScroll {
