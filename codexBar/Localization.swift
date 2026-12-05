@@ -64,15 +64,6 @@ enum L {
     }
 
     // MARK: - Status Bar
-    static var codexSessionOffline: String { zh ? "Codex 未连接" : "Codex offline" }
-    static var codexSessionReady: String { zh ? "Codex 已就绪" : "Codex ready" }
-    static var codexSessionRunningGeneric: String { zh ? "Codex 正在运行" : "Codex running" }
-    static func codexSessionRunning(_ phase: String) -> String {
-        zh ? "Codex 正在\(phase)" : "Codex running: \(phase)"
-    }
-    static var codexSessionNeedsAttention: String { zh ? "Codex 需要处理" : "Codex needs attention" }
-    static var codexSessionStatusUnreadable: String { zh ? "状态不可读取" : "Status unreadable" }
-    static var codexSessionStatusStale: String { zh ? "状态已过期" : "Status stale" }
     static var codexHookTooltipNeedsInstall: String {
         zh ? "需要安装并信任 Codex 钩子，红绿灯才能显示当前会话状态" : "Install and trust Codex hooks to show live conversation status"
     }

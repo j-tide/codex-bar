@@ -1,5 +1,12 @@
 import Foundation
 
+enum CodexSessionLight: String, Codable, Sendable {
+    case offline
+    case ready
+    case running
+    case needsAttention = "needs_attention"
+}
+
 enum TaskActivityState: String, Codable, CaseIterable, Sendable {
     case ready
     case running
