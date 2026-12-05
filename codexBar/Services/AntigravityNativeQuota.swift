@@ -92,6 +92,7 @@ nonisolated enum AntigravityNativeQuota {
         var buckets: [String: [AntigravityQuota.Bucket]] = [:]
         var group: String?
         var window: String?
+        var pendingReset: Date?
         var readNextIdentity = false
         var lastBucket: (String,Int)?
         var planLabels = Set<String>()
@@ -117,6 +118,7 @@ nonisolated enum AntigravityNativeQuota {
                                      into: &buckets, lastBucket: &lastBucket)
                         group = rowGroup
                         window = nil
+                        pendingReset = nil
                         continue
                     }
                 }
@@ -135,24 +137,35 @@ nonisolated enum AntigravityNativeQuota {
                 }
                 let header = lower.trimmingCharacters(in: CharacterSet(charactersIn: ":： "))
                 if let matchedGroup = quotaGroupKey(for: header) {
-                    group = matchedGroup; window = nil; lastBucket = nil; continue
+                    group = matchedGroup
+                    window = nil
+                    pendingReset = nil
+                    lastBucket = nil
+                    continue
                 }
                 guard let group else { continue }
                 let remaining = lower.contains("remaining") || lower.contains("剩余")
                 if let matchedWindow = quotaWindowKey(for: lower) {
                     let matchesBareHeader = (matchedWindow == "weekly" && header == "weekly")
                         || (matchedWindow == "5h" && ["5h", "five hour", "five-hour"].contains(header))
-                    window = (remaining || matchesBareHeader) ? matchedWindow : nil
-                    lastBucket = nil
+                    if remaining || matchesBareHeader {
+                        window = matchedWindow
+                        pendingReset = nil
+                        lastBucket = nil
+                    }
                 }
-                if let kind = window, let percent = percentageValue(in: text) {
-                    upsertBucket(group: group, window: kind, percent: percent, resetTime: nil,
-                                 into: &buckets, lastBucket: &lastBucket)
-                    window = nil
-                }
-                if let (key,index) = lastBucket, let reset = resetDate(in: text, relativeTo: sampled),
-                   let bucket = buckets[key]?[index] {
-                    buckets[key]?[index] = .init(id: bucket.id, window: bucket.window, remainingFraction: bucket.remainingFraction, resetTime: reset.ISO8601Format())
+                let reset = resetDate(in: text, relativeTo: sampled)
+                if let kind = window {
+                    pendingReset = reset ?? pendingReset
+                    if let percent = percentageValue(in: text) {
+                        upsertBucket(group: group, window: kind, percent: percent, resetTime: pendingReset?.ISO8601Format(),
+                                     into: &buckets, lastBucket: &lastBucket)
+                        window = nil
+                        pendingReset = nil
+                    }
+                } else if let (key, index) = lastBucket, let reset, let bucket = buckets[key]?[index] {
+                    buckets[key]?[index] = .init(id: bucket.id, window: bucket.window,
+                                                remainingFraction: bucket.remainingFraction, resetTime: reset.ISO8601Format())
                 }
             }
         }
@@ -212,7 +225,7 @@ nonisolated enum AntigravityNativeQuota {
 
     private static func resetDate(in text: String, relativeTo date: Date) -> Date? {
         let lower = text.lowercased()
-        guard lower.contains("reset") || lower.contains("重置") else { return nil }
+        guard lower.contains("reset") || lower.contains("refresh in ") || lower.contains("重置") else { return nil }
         if let range = text.range(of: #"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})"#, options: .regularExpression) {
             return try? Date(String(text[range]), strategy: .iso8601)
         }

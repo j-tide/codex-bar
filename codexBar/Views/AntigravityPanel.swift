@@ -125,7 +125,8 @@ struct AntigravityPanel: View {
             await store.refresh(
                 force: false,
                 discoverIfEmpty: needsDiscovery,
-                minimumInterval: (needsDiscovery || hasUnread) ? 30 : visibleRefreshInterval
+                minimumInterval: (needsDiscovery || hasUnread) ? 30 : visibleRefreshInterval,
+                confirmDesktopIfNeeded: true
             )
         }
         .onChange(of: store.login) { previous, stage in

@@ -67,10 +67,13 @@ final class BackgroundRefresher {
     /// 一轮：先续期临近过期的账号，再刷新用量
     private func tick() async {
         TokenStatsService.shared.refreshIfNeeded()
-        if AntigravityStore.shared.enabled || UsagePlatform.selected() == .antigravity {
+        let viewingAntigravity = UsagePlatform.selected() == .antigravity
+        if AntigravityStore.shared.enabled || viewingAntigravity {
             TokenStatsService.antigravity.refreshIfNeeded()
         }
-        async let antigravity: Void = AntigravityStore.shared.refresh()
+        async let antigravity: Void = AntigravityStore.shared.refresh(
+            discoverIfEmpty: viewingAntigravity, confirmDesktopIfNeeded: viewingAntigravity
+        )
         await RefreshService.shared.refreshExpiring(store: store)
         await WhamService.shared.refreshAll(store: store)
         await antigravity

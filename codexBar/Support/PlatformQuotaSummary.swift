@@ -12,7 +12,7 @@ struct PlatformQuotaSummary {
     static func make(platform: UsagePlatform, codex: TokenAccount?, desktop: AntigravityAccount?,
                      pinnedGroup: String, amount: QuotaAmountMode, sourceUnavailable: Bool,
                      desktopChecked: Date?, now: Date = Date()) -> Self {
-        let prefix = ""
+        var prefix = ""
         var readings: [Reading] = []
         var name = platform.name
         var date: Date?
@@ -34,13 +34,21 @@ struct PlatformQuotaSummary {
                 }
                 date = desktop.quota?.observedAt
                 if desktop.quota?.source == .imported { name += " · " + (L.zh ? "缓存" : "Cached") }
-                if let group = desktop.quota?.groups?.first(where: { $0.id == pinnedGroup }) {
+                let groups = (desktop.quota?.groups ?? []).filter { !$0.buckets.isEmpty }
+                let pinned = groups.first { $0.id == pinnedGroup }
+                let available = groups.filter { $0.buckets.contains { $0.remaining != nil } }
+                if let group = available.first(where: { $0.id == pinnedGroup }) ?? available.first ?? pinned {
                     name += " · " + group.displayName
+                    if group.id != pinnedGroup {
+                        prefix = group.shortName
+                        name += " · " + (L.zh ? "关注组无读数" : "Pinned group unavailable")
+                    }
                     readings = group.displayBuckets.map { bucket in
                         Reading(name: bucket.windowLabel, remaining: bucket.remaining)
                     }
                 } else {
                     name += " · " + (L.zh ? "关注组无读数" : "Pinned group unavailable")
+                    readings = [.init(name: L.zh ? "额度" : "Quota", remaining: nil)]
                 }
             } else { name += " · " + (L.zh ? "当前账号待核对" : "Current account unconfirmed") }
             stale = sourceUnavailable || desktop?.quota?.source == .imported || (desktop != nil && date == nil)

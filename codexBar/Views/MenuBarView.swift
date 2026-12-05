@@ -524,7 +524,10 @@ struct MenuBarView: View {
                     if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.interval {
                         lastVisibleRefresh = tickDate
                         TokenStatsService.antigravity.refreshIfNeeded()
-                        Task { await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.interval) }
+                        Task {
+                            await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.interval,
+                                                       confirmDesktopIfNeeded: true)
+                        }
                     }
                     continue
                 }
@@ -584,6 +587,8 @@ struct MenuBarView: View {
             label = L.zh ? "正在核对登录" : "Checking sign-in"
         } else if let account {
             label = L.zh ? "当前 \(account.displayName)" : "Current \(account.displayName)"
+        } else if antigravity.refreshing {
+            label = L.zh ? "正在核对登录" : "Checking sign-in"
         } else {
             label = L.zh ? "账号待确认" : "Account unconfirmed"
         }

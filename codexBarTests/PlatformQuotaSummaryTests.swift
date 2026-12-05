@@ -31,10 +31,26 @@ struct PlatformQuotaSummaryTests {
     }
 
     @Test func missingGroupUnknownIdentityAndStaleReadingsStayDistinct() throws {
-        #expect(try build("removed", .remaining).lines.last?.value == "—")
+        #expect(try build("removed", .remaining).lines.map(\.text) == ["G 5h 62%", "G 7d 81%"])
         #expect(try build("gemini", .remaining, desktopKnown: false).lines.map(\.text) == ["—"])
         #expect(try build("gemini", .remaining, platform: .codex, codexKnown: false).lines.map(\.text) == ["7d —"])
         #expect(try build("gemini", .remaining, offline: true).lines.map(\.value) == ["62%*", "81%*"])
+    }
+
+    @Test func pinnedGeminiWithoutReadingsKeepsTheCurrentAccountsQuotaTracks() throws {
+        let id = try #require(AntigravityLoginIdentity("desktop@example.test"))
+        let raw = Data(#"{"last_updated":1796176800,"quota_groups":[{"display_name":"Gemini","buckets":[{"bucket_id":"gemini-5h","window":"5h"}]},{"display_name":"Claude / GPT","buckets":[{"bucket_id":"3p-5h","window":"5h","remaining_fraction":1},{"bucket_id":"3p-weekly","window":"weekly","remaining_fraction":0}]}]}"#.utf8)
+        var desktop = AntigravityAccount(identity: id, lastSeen: now,
+                                        quota: try JSONDecoder().decode(AntigravityQuota.self, from: raw))
+        let fallback = PlatformQuotaSummary.make(platform: .antigravity, codex: nil, desktop: desktop, pinnedGroup: "gemini",
+                                                 amount: .remaining, sourceUnavailable: false, desktopChecked: now, now: now)
+        #expect(fallback.lines.map(\.text) == ["3P 5h 100%", "3P 7d 0%"])
+        #expect(fallback.details.contains("Claude / GPT"))
+        desktop.quota = nil
+        let empty = PlatformQuotaSummary.make(platform: .antigravity, codex: nil, desktop: desktop, pinnedGroup: "gemini",
+                                              amount: .remaining, sourceUnavailable: false, desktopChecked: now, now: now)
+        #expect(empty.lines.first?.label.isEmpty == false)
+        #expect(empty.lines.map(\.value) == ["—"])
     }
 
     @Test func singleProviderBarsUseOnlyItsReportedWindowsAndNeverInventAFullQuota() throws {

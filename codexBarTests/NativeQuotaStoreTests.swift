@@ -247,20 +247,28 @@ struct NativeQuotaStoreTests {
         #expect(await source.started)
     }
 
-    @Test func quotaReaderAcceptsTabSeparatedUsageOutputWhenDesktopAccountIsVerified() async throws {
-        let tsv = Data("""
+    @Test func quotaReaderRequiresIdentityFromTheCLIItself() async throws {
+        let table = """
         Gemini Models\tWeekly Limit Remaining\t34%\t2026-12-08T06:05:17Z
         Gemini Models\tFive Hour Limit Remaining\t55%\t2026-12-05T12:26:01Z
         Claude and GPT models\tWeekly Limit Remaining\t100%\t1970-01-01T00:00:00Z
         Claude and GPT models\tFive Hour Limit Remaining\t100%\t1970-01-01T00:00:00Z
-        """.utf8)
-        let reader = AntigravityQuotaReader(execute: { tsv })
+        """
+        let reader = AntigravityQuotaReader(execute: { Data(table.utf8) })
         let verified = try #require(AntigravityLoginIdentity("verified@example.test"))
 
         await #expect(throws: AntigravityQuotaReadError.unavailable) {
             _ = try await reader.read(expected: nil, openDesktop: false)
         }
-        let observation = try await reader.read(expected: verified, openDesktop: false)
+        await #expect(throws: AntigravityQuotaReadError.unavailable) {
+            _ = try await reader.read(expected: verified, openDesktop: false)
+        }
+        let labeled = AntigravityQuotaReader(execute: { Data("Account: verified@example.test\n\(table)".utf8) })
+        let observation = try await labeled.read(expected: verified, openDesktop: false)
+        let different = try #require(AntigravityLoginIdentity("different@example.test"))
+        await #expect(throws: AntigravityQuotaReadError.mismatchedAccount) {
+            _ = try await labeled.read(expected: different, openDesktop: false)
+        }
         #expect(observation.email == verified.email)
         let groups = try #require(observation.quota.groups)
         let geminiRemaining = groups[0].buckets.compactMap(\.remaining)

@@ -168,7 +168,7 @@ final class AntigravityStore: ObservableObject {
         let deadline = clock.now.advanced(by: switchConfirmationTimeout)
         repeat {
             do {
-                let evidence = try await desktop.observe(interactive: true)
+                let evidence = try await desktop.observe(.interactive)
                 try Task.checkCancellation()
                 if evidence == .signedIn(identity) { return }
             } catch let error as NativeAntigravityError where error == .accountView || error == .missingDesktop {
@@ -199,7 +199,7 @@ final class AntigravityStore: ObservableObject {
 
     private func perform(_ intent: Intent, sequence: Int, onAccessibilityRequired: AccessibilityRequest?) async {
         do {
-            let observation = try await desktop.observe(interactive: true)
+            let observation = try await desktop.observe(.interactive)
             guard generation == sequence, !Task.isCancelled else { return }
             startingIdentity = nil
             if case .signedIn(let current) = observation {
@@ -240,7 +240,7 @@ final class AntigravityStore: ObservableObject {
         readSequence &+= 1
         let read = readSequence
         do {
-            let observation = try await desktop.observe(interactive: interactive)
+            let observation = try await desktop.observe(interactive ? .interactive : .visibleOnly)
             guard sequence == generation, readSequence == read, !Task.isCancelled else { return }
             lastObservation = observation
             if needsAccessibilityPermission { desktopProblem = nil }
@@ -480,7 +480,7 @@ final class AntigravityStore: ObservableObject {
     }
 
     func refresh(force: Bool = false, desktopMode: DesktopRefreshMode = .passive, expectedAccount: AntigravityLoginIdentity? = nil,
-                 discoverIfEmpty: Bool = false, minimumInterval: TimeInterval? = nil) async {
+                 discoverIfEmpty: Bool = false, minimumInterval: TimeInterval? = nil, confirmDesktopIfNeeded: Bool = false) async {
         guard !refreshing, login == .idle, enabled || desktopMode != .passive || discoverIfEmpty else { return }
         let interval: TimeInterval = minimumInterval ?? (discoverIfEmpty ? 30 : 300)
         if !force, desktopMode == .passive {
@@ -508,7 +508,14 @@ final class AntigravityStore: ObservableObject {
                 || (desktopMode == .onCLIFailure && desktopVerification == .pendingSwitch)
             let evidence: AntigravitySessionEvidence
             var desktopFailure: Error?
-            do { evidence = try await desktop.observe(interactive: openDesktop) }
+            let observationMode: AntigravityDesktopObservationMode = if openDesktop {
+                .interactive
+            } else if confirmDesktopIfNeeded && verified == nil && desktopVerification != .pendingSwitch {
+                .runningSettings
+            } else {
+                .visibleOnly
+            }
+            do { evidence = try await desktop.observe(observationMode) }
             catch { evidence = .unavailable; desktopFailure = error }
             guard stillValid() else { return }
             let desktopIdentity: AntigravityLoginIdentity?

@@ -70,6 +70,31 @@ struct AntigravityNativeQuotaTests {
         #expect(throws: AntigravityQuotaReadError.unavailable) { try AntigravityNativeQuota.display(["Models 15%"], sampled: now) }
     }
 
+    @Test func readsDesktopPercentagesAfterInlineResetDescriptions() throws {
+        let labels = [
+            "Gemini Models", "Gemini Models",
+            "Weekly Limit Remaining",
+            "You have used some of your weekly limit, it will fully refresh in 2 days, 15 hours.",
+            "28%",
+            "Five Hour Limit Remaining",
+            "You have used some of your 5-hour limit, it will fully refresh in 4 hours, 39 minutes.",
+            "46%",
+            "Claude and GPT models",
+            "Weekly Limit Remaining", "100%",
+            "Five Hour Limit Remaining", "100%",
+        ]
+        let report = try AntigravityNativeQuota.display(labels, sampled: now, verifiedDesktopAccount: "work@example.test")
+        let groups = try #require(report.quota.groups)
+        #expect(groups.map(\.id) == ["gemini", "3p"])
+        #expect(groups[0].displayBuckets.map { $0.remaining.map { Int($0.rounded()) } } == [46, 28])
+        #expect(groups[0].displayBuckets.map(\.resetDate) == [
+            now.addingTimeInterval(4 * 3600 + 39 * 60),
+            now.addingTimeInterval(2 * 86400 + 15 * 3600),
+        ])
+        #expect(groups[1].buckets.map(\.remaining) == [100, 100])
+        #expect(groups[1].buckets.allSatisfy { $0.resetDate == nil })
+    }
+
     @Test func parsesTabSeparatedUsageOutputWhenDesktopAccountIsVerified() throws {
         let tsv = """
         Gemini Models\tWeekly Limit Remaining\t34%\t2026-12-08T06:05:17Z

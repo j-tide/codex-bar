@@ -5,19 +5,29 @@ import Testing
 actor TestAntigravityDesktop: AntigravityAccountSurface {
     var evidence: AntigravitySessionEvidence
     private var evidenceWhenOpened: AntigravitySessionEvidence?
+    private let settingsEvidence: AntigravitySessionEvidence?
     private(set) var observations: [Bool] = []
+    private(set) var settingsProbes = 0
     private var observationError: NativeAntigravityError?
     var requests: [AntigravityLoginIdentity?] = []
     var block = false
     var deferred: CheckedContinuation<AntigravityLoginStep, Never>?
-    init(_ evidence: AntigravitySessionEvidence, whenOpened: AntigravitySessionEvidence? = nil) {
+    init(_ evidence: AntigravitySessionEvidence, whenOpened: AntigravitySessionEvidence? = nil,
+         settingsEvidence: AntigravitySessionEvidence? = nil) {
         self.evidence = evidence
         self.evidenceWhenOpened = whenOpened
+        self.settingsEvidence = settingsEvidence
     }
-    func observe(interactive: Bool) async throws -> AntigravitySessionEvidence {
-        observations.append(interactive)
+    func observe(_ mode: AntigravityDesktopObservationMode) async throws -> AntigravitySessionEvidence {
+        observations.append(mode == .interactive)
         if let observationError { throw observationError }
-        return interactive ? (evidenceWhenOpened ?? evidence) : evidence
+        switch mode {
+        case .visibleOnly: return evidence
+        case .runningSettings:
+            settingsProbes += 1
+            return settingsEvidence ?? evidence
+        case .interactive: return evidenceWhenOpened ?? evidence
+        }
     }
     func show(_ value: AntigravitySessionEvidence) { evidence = value }
     func setWhenOpened(_ value: AntigravitySessionEvidence?) { evidenceWhenOpened = value }
@@ -39,6 +49,32 @@ actor TestAntigravityDesktop: AntigravityAccountSurface {
 
 @MainActor
 struct AntigravityStoreTests {
+    @Test func backgroundSettingsConfirmTheCurrentAccountWithoutUsingForeignCLIQuota() async throws {
+        let id = try #require(AntigravityLoginIdentity("desktop@example.test"))
+        let desktop = TestAntigravityDesktop(.unavailable, settingsEvidence: .signedIn(id))
+        let library = AntigravityAccountLibrary(file: nil)
+        let quota = try AntigravityNativeQuota.statusLine(
+            Data(#"{"email":"desktop@example.test","quota":{"gemini-weekly":{"remaining_fraction":0.6}}}"#.utf8), sampled: .now
+        ).quota
+        try library.remember(id, at: .now)
+        try library.setQuota(quota, for: id)
+        let reader = AntigravityQuotaReader(execute: {
+            Data(#"{"email":"cli@example.test","quota":{"gemini-weekly":{"remaining_fraction":0.7}}}"#.utf8)
+        })
+        let store = AntigravityStore(library: library, desktop: desktop, quotaSource: reader, oauthConfig: { nil })
+
+        await store.refresh(force: true, confirmDesktopIfNeeded: true)
+        #expect(store.currentAccount?.identity == id)
+        #expect(store.currentAccount?.quota == quota)
+        #expect(store.accounts.map(\.identity) == [id])
+        #expect(await desktop.settingsProbes == 1)
+        #expect(await desktop.observations == [false])
+
+        await store.refresh(force: true, confirmDesktopIfNeeded: true)
+        #expect(store.currentAccount?.identity == id)
+        #expect(await desktop.settingsProbes == 1)
+    }
+
     @Test func cliQuotaDoesNotEstablishOrReplaceTheCurrentDesktopAccount() async throws {
         let cli = try #require(AntigravityLoginIdentity("cli@example.test"))
         let desktopIdentity = try #require(AntigravityLoginIdentity("desktop@example.test"))

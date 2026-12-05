@@ -25,12 +25,8 @@ actor AntigravityQuotaReader: AntigravityQuotaSource {
         try Task.checkCancellation()
         let date = Date()
         if bytes.first == 123 { return try AntigravityNativeQuota.statusLine(bytes, sampled: date, expected: expected?.email) }
-        return try AntigravityNativeQuota.display(
-            [String(decoding: bytes, as: UTF8.self)],
-            sampled: date,
-            expected: expected?.email,
-            verifiedDesktopAccount: expected?.email
-        )
+        return try AntigravityNativeQuota.display([String(decoding: bytes, as: UTF8.self)],
+                                                   sampled: date, expected: expected?.email)
     }
 }
 
