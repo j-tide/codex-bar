@@ -283,6 +283,13 @@ final class AntigravityStore: ObservableObject {
         } catch { desktopProblem = DesktopProblem(error) }
     }
 
+    func setSubscriptionValidThrough(_ date: Date?, for identity: AntigravityLoginIdentity) {
+        do {
+            try library.setSubscriptionValidThrough(date, for: identity)
+            if accounts != library.entries { accounts = library.entries }
+        } catch { desktopProblem = DesktopProblem(error) }
+    }
+
     @discardableResult
     func commitOAuthAccount(_ tokens: AntigravityOAuthTokens, replacing expected: AntigravityLoginIdentity? = nil) throws -> AntigravityLoginIdentity {
         let identity = try library.commitOAuthAccount(tokens, replacing: expected, at: now())

@@ -272,6 +272,15 @@ final class AntigravityAccountLibrary {
         if updated != entries { try save(updated) }
     }
 
+    func setSubscriptionValidThrough(_ date: Date?, for identity: AntigravityLoginIdentity) throws {
+        guard let index = entries.firstIndex(where: { $0.identity == identity }) else { return }
+        let components = date.map { Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: $0) }
+        guard entries[index].subscriptionValidThrough != components else { return }
+        var updated = entries
+        updated[index].subscriptionValidThrough = components
+        try save(updated)
+    }
+
     func forget(_ identity: AntigravityLoginIdentity) throws {
         try credentialsStore.remove(for: identity)
         try save(entries.filter { $0.identity != identity })

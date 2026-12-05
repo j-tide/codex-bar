@@ -20,6 +20,7 @@ nonisolated struct AntigravityAccount: Identifiable, Codable, Equatable, Sendabl
         }
     }
     var lastKnownPlan: PlanReading? = nil
+    var subscriptionValidThrough: DateComponents? = nil
     var displayPlan: AntigravityPlan? { lastKnownPlan?.plan ?? quota?.plan }
     var id: String { identity.email }
     var email: String { identity.email }

@@ -17,6 +17,35 @@ struct NativeAntigravityIdentityTests {
         try library.forget(other)
         #expect(AntigravityAccountLibrary(file: file).entries.map(\.identity) == [first])
     }
+
+    @MainActor @Test func subscriptionValidityIsSavedPerAccountAndSurvivesQuotaRefresh() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("accounts.json")
+        let first = try #require(AntigravityLoginIdentity("first@example.test"))
+        let second = try #require(AntigravityLoginIdentity("second@example.test"))
+        let library = AntigravityAccountLibrary(file: file)
+        try library.remember(first, at: .now)
+        try library.remember(second, at: .now)
+        let store = AntigravityStore(library: library, desktop: TestAntigravityDesktop(.signedIn(first)))
+        let expected = DateComponents(year: 2027, month: 1, day: 17)
+        let date = try #require(Calendar(identifier: .gregorian).date(from: expected))
+
+        store.setSubscriptionValidThrough(date, for: first)
+        #expect(store.accounts.first { $0.identity == first }?.subscriptionValidThrough == expected)
+        let observation = try AntigravityNativeQuota.statusLine(
+            Data(#"{"email":"first@example.test","quota":{"gemini-weekly":{"remaining_fraction":0.75}}}"#.utf8),
+            sampled: .now
+        )
+        try library.setQuota(observation.quota, for: first)
+
+        let reloaded = AntigravityAccountLibrary(file: file)
+        #expect(reloaded.entries.first { $0.identity == first }?.subscriptionValidThrough == expected)
+        #expect(reloaded.entries.first { $0.identity == second }?.subscriptionValidThrough == nil)
+        try reloaded.setSubscriptionValidThrough(nil, for: first)
+        #expect(AntigravityAccountLibrary(file: file).entries.allSatisfy { $0.subscriptionValidThrough == nil })
+    }
+
     private func node(_ label: String, action: Bool = false) -> AntigravityScreenItem {
         .init(role: action ? "AXButton" : "AXStaticText", labels: [label], actionable: action, selected: false)
     }
