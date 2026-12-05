@@ -29,11 +29,12 @@ enum CodexLiveQuotaParser {
         let planType = rateLimits["plan_type"] as? String
         return ["primary", "secondary"].compactMap { key in
             guard let window = rateLimits[key] as? [String: Any],
-                  let windowMinutes = intValue(window["window_minutes"]),
+                  let windowMinutes = QuotaNumber.integer(window["window_minutes"]),
                   let kind = CodexQuotaWindow(rawValue: windowMinutes),
-                  let usedPercent = doubleValue(window["used_percent"]),
+                  let usedPercent = QuotaNumber.double(window["used_percent"]),
                   usedPercent.isFinite,
-                  let resetsAt = doubleValue(window["resets_at"]) else {
+                  let resetsAt = QuotaNumber.double(window["resets_at"]),
+                  resetsAt.isFinite else {
                 return nil
             }
             return CodexLiveQuotaSnapshot(
@@ -44,20 +45,6 @@ enum CodexLiveQuotaParser {
                 planType: planType
             )
         }
-    }
-
-    nonisolated private static func doubleValue(_ value: Any?) -> Double? {
-        if let value = value as? Double { return value }
-        if let value = value as? Int { return Double(value) }
-        if let value = value as? String { return Double(value) }
-        return nil
-    }
-
-    nonisolated private static func intValue(_ value: Any?) -> Int? {
-        if let value = value as? Int { return value }
-        if let value = value as? Double { return Int(value) }
-        if let value = value as? String { return Int(value) }
-        return nil
     }
 }
 
@@ -111,7 +98,7 @@ actor CodexLiveQuotaStore {
 
     private struct WindowKey: Hashable {
         let window: CodexQuotaWindow
-        let resetAtSecond: Int64
+        let resetAtSecond: TimeInterval
         let planType: String?
     }
 
@@ -214,7 +201,7 @@ actor CodexLiveQuotaStore {
     private func store(_ snapshot: CodexLiveQuotaSnapshot) {
         let key = WindowKey(
             window: snapshot.window,
-            resetAtSecond: Int64(snapshot.resetAt.timeIntervalSince1970.rounded()),
+            resetAtSecond: snapshot.resetAt.timeIntervalSince1970.rounded(),
             planType: snapshot.planType
         )
         guard let existing = snapshots[key] else {

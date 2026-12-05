@@ -119,6 +119,17 @@ final class WeeklyQuotaTests: XCTestCase {
         }
     }
 
+    func testNumericQuotaCoercionKeepsLegacyInputsAndRejectsUnrepresentableDurations() {
+        XCTAssertEqual(QuotaNumber.integer(300.75), 300)
+        XCTAssertEqual(QuotaNumber.integer("300"), 300)
+        XCTAssertNil(QuotaNumber.integer("300.75"))
+        XCTAssertNil(QuotaNumber.integer(Double.greatestFiniteMagnitude))
+        XCTAssertNil(QuotaNumber.integer(Double.nan))
+        XCTAssertThrowsError(try WhamPayload.parseUsage([
+            "rate_limit": ["primary_window": ["used_percent": 5, "limit_window_seconds": Double.greatestFiniteMagnitude]]
+        ]))
+    }
+
     func testUsedPercentIsClamped() throws {
         let result = try WhamPayload.parseUsage([
             "plan_type": "plus",

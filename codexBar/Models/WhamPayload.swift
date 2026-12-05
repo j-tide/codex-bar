@@ -7,6 +7,24 @@ nonisolated enum CodexQuotaWindow: Int, Sendable {
     var seconds: Int { rawValue * 60 }
 }
 
+/// Both quota feeds accept JSON numbers and numeric strings. Older numeric duration
+/// fields truncate fractional values; out-of-range conversions cannot produce an Int.
+nonisolated enum QuotaNumber {
+    static func integer(_ value: Any?) -> Int? {
+        if let integer = value as? Int { return integer }
+        if let number = value as? Double { return Int(exactly: number.rounded(.towardZero)) }
+        if let text = value as? String { return Int(text) }
+        return nil
+    }
+
+    static func double(_ value: Any?) -> Double? {
+        if let number = value as? Double { return number }
+        if let integer = value as? Int { return Double(integer) }
+        if let text = value as? String { return Double(text) }
+        return nil
+    }
+}
+
 enum WhamPayload {
     static func resetCredits(_ data: Data) throws -> WhamResetCreditsResult {
         guard let object = try? JSONSerialization.jsonObject(with: data) else {
@@ -35,7 +53,7 @@ enum WhamPayload {
         guard let weeklyWindow = windows.weekly else { throw WhamError.parseError }
 
         if let resetCredits = json["rate_limit_reset_credits"] as? [String: Any] {
-            rateLimitResetCreditsAvailableCount = Self.intValue(resetCredits["available_count"])
+            rateLimitResetCreditsAvailableCount = QuotaNumber.integer(resetCredits["available_count"])
             rateLimitResetCreditsExpiresAt = Self.resetCreditsExpirationDate(from: resetCredits)
         }
 
@@ -83,11 +101,14 @@ enum WhamPayload {
 
     private static func rateLimitWindow(from value: Any?) throws -> RateLimitWindow? {
         guard let json = value as? [String: Any] else { return nil }
-        guard let usedPercent = doubleValue(json["used_percent"]), usedPercent.isFinite else {
+        guard let usedPercent = QuotaNumber.double(json["used_percent"]), usedPercent.isFinite else {
             throw WhamError.parseError
         }
         let resetAt = dateValue(json["reset_at"])
-        let limitWindowSeconds = intValue(json["limit_window_seconds"])
+        let limitWindowSeconds = QuotaNumber.integer(json["limit_window_seconds"])
+        if json["limit_window_seconds"] is NSNumber, limitWindowSeconds == nil {
+            throw WhamError.parseError
+        }
         return RateLimitWindow(
             usedPercent: min(max(usedPercent, 0), 100),
             resetAt: resetAt,
@@ -129,13 +150,6 @@ enum WhamPayload {
         return topLevel
     }
 
-    private static func intValue(_ value: Any?) -> Int? {
-        if let int = value as? Int { return int }
-        if let double = value as? Double { return Int(double) }
-        if let string = value as? String { return Int(string) }
-        return nil
-    }
-
     private static func resetCreditsExpirationDate(from resetCredits: [String: Any]) -> Date? {
         let absoluteKeys = [
             "expires_at",
@@ -169,7 +183,7 @@ enum WhamPayload {
             "ttlSeconds"
         ]
         for key in relativeKeys {
-            if let seconds = doubleValue(resetCredits[key]), seconds > 0 {
+            if let seconds = QuotaNumber.double(resetCredits[key]), seconds.isFinite, seconds > 0 {
                 return Date(timeIntervalSinceNow: seconds)
             }
         }
@@ -188,7 +202,7 @@ enum WhamPayload {
             "total",
             "credits"
         ]
-        let availableCount = countKeys.compactMap { intValue(resetCredits[$0]) }.first
+        let availableCount = countKeys.compactMap { QuotaNumber.integer(resetCredits[$0]) }.first
         return WhamResetCreditsResult(
             availableCount: availableCount,
             expiresAt: resetCreditsExpirationDate(from: resetCredits)
@@ -218,20 +232,13 @@ enum WhamPayload {
 
     private static func dateValue(_ value: Any?) -> Date? {
         if let date = value as? Date { return date }
-        if let timeInterval = doubleValue(value) {
+        if let timeInterval = QuotaNumber.double(value), timeInterval.isFinite {
             let seconds = timeInterval > 10_000_000_000 ? timeInterval / 1000 : timeInterval
             return Date(timeIntervalSince1970: seconds)
         }
         if let string = value as? String {
             return InternetTimestamp.date(from: string)
         }
-        return nil
-    }
-
-    private static func doubleValue(_ value: Any?) -> Double? {
-        if let double = value as? Double { return double }
-        if let int = value as? Int { return Double(int) }
-        if let string = value as? String { return Double(string) }
         return nil
     }
 
