@@ -44,7 +44,7 @@ struct MenuBarView: View {
     @State private var refreshingAccounts: Set<String> = []
     @State private var lastVisibleRefresh = Date()
     @State private var pendingAntigravityAddConfirmation = false
-    @State private var pendingAntigravityJSONImport = false
+    @State private var pendingAntigravityImport: AntigravityImportMode?
 
     private var backupAccounts: [TokenAccount] {
         store.accounts.filter { !$0.isActive }.sorted {
@@ -89,7 +89,7 @@ struct MenuBarView: View {
             } else {
                 accountSectionHeight(for: accounts.count)
             }
-            let inlineLoginBonus: CGFloat = if pendingAntigravityJSONImport {
+            let inlineLoginBonus: CGFloat = if pendingAntigravityImport != nil {
                 172
             } else if antigravity.login.intent != nil || pendingAntigravityAddConfirmation {
                 132
@@ -188,9 +188,10 @@ struct MenuBarView: View {
                                 now: now,
                                 visibleRefreshInterval: refreshFrequency.selection.interval,
                                 pendingAddConfirmation: $pendingAntigravityAddConfirmation,
-                                pendingJSONImport: $pendingAntigravityJSONImport,
+                                pendingImport: $pendingAntigravityImport,
                                 onReauth: { reauthAntigravityAccount($0) },
-                                onImportJSONText: { importAntigravityAccountsText($0) }
+                                onImportJSONText: { importAntigravityAccountsText($0) },
+                                onImportRefreshTokens: { await importAntigravityRefreshTokens($0) }
                             )
                         }
                     }
@@ -325,7 +326,7 @@ struct MenuBarView: View {
                         }
                         .buttonStyle(.borderless)
                         .focusable(false)
-                        .disabled(antigravity.login != .idle)
+                        .disabled(antigravity.login != .idle || antigravity.isImportingRefreshTokens)
                         .accessibilityLabel(L.zh ? "添加 Google 账号" : "Add Google account")
                         .help(antigravityOAuth.isAuthorizing
                               ? (L.zh ? "结束上一轮授权并打开新的 Google 授权网页" : "End the previous attempt and open a new Google sign-in page")
@@ -351,19 +352,19 @@ struct MenuBarView: View {
                             title: L.zh ? "导入" : "Import",
                             systemImage: "doc.badge.plus",
                             items: [
+                                .init(title: L.zh ? "粘贴 Refresh Token…" : "Paste Refresh Tokens…") {
+                                    showAntigravityImport(.refreshToken)
+                                },
                                 .init(title: L.zh ? "选择 JSON 文件…" : "Choose JSON File…") {
                                     importAntigravityAccounts()
                                 },
                                 .init(title: L.zh ? "粘贴 JSON 内容…" : "Paste JSON…") {
-                                    showError = nil
-                                    showSuccess = nil
-                                    pendingAntigravityAddConfirmation = false
-                                    pendingAntigravityJSONImport = true
+                                    showAntigravityImport(.json)
                                 },
                             ]
                         )
-                        .disabled(antigravity.login != .idle)
-                        .help(L.zh ? "导入 Antigravity Tools 账号 JSON（文件或粘贴）" : "Import Antigravity Tools account JSON (file or paste)")
+                        .disabled(antigravity.login != .idle || antigravityOAuth.isAuthorizing || antigravity.isImportingRefreshTokens)
+                        .help(L.zh ? "导入 Antigravity Refresh Token 或账号 JSON" : "Import Antigravity refresh tokens or account JSON")
                     }
                     Divider().frame(height: 14).padding(.horizontal, 12)
                 }
@@ -480,12 +481,12 @@ struct MenuBarView: View {
             showError = nil
             showSuccess = nil
             pendingAntigravityAddConfirmation = false
-            pendingAntigravityJSONImport = false
+            pendingAntigravityImport = nil
         }
         .onChange(of: antigravity.login) { _, stage in
             if stage != .idle {
                 pendingAntigravityAddConfirmation = false
-                pendingAntigravityJSONImport = false
+                pendingAntigravityImport = nil
             }
         }
         .focusEffectDisabled()
@@ -495,7 +496,7 @@ struct MenuBarView: View {
         .onChange(of: popupIsVisible) { _, visible in
             guard !visible else { return }
             pendingAntigravityAddConfirmation = false
-            pendingAntigravityJSONImport = false
+            pendingAntigravityImport = nil
             showError = nil
             showSuccess = nil
         }
@@ -787,6 +788,33 @@ struct MenuBarView: View {
         }
     }
 
+    private func showAntigravityImport(_ mode: AntigravityImportMode) {
+        showError = nil
+        showSuccess = nil
+        pendingAntigravityAddConfirmation = false
+        pendingAntigravityImport = mode
+    }
+
+    private func importAntigravityRefreshTokens(_ text: String) async -> String? {
+        do {
+            let result = try await antigravity.importRefreshTokens(text)
+            if platform == .antigravity {
+                showError = nil
+                showSuccess = if result.failed > 0 {
+                    L.zh ? "已保存 \(result.verified) 个凭证，\(result.failed) 个未通过验证"
+                        : "Saved \(result.verified) credentials. \(result.failed) could not be verified."
+                } else {
+                    L.zh ? "已保存 \(result.verified) 个凭证" : "Saved \(result.verified) credentials"
+                }
+            }
+            return nil
+        } catch {
+            let message = error.localizedDescription
+            if platform == .antigravity && pendingAntigravityImport == nil { showError = message }
+            return message
+        }
+    }
+
     private func importAntigravityAccounts() {
         guard let url = selectAccountExport(message: L.zh ? "选择 Antigravity 账号 JSON 文件" : "Choose an Antigravity account JSON file"),
               let data = try? Data(contentsOf: url) else { return }
@@ -832,6 +860,8 @@ struct MenuBarView: View {
     }
 
     private func startAntigravityOAuth(replacing expected: AntigravityLoginIdentity? = nil) {
+        guard !antigravity.isImportingRefreshTokens else { return }
+        pendingAntigravityImport = nil
         showError = nil
         showSuccess = nil
         antigravityOAuth.startOAuth(replacing: expected?.email) { result in

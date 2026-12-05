@@ -47,6 +47,7 @@ final class AntigravityStore: ObservableObject {
     @Published private(set) var quotaProblem: String?
     @Published private(set) var sendingCode = false
     @Published private(set) var verifyingLogin = false
+    @Published private(set) var isImportingRefreshTokens = false
     private let library: AntigravityAccountLibrary
     private let desktop: any AntigravityAccountSurface
     private let quotaSource: any AntigravityQuotaSource
@@ -139,7 +140,8 @@ final class AntigravityStore: ObservableObject {
     }
 
     func switchAccount(to identity: AntigravityLoginIdentity) async {
-        guard login == .idle, identity != verified, accounts.contains(where: { $0.identity == identity }) else { return }
+        guard login == .idle, !isImportingRefreshTokens, identity != verified,
+              accounts.contains(where: { $0.identity == identity }) else { return }
         invalidate()
         login = .switching(identity)
         desktopProblem = nil
@@ -180,7 +182,7 @@ final class AntigravityStore: ObservableObject {
     }
 
     func begin(_ intent: Intent, onAccessibilityRequired: AccessibilityRequest? = nil) async {
-        guard login == .idle else { return }
+        guard login == .idle, !isImportingRefreshTokens else { return }
         if case .activate(let target) = intent, !accounts.contains(where: { $0.identity == target }) { return }
         invalidate()
         let sequence = generation
@@ -392,7 +394,26 @@ final class AntigravityStore: ObservableObject {
         guard login == .idle else { throw AntigravityAccountImportError.loginInProgress }
         let added = try library.importAccounts(data, at: now())
         if accounts != library.entries { accounts = library.entries }
+        else { objectWillChange.send() }
         return added
+    }
+
+    func importRefreshTokens(
+        _ text: String,
+        verify: ([String]) async throws -> (accounts: Data, verifiedCount: Int) = AntigravityToolsSwitch.importRefreshTokens
+    ) async throws -> (verified: Int, failed: Int) {
+        guard login == .idle else { throw AntigravityAccountImportError.loginInProgress }
+        guard !isImportingRefreshTokens else { throw AntigravityRefreshTokenImportError.inProgress }
+        let tokens = AntigravityRefreshTokenInput.tokens(in: text)
+        guard !tokens.isEmpty else { throw AntigravityRefreshTokenImportError.noTokens }
+        isImportingRefreshTokens = true
+        defer { isImportingRefreshTokens = false }
+
+        let result = try await verify(tokens)
+        try Task.checkCancellation()
+        _ = try importAccounts(result.accounts)
+        quotaProblem = nil
+        return (result.verifiedCount, tokens.count - result.verifiedCount)
     }
 
     enum DesktopRefreshMode { case passive, onCLIFailure, open }
@@ -429,7 +450,8 @@ final class AntigravityStore: ObservableObject {
         defer { refreshingAccounts.remove(identity.email) }
         do {
             let response = try await cloudClient.fetchQuota(credentials: creds, config: config, sampled: now())
-            guard accounts.contains(where: { $0.identity == identity }), !Task.isCancelled else { return false }
+            guard accounts.contains(where: { $0.identity == identity }),
+                  library.credentials(for: identity) == creds, !Task.isCancelled else { return false }
             if response.accessToken != creds.accessToken
                 || response.projectId != creds.projectId
                 || response.accessTokenExpiresAt != creds.accessTokenExpiresAt
@@ -446,12 +468,13 @@ final class AntigravityStore: ObservableObject {
             quotaProblem = nil
             return true
         } catch AntigravityCloudQuotaError.invalidRefreshToken, AntigravityCloudQuotaError.unauthorized {
+            guard library.credentials(for: identity) == creds, !Task.isCancelled else { return false }
             try? library.markTokenExpired(for: identity)
             objectWillChange.send()
             quotaProblem = AntigravityCloudQuotaError.invalidRefreshToken.localizedDescription
             return false
         } catch {
-            if !Task.isCancelled { quotaProblem = error.localizedDescription }
+            if library.credentials(for: identity) == creds, !Task.isCancelled { quotaProblem = error.localizedDescription }
             return false
         }
     }

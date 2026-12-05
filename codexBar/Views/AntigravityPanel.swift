@@ -1,15 +1,20 @@
 import AppKit
 import SwiftUI
 
+enum AntigravityImportMode {
+    case json, refreshToken
+}
+
 struct AntigravityPanel: View {
     @ObservedObject var store: AntigravityStore
     var now = Date()
     var visibleRefreshInterval: TimeInterval = 30
     var pendingAddConfirmation: Binding<Bool> = .constant(false)
-    var pendingJSONImport: Binding<Bool> = .constant(false)
+    var pendingImport: Binding<AntigravityImportMode?> = .constant(nil)
     var expandedAccountID: Binding<String?>? = nil
     var onReauth: (AntigravityAccount) -> Void = { _ in }
     var onImportJSONText: (String) -> String? = { _ in nil }
+    var onImportRefreshTokens: (String) async -> String? = { _ in nil }
     @State private var localExpandedID: String?
     private var expandedID: String? {
         get {
@@ -25,8 +30,8 @@ struct AntigravityPanel: View {
         }
     }
     @State private var authorizationCode = ""
-    @State private var importJSONText = ""
-    @State private var importJSONError: String?
+    @State private var importText = ""
+    @State private var importError: String?
     @AppStorage(PanelPreferences.pinnedGroupKey) private var pinnedGroup = PanelPreferences.defaultPinnedGroup
     @EnvironmentObject private var quotaDisplay: QuotaDisplaySettings
     @Environment(\.popupLiveUpdates) private var liveUpdates
@@ -36,7 +41,7 @@ struct AntigravityPanel: View {
     private var hasInlineCard: Bool {
         store.login.intent != nil
             || pendingAddConfirmation.wrappedValue
-            || pendingJSONImport.wrappedValue
+            || pendingImport.wrappedValue != nil
             || store.problem != nil
     }
 
@@ -126,7 +131,7 @@ struct AntigravityPanel: View {
         .onChange(of: store.login) { previous, stage in
             if stage != .idle {
                 pendingAddConfirmation.wrappedValue = false
-                pendingJSONImport.wrappedValue = false
+                pendingImport.wrappedValue = nil
             }
             if stage.intent != nil {
                 expandedID = nil
@@ -146,18 +151,16 @@ struct AntigravityPanel: View {
         }
         .onChange(of: pendingAddConfirmation.wrappedValue) { _, isPending in
             if isPending {
-                pendingJSONImport.wrappedValue = false
+                pendingImport.wrappedValue = nil
                 expandedID = nil
             }
         }
-        .onChange(of: pendingJSONImport.wrappedValue) { _, isImporting in
-            if isImporting {
+        .onChange(of: pendingImport.wrappedValue) { _, mode in
+            importText = ""
+            importError = nil
+            if mode != nil {
                 pendingAddConfirmation.wrappedValue = false
                 expandedID = nil
-                importJSONError = nil
-            } else {
-                importJSONText = ""
-                importJSONError = nil
             }
         }
         .onChange(of: popupIsVisible) { _, visible in
@@ -173,9 +176,9 @@ struct AntigravityPanel: View {
         authorizationCode = ""
         expandedID = nil
         pendingAddConfirmation.wrappedValue = false
-        pendingJSONImport.wrappedValue = false
-        importJSONText = ""
-        importJSONError = nil
+        pendingImport.wrappedValue = nil
+        importText = ""
+        importError = nil
     }
 
     private func accountRow(_ account: AntigravityAccount, at date: Date) -> AccountCard {
@@ -215,9 +218,10 @@ struct AntigravityPanel: View {
                            reauthorize: needsReauth ? { onReauth(account) } : nil,
                            activate: isCurrent ? nil : {
                                pendingAddConfirmation.wrappedValue = false
-                               pendingJSONImport.wrappedValue = false
+                               pendingImport.wrappedValue = nil
                                Task { await store.switchAccount(to: account.identity) }
-                           }, switching: store.login == .switching(account.identity), disabled: store.login != .idle,
+                           }, switching: store.login == .switching(account.identity),
+                           disabled: store.login != .idle || store.isImportingRefreshTokens,
                            removeFromList: true, delete: { store.forget(account.identity) }),
             issue: isExpired ? .expired : nil, summary: compactQuotaSummary(account, status: status, isExpired: isExpired)
         )
@@ -300,24 +304,20 @@ struct AntigravityPanel: View {
     @ViewBuilder private var inlineStatusCards: some View {
         if store.login.intent != nil {
             loginCard
-        } else if pendingJSONImport.wrappedValue {
-            AntigravityJSONImportCard(
-                text: $importJSONText,
-                error: importJSONError,
+        } else if let mode = pendingImport.wrappedValue {
+            AntigravityImportCard(
+                mode: mode,
+                text: $importText,
+                error: importError,
+                submitting: store.isImportingRefreshTokens,
                 onPaste: {
                     if let text = NSPasteboard.general.string(forType: .string), !text.isEmpty {
-                        importJSONText = text
-                        importJSONError = nil
+                        importText = text
+                        importError = nil
                     }
                 },
-                onCancel: { pendingJSONImport.wrappedValue = false },
-                onImport: {
-                    if let error = onImportJSONText(importJSONText) {
-                        importJSONError = error
-                    } else {
-                        pendingJSONImport.wrappedValue = false
-                    }
-                }
+                onCancel: { pendingImport.wrappedValue = nil },
+                onImport: { submitImport(mode) }
             )
         } else if pendingAddConfirmation.wrappedValue {
             AntigravityInlinePromptCard(
@@ -371,6 +371,22 @@ struct AntigravityPanel: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(CodexStatusPalette.warning.opacity(0.22), lineWidth: 0.75)
             }
+        }
+    }
+
+    private func submitImport(_ mode: AntigravityImportMode) {
+        let text = importText
+        importError = nil
+        if mode == .json {
+            importError = onImportJSONText(text)
+            if importError == nil { pendingImport.wrappedValue = nil }
+            return
+        }
+        Task {
+            let error = await onImportRefreshTokens(text)
+            guard pendingImport.wrappedValue == mode else { return }
+            importError = error
+            if error == nil { pendingImport.wrappedValue = nil }
         }
     }
 
@@ -681,18 +697,37 @@ private struct AntigravityInlinePromptCard: View {
     }
 }
 
-private struct AntigravityJSONImportCard: View {
+private struct AntigravityImportCard: View {
+    let mode: AntigravityImportMode
     @Binding var text: String
     let error: String?
+    let submitting: Bool
     let onPaste: () -> Void
     let onCancel: () -> Void
     let onImport: () -> Void
+
+    private var title: String {
+        switch mode {
+        case .json: L.zh ? "导入 Antigravity 账号 JSON" : "Import Antigravity JSON"
+        case .refreshToken: L.zh ? "导入 Refresh Token" : "Import Refresh Tokens"
+        }
+    }
+
+    private var detail: String {
+        switch mode {
+        case .json:
+            L.zh ? "支持 Antigravity Tools 导出的账号数组或单账号 JSON。" : "Supports Antigravity Tools account arrays or single-account JSON."
+        case .refreshToken:
+            L.zh ? "可粘贴单个 Token、含 refresh_token 的 JSON 或文本，支持批量导入。"
+                : "Paste one or more tokens, JSON with refresh_token fields, or text containing tokens."
+        }
+    }
 
     var body: some View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .center, spacing: 9) {
-                Image(systemName: "doc.text.fill")
+                Image(systemName: mode == .json ? "doc.text.fill" : "key")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(PopupLayout.accent)
                     .frame(width: 28, height: 28)
@@ -700,10 +735,10 @@ private struct AntigravityJSONImportCard: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L.zh ? "导入 Antigravity 账号 JSON" : "Import Antigravity JSON")
+                    Text(title)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text(L.zh ? "支持 Antigravity Tools 导出的账号数组或单账号 JSON。" : "Supports Antigravity Tools account arrays or single-account JSON.")
+                    Text(detail)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -717,6 +752,7 @@ private struct AntigravityJSONImportCard: View {
                 .popupGlassButton(iconOnly: true)
                 .help(L.cancel)
                 .accessibilityLabel(L.cancel)
+                .disabled(submitting)
             }
 
             ZStack(alignment: .topLeading) {
@@ -724,8 +760,10 @@ private struct AntigravityJSONImportCard: View {
                     .font(.system(size: 10.5, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .padding(6)
+                    .accessibilityLabel(title)
+                    .disabled(submitting)
                 if text.isEmpty {
-                    Text(L.zh ? #"[{"email": "...", "refresh_token": "1//..."}]"# : #"[{"email": "...", "refresh_token": "1//..."}]"#)
+                    Text(mode == .json ? #"[{"email": "...", "refresh_token": "1//..."}]"# : "1//…")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 11)
@@ -761,6 +799,7 @@ private struct AntigravityJSONImportCard: View {
                 .buttonStyle(.borderless)
                 .focusable(false)
                 .foregroundStyle(PopupLayout.accent)
+                .disabled(submitting)
 
                 Spacer()
 
@@ -770,14 +809,15 @@ private struct AntigravityJSONImportCard: View {
                         .frame(height: 18)
                 }
                 .popupGlassButton()
+                .disabled(submitting)
 
                 Button(action: onImport) {
-                    Text(L.zh ? "导入" : "Import")
+                    Text(submitting ? (L.zh ? "正在验证…" : "Verifying…") : (L.zh ? "导入" : "Import"))
                         .font(.system(size: 11, weight: .semibold))
                         .frame(height: 18)
                 }
                 .popupGlassButton(tint: PopupLayout.accent)
-                .disabled(trimmed.isEmpty)
+                .disabled(submitting || trimmed.isEmpty)
             }
         }
         .padding(.horizontal, 11)
