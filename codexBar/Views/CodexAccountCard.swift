@@ -47,10 +47,7 @@ extension AccountCard {
 private extension TokenAccount {
     func cardValidity(at now: Date) -> AccountCard.Validity? {
         guard planType.lowercased() != "free" else { return nil }
-        guard let billing = subscriptionBilling, let date = billing.activeUntil else {
-            return .init(text: L.zh ? "有效期未获取" : "Validity unavailable",
-                         help: L.zh ? "尚未从订阅接口获取有效期；不会使用登录凭证里的历史日期。" : "Subscription validity has not been retrieved. Historical sign-in credential dates are not used.")
-        }
+        guard let billing = subscriptionBilling, let date = billing.activeUntil else { return nil }
         let stale = subscriptionRefreshFailed || now.timeIntervalSince(billing.checkedAt) >= 3600 || date <= now
         let label = billing.willRenew == true ? (L.zh ? "下次续订" : "Renews") : (L.zh ? "有效期至" : "Valid until")
         let dateText = date.formatted(.dateTime.month(.twoDigits).day(.twoDigits))

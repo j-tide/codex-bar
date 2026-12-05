@@ -11,9 +11,16 @@ struct AccountCardTests {
                    onActivate: { invoked.append("switch") }, onRefresh: { invoked.append("refresh") },
                    onReauth: { invoked.append("reauth") }, onDelete: { invoked.append("delete") })
         }
-        let plus = card(.init(email: "plus@example.test", accountId: "plus", planType: "plus", fiveHourUsedPercent: 34))
+        var plusAccount = TokenAccount(email: "plus@example.test", accountId: "plus", planType: "plus", fiveHourUsedPercent: 34)
+        let plus = card(plusAccount)
         #expect(plus.quotas.flatMap(\.readings).compactMap(\.label) == ["5h", "7d"])
-        #expect(plus.validity != nil && plus.validity?.edit == nil)
+        #expect(plus.validity == nil)
+        let now = Date.now
+        plusAccount.subscriptionBilling = .init(activeUntil: nil, willRenew: true, checkedAt: now)
+        #expect(card(plusAccount).validity == nil)
+        plusAccount.subscriptionBilling = .init(activeUntil: now.addingTimeInterval(86_400), willRenew: true, checkedAt: now)
+        let validity = card(plusAccount).validity
+        #expect(validity != nil && validity?.edit == nil)
         plus.actions.activate?()
         plus.actions.refresh?()
         let pro = card(.init(email: "pro@example.test", accountId: "pro", planType: "pro", tokenExpired: true))
