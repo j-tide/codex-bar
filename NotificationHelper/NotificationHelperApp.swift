@@ -2,25 +2,8 @@ import AppKit
 import Foundation
 import UserNotifications
 
-private struct Command: Decodable {
-    let id: String
-    let action: String
-    let notificationID: String?
-    let title: String?
-    let body: String?
-    let route: String?
-}
-
-private struct Reply: Encodable {
-    let status: Int?
-    let granted: Bool?
-    let error: String?
-}
-
 private final class Notifier: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    private let directory = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".codex/codexbar/notification-bridge", isDirectory: true)
     private var timer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -33,11 +16,11 @@ private final class Notifier: NSObject, NSApplicationDelegate, UNUserNotificatio
 
     private func drain() {
         guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil
+            at: NotificationIPC.directory, includingPropertiesForKeys: nil
         ) else { return }
-        for url in urls where url.lastPathComponent.hasSuffix(".request.json") {
+        for url in urls where url.lastPathComponent.hasSuffix(NotificationIPC.requestSuffix) {
             guard let data = try? Data(contentsOf: url),
-                  let command = try? JSONDecoder().decode(Command.self, from: data) else {
+                  let command = try? JSONDecoder().decode(NotificationIPC.Command.self, from: data) else {
                 try? FileManager.default.removeItem(at: url)
                 continue
             }
@@ -46,17 +29,17 @@ private final class Notifier: NSObject, NSApplicationDelegate, UNUserNotificatio
         }
     }
 
-    private func handle(_ command: Command) {
-        switch command.action {
-        case "status":
+    private func handle(_ command: NotificationIPC.Command) {
+        switch NotificationIPC.Action(rawValue: command.action) {
+        case .status:
             center.getNotificationSettings { [weak self] settings in
                 self?.reply(command, status: settings.authorizationStatus.rawValue)
             }
-        case "authorize":
+        case .authorize:
             center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
                 self?.reply(command, granted: granted, error: error)
             }
-        case "notify":
+        case .notify:
             guard let notificationID = command.notificationID,
                   let title = command.title,
                   let body = command.body else {
@@ -77,15 +60,15 @@ private final class Notifier: NSObject, NSApplicationDelegate, UNUserNotificatio
                     self.reply(command, error: "Notification permission is disabled")
                 }
             }
-        case "quit":
+        case .quit:
             reply(command)
             DispatchQueue.main.async { NSApp.terminate(nil) }
-        default:
+        case nil:
             reply(command, error: "Unknown notification command")
         }
     }
 
-    private func schedule(_ command: Command, id: String, title: String, body: String) {
+    private func schedule(_ command: NotificationIPC.Command, id: String, title: String, body: String) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -96,14 +79,14 @@ private final class Notifier: NSObject, NSApplicationDelegate, UNUserNotificatio
         }
     }
 
-    private func reply(_ command: Command, status: Int? = nil, granted: Bool? = nil, error: Error? = nil) {
+    private func reply(_ command: NotificationIPC.Command, status: Int? = nil, granted: Bool? = nil, error: Error? = nil) {
         reply(command, status: status, granted: granted, error: error?.localizedDescription)
     }
 
-    private func reply(_ command: Command, status: Int? = nil, granted: Bool? = nil, error: String?) {
-        let response = Reply(status: status, granted: granted, error: error)
+    private func reply(_ command: NotificationIPC.Command, status: Int? = nil, granted: Bool? = nil, error: String?) {
+        let response = NotificationIPC.Reply(status: status, granted: granted, error: error)
         guard let data = try? JSONEncoder().encode(response) else { return }
-        let url = directory.appendingPathComponent("\(command.id).reply.json")
+        let url = NotificationIPC.replyURL(id: command.id)
         try? data.write(to: url, options: .atomic)
     }
 

@@ -7,43 +7,26 @@ import UserNotifications
 final class NotificationBridge {
     static let shared = NotificationBridge()
 
-    private struct Command: Encodable {
-        let id: String
-        let action: String
-        let notificationID: String?
-        let title: String?
-        let body: String?
-        let route: String?
-    }
-
-    private struct Reply: Decodable {
-        let status: Int?
-        let granted: Bool?
-        let error: String?
-    }
-
-    private let directory = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".codex/codexbar/notification-bridge", isDirectory: true)
     private let helperID = "xmasdong.codexAppBar.notifications"
 
     private init() {}
 
     func authorizationStatus(completion: @escaping (UNAuthorizationStatus) -> Void) {
-        send(action: "status") { result in
+        send(action: .status) { result in
             let raw = try? result.get().status
             completion(raw.flatMap(UNAuthorizationStatus.init(rawValue:)) ?? .notDetermined)
         }
     }
 
     func requestAuthorization(completion: @escaping (Result<Bool, Error>) -> Void) {
-        send(action: "authorize", timeout: 120) { result in
+        send(action: .authorize, timeout: 120) { result in
             completion(result.map { $0.granted == true })
         }
     }
 
     func add(_ request: UNNotificationRequest, route: String, completion: @escaping (Error?) -> Void) {
         send(
-            action: "notify", notificationID: request.identifier,
+            action: .notify, notificationID: request.identifier,
             title: request.content.title, body: request.content.body, route: route,
             timeout: 120
         ) { result in
@@ -56,25 +39,25 @@ final class NotificationBridge {
 
     func stop() {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: helperID).isEmpty else { return }
-        send(action: "quit", timeout: 2) { _ in }
+        send(action: .quit, timeout: 2) { _ in }
     }
 
     private func send(
-        action: String,
+        action: NotificationIPC.Action,
         notificationID: String? = nil,
         title: String? = nil,
         body: String? = nil,
         route: String? = nil,
         timeout: TimeInterval = 10,
-        completion: @escaping (Result<Reply, Error>) -> Void
+        completion: @escaping (Result<NotificationIPC.Reply, Error>) -> Void
     ) {
         let id = UUID().uuidString
-        let command = Command(id: id, action: action, notificationID: notificationID,
+        let command = NotificationIPC.Command(id: id, action: action.rawValue, notificationID: notificationID,
                               title: title, body: body, route: route)
-        let requestURL = directory.appendingPathComponent("\(id).request.json")
+        let requestURL = NotificationIPC.requestURL(id: id)
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+            try FileManager.default.createDirectory(at: NotificationIPC.directory, withIntermediateDirectories: true)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: NotificationIPC.directory.path)
             let data = try JSONEncoder().encode(command)
             try data.write(to: requestURL, options: .atomic)
         } catch {
@@ -91,13 +74,13 @@ final class NotificationBridge {
                 userInfo: [NSLocalizedDescriptionKey: "Notification helper is missing"])))
             return
         }
-        let waitForReply = { [directory] in
+        let waitForReply = {
             DispatchQueue.global(qos: .utility).async {
-                let replyURL = directory.appendingPathComponent("\(id).reply.json")
+                let replyURL = NotificationIPC.replyURL(id: id)
                 let deadline = Date().addingTimeInterval(timeout)
                 while Date() < deadline {
                     if let data = try? Data(contentsOf: replyURL),
-                       let reply = try? JSONDecoder().decode(Reply.self, from: data) {
+                       let reply = try? JSONDecoder().decode(NotificationIPC.Reply.self, from: data) {
                         try? FileManager.default.removeItem(at: replyURL)
                         if let error = reply.error {
                             completion(.failure(NSError(domain: "CodexAppBarNotifier", code: 1,

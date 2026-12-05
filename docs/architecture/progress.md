@@ -13,6 +13,7 @@
 | 兼容时间戳 | 共享原 Foundation 宽容解析与带毫秒的 hook 输出，锁保护跨 actor 的缓存 formatter。严格的导入字段和 Codable 自带策略继续使用原契约 | hook 时区、订阅毫秒、实时额度、Radar 与 turn 时间用例通过 |
 | 账号声明 | 将本地声明解码从账号构造器移入 TokenClaims，读状态保持三段输入约束，订阅日期、严格过期值与允许字符串的修订日期各自保留。删除两处相同的日期解析 | 账号竞态、OAuth、未读身份隔离与专门的数值字符串回归通过 |
 | 编译边界 | Models 独立通过 Swift 类型检查，只导入 Foundation、CryptoKit、Synchronization；再单独编译不含 Views 和 app 入口的服务层。把桌面快照值、回调页面、面板 modal 和本地化归到实际使用层 | 正向检查及渲染/身份专项通过，临时植入 TokenStore 引用时模型编译按预期失败。PR CI 执行同一脚本 |
+| 通知进程契约 | 主应用与 helper 编译同一份 NotificationIPC。命令、应答、文件名和目录有唯一来源，未知动作保留原错误回复 | helper 实际构建，线格式夹具及 TaskCenterCore 通过 |
 
 ## 优化任务池
 
