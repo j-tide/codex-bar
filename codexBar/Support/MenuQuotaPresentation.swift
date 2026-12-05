@@ -43,9 +43,10 @@ extension TokenAccount {
     private func resetLabel(from date: Date?) -> String {
         guard let date = date else { return "" }
         let remaining = date.timeIntervalSinceNow
-        guard remaining > 0 else { return L.resetSoon }
+        guard remaining > 0 else { return L.zh ? "即将重置" : "Resetting soon" }
 
-        return L.resetAtDate(formattedResetDateTime(date))
+        let label = formattedResetDateTime(date)
+        return L.zh ? "\(label) 重置" : "Resets \(label)"
     }
 
     private func formattedResetDateTime(_ date: Date) -> String {
