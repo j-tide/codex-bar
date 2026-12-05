@@ -557,12 +557,16 @@ struct MenuBarView: View {
             }
             Text(appUpdater.currentVersionDisplay).font(.system(size: 11)).foregroundStyle(.secondary)
             Spacer()
-            if platform == .codex { CodexResetWindowTipView() }
-            if selectedRefreshing {
-                Text(L.refreshing).font(.system(size: 11)).foregroundStyle(.secondary)
-            } else if let checked = selectedLastUpdate {
-                Circle().fill(CodexStatusPalette.ok).frame(width: 6, height: 6)
-                Text(relativeTime(checked)).font(.system(size: 11)).foregroundStyle(.secondary)
+            if platform == .antigravity {
+                antigravityAccountLabel
+            } else {
+                CodexResetWindowTipView()
+                if selectedRefreshing {
+                    Text(L.refreshing).font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if let checked = selectedLastUpdate {
+                    Circle().fill(CodexStatusPalette.ok).frame(width: 6, height: 6)
+                    Text(relativeTime(checked)).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
             }
             PopupSegmentedChoice(choices: UsagePlatform.allCases, selection: $platform, minimumWidth: 54,
                                  text: { $0.name }, accessibleName: { L.zh ? "查看 \($0.name)" : "View \($0.name)" })
@@ -575,6 +579,25 @@ struct MenuBarView: View {
             .accessibilityValue(selectedRefreshing ? L.refreshing : "")
         }
         .padding(.horizontal, 16).frame(height: 48)
+    }
+
+    private var antigravityAccountLabel: some View {
+        let account = antigravity.login == .idle ? antigravity.currentAccount : nil
+        let label: String
+        if case .switching = antigravity.login {
+            label = L.zh ? "正在切换账号" : "Switching accounts"
+        } else if antigravity.login.intent != nil {
+            label = L.zh ? "正在核对登录" : "Checking sign-in"
+        } else if let account {
+            label = L.zh ? "当前 \(account.displayName)" : "Current \(account.displayName)"
+        } else {
+            label = L.zh ? "账号待确认" : "Account unconfirmed"
+        }
+        return Text(label)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .help(account?.email ?? label)
     }
 
     private var accountSection: some View {

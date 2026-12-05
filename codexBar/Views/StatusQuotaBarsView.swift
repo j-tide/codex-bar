@@ -33,6 +33,10 @@ final class StatusQuotaBarsView: NSView {
         columnWidth(["5h", "7d"], font: single.labelFont) + single.gap * 2 + minTrackWidth + single.valueWidth,
         columnWidth(["5h", "7d"], font: dual.labelFont) + dual.gap * 2 + minTrackWidth + dual.valueWidth
     )
+    private static let emptyPillFont = NSFont.systemFont(ofSize: 10, weight: .medium)
+    private static let emptyPillHeight: CGFloat = 15
+    private static let emptyPillHorizontalPadding: CGFloat = 6
+    private static let emptyPillHorizontalInset: CGFloat = 1
     private static let animationKey = "codexbar.quotaFill"
     private(set) var rows: [MenuQuotaLine] = []
     private(set) var emptyStateText: String?
@@ -41,6 +45,9 @@ final class StatusQuotaBarsView: NSView {
     private var lastLayoutBounds: NSRect = .zero
     private var isEmptyPillState: Bool {
         rows.count == 1 && rows[0].label.isEmpty && rows[0].displayPercent == nil
+    }
+    private var resolvedEmptyStateText: String {
+        emptyStateText ?? (L.zh ? "正在获取" : "Fetching…")
     }
 
     override init(frame: NSRect) {
@@ -62,8 +69,17 @@ final class StatusQuotaBarsView: NSView {
         labelWidth > 0 ? labelWidth + metrics.gap : 0
     }
 
+    static func emptyPillContentWidth(for text: String, font: NSFont = emptyPillFont) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: font]).width)
+            + emptyPillHorizontalPadding * 2
+            + emptyPillHorizontalInset * 2
+    }
+
     var contentWidth: CGFloat {
         guard !rows.isEmpty else { return 0 }
+        if isEmptyPillState {
+            return Self.emptyPillContentWidth(for: resolvedEmptyStateText)
+        }
         let natural = leadingTrackOffset + Self.minTrackWidth + metrics.gap + metrics.valueWidth
         return max(Self.standardContentWidth, natural)
     }
@@ -115,24 +131,23 @@ final class StatusQuotaBarsView: NSView {
     }
 
     static func emptyPillRect(for text: String, font: NSFont, in bounds: CGRect) -> CGRect {
-        let pillHeight: CGFloat = 15
-        let horizontalPadding: CGFloat = 6
         let textWidth = ceil((text as NSString).size(withAttributes: [.font: font]).width)
-        let pillWidth = min(max(0, bounds.width - 2), textWidth + horizontalPadding * 2)
+        let maxPillWidth = max(0, bounds.width - emptyPillHorizontalInset * 2)
+        let pillWidth = min(maxPillWidth, textWidth + emptyPillHorizontalPadding * 2)
         return CGRect(
-            x: bounds.minX + 1,
-            y: bounds.midY - pillHeight / 2,
+            x: bounds.minX + emptyPillHorizontalInset,
+            y: bounds.midY - emptyPillHeight / 2,
             width: pillWidth,
-            height: pillHeight
+            height: emptyPillHeight
         )
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if isEmptyPillState {
-            let text = emptyStateText ?? (L.zh ? "正在获取" : "Fetching…")
-            let font = NSFont.systemFont(ofSize: 10, weight: .medium)
-            let pillHeight: CGFloat = 15
+            let text = resolvedEmptyStateText
+            let font = Self.emptyPillFont
+            let pillHeight = Self.emptyPillHeight
             let pillRect = Self.emptyPillRect(for: text, font: font, in: bounds)
             let pill = NSBezierPath(roundedRect: pillRect, xRadius: pillHeight / 2, yRadius: pillHeight / 2)
             NSColor.labelColor.withAlphaComponent(0.07).setFill()

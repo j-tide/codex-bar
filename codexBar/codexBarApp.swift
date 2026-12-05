@@ -403,14 +403,16 @@ private final class AppStatusBarController: NSObject {
         let emptyStateText: String? = if platform == .antigravity {
             if antigravity.login != .idle {
                 L.zh ? "切换中…" : "Switching…"
+            } else if let account = antigravity.currentAccount {
+                account.displayName
+            } else if antigravity.problem != nil {
+                L.zh ? "账号待确认" : "Account unconfirmed"
             } else if antigravity.refreshing || isRefreshingFromMenu {
                 L.zh ? "正在刷新" : "Refreshing…"
-            } else if antigravity.verifiedAt == nil {
-                L.zh ? "正在获取" : "Fetching…"
             } else if antigravity.accounts.isEmpty {
                 L.zh ? "未登录" : "No account"
             } else {
-                L.zh ? "待获取" : "Pending"
+                L.zh ? "账号待确认" : "Account unconfirmed"
             }
         } else {
             nil

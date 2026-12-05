@@ -142,7 +142,6 @@ struct MenuQuotaPresentationTests {
             [.init(prefix: "", window: "5h", remainingPercent: 85, amount: .remaining),
              .init(prefix: "", window: "7d", remainingPercent: 49, amount: .remaining)],
             [.init(prefix: "", window: "7d", remainingPercent: nil, amount: .remaining)],
-            [.init(prefix: "", window: "", remainingPercent: nil, amount: .remaining)],
             [.init(prefix: "", window: "5h", remainingPercent: 60, amount: .remaining),
              .init(prefix: "", window: "7d", remainingPercent: 70, amount: .remaining)],
         ]
@@ -157,24 +156,29 @@ struct MenuQuotaPresentationTests {
         #expect(view.contentWidth == 0)
     }
 
-    @Test func emptyPillHugsStatusTextWithoutChangingReservedMenuBarWidth() {
-        let view = StatusQuotaBarsView(frame: NSRect(x: 0, y: 0, width: 100, height: 22))
+    @Test func emptyPillHugsStatusTextAndShrinksMenuBarWidth() {
+        let view = StatusQuotaBarsView(frame: .zero)
         let font = NSFont.systemFont(ofSize: 10, weight: .medium)
-        let bounds = NSRect(x: 0, y: 0, width: 100, height: 22)
-        for status in ["正在获取", "正在刷新", "Fetching…"] {
+        let emptyRow = [MenuQuotaLine(prefix: "", window: "", remainingPercent: nil, amount: .remaining)]
+
+        for status in ["未登录", "正在获取", "正在刷新", "Fetching…", "Refreshing…"] {
+            view.setRows(emptyRow, emptyStateText: status)
+            let expectedContentWidth = StatusQuotaBarsView.emptyPillContentWidth(for: status)
+            #expect(view.contentWidth == expectedContentWidth)
+
+            let bounds = NSRect(x: 0, y: 0, width: view.contentWidth, height: 22)
             let rect = StatusQuotaBarsView.emptyPillRect(for: status, font: font, in: bounds)
             let expectedTextWidth = ceil((status as NSString).size(withAttributes: [.font: font]).width)
             #expect(rect.minX == 1)
             #expect(rect.width == expectedTextWidth + 12)
-            #expect(rect.width < bounds.width - 20)
+            #expect(rect.maxX == view.contentWidth - 1)
         }
 
-        let emptyRow = [MenuQuotaLine(prefix: "", window: "", remainingPercent: nil, amount: .remaining)]
         view.setRows(emptyRow, emptyStateText: "正在获取")
-        let emptyWidth = view.contentWidth
         #expect(view.emptyStateText == "正在获取")
         #expect(view.accessibilityValue() as? String == "正在获取")
         view.setRows(emptyRow, emptyStateText: "正在刷新")
+        let refreshingWidth = view.contentWidth
         #expect(view.emptyStateText == "正在刷新")
         #expect(view.accessibilityValue() as? String == "正在刷新")
 
@@ -182,6 +186,34 @@ struct MenuQuotaPresentationTests {
             .init(prefix: "", window: "5h", remainingPercent: 80, amount: .remaining),
             .init(prefix: "", window: "7d", remainingPercent: 90, amount: .remaining),
         ])
-        #expect(view.contentWidth == emptyWidth)
+        let barsWidth = view.contentWidth
+        #expect(barsWidth > refreshingWidth)
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        guard let button = item.button else {
+            Issue.record("Expected status item button")
+            return
+        }
+        let capsule = StatusBarCapsuleView(frame: button.bounds)
+        capsule.autoresizingMask = [.width, .height]
+        button.addSubview(capsule)
+
+        capsule.update(in: item, iconName: "antigravity", quotaRows: emptyRow, emptyStateText: "未登录",
+                       light: .offline, snapshot: .empty, showStatusLights: false)
+        let noAccountLength = item.length
+
+        capsule.update(in: item, iconName: "antigravity", quotaRows: emptyRow, emptyStateText: "正在刷新",
+                       light: .offline, snapshot: .empty, showStatusLights: false)
+        let refreshingLength = item.length
+
+        capsule.update(in: item, iconName: "antigravity",
+                       quotaRows: [.init(prefix: "", window: "5h", remainingPercent: 80, amount: .remaining),
+                                   .init(prefix: "", window: "7d", remainingPercent: 90, amount: .remaining)],
+                       light: .offline, snapshot: .empty, showStatusLights: false)
+        let quotaLength = item.length
+
+        #expect(noAccountLength < refreshingLength)
+        #expect(refreshingLength < quotaLength)
     }
 }
