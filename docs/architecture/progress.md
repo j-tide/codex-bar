@@ -12,6 +12,7 @@
 | WHAM | 将 HTTP 端点及状态码映射归 WhamAPI，旧响应、窗口与重置机会解析归 WhamPayload。WhamService 只编排刷新、重试和条件提交 | WeeklyQuota 与 AccountRefreshRace 共 65 项通过，包括 Pro、乱序窗口、旧池和部分接口失败 |
 | 兼容时间戳 | 共享原 Foundation 宽容解析与带毫秒的 hook 输出，锁保护跨 actor 的缓存 formatter。严格的导入字段和 Codable 自带策略继续使用原契约 | hook 时区、订阅毫秒、实时额度、Radar 与 turn 时间用例通过 |
 | 账号声明 | 将本地声明解码从账号构造器移入 TokenClaims，读状态保持三段输入约束，订阅日期、严格过期值与允许字符串的修订日期各自保留。删除两处相同的日期解析 | 账号竞态、OAuth、未读身份隔离与专门的数值字符串回归通过 |
+| 编译边界 | Models 独立通过 Swift 类型检查，只导入 Foundation、CryptoKit、Synchronization；再单独编译不含 Views 和 app 入口的服务层。把桌面快照值、回调页面、面板 modal 和本地化归到实际使用层 | 正向检查及渲染/身份专项通过，临时植入 TokenStore 引用时模型编译按预期失败。PR CI 执行同一脚本 |
 
 ## 优化任务池
 

@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Check Swift dependency boundaries
+        run: python3 scripts/check-architecture.py
       - name: Test local contracts and Codex hook
         run: python3 -m unittest discover -s tests
       - name: Test macOS app

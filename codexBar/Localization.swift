@@ -454,3 +454,18 @@ enum L {
     static var modelQualityReading: String { zh ? "正在读取 codexradar.com" : "Reading codexradar.com" }
     static var modelQualityNoData: String { zh ? "暂无模型智商数据" : "No Model IQ data" }
 }
+
+extension NativeAntigravityError: LocalizedError {
+    nonisolated var errorDescription: String? {
+        switch self {
+        case .missingDesktop: return L.zh ? "请先安装并打开 Antigravity 桌面应用。" : "Install and open Antigravity desktop."
+        case .accessibility: return L.zh ? "请在系统设置 → 隐私与安全性 → 辅助功能中允许 codex-bar（若已勾选，先选中点「-」移除再重新添加），再重试。" : "Allow codex-bar in System Settings → Privacy & Security → Accessibility (if already checked, remove with '-' and re-add), then retry."
+        case .accountView: return L.zh ? "请在 Antigravity 打开设置 → 账号，然后点击面板右上角的刷新按钮。" : "Open Settings → Account in Antigravity, then use Refresh at the top right of the panel."
+        case .needsLogin: return L.zh ? "请在 Antigravity 的 Google 登录页完成授权。" : "Complete Google sign-in in Antigravity."
+        case .identityChanged: return L.zh ? "桌面账号已改变，请重新核对后操作。" : "The desktop account changed. Check it before continuing."
+        case .unavailableQuota: return L.zh ? "尚未取得可核对的额度，请在 Antigravity 设置 → 模型查看额度后刷新。" : "Open Models in Antigravity Settings and refresh to read its quota."
+        case .commandTimedOut: return L.zh ? "读取 Antigravity 额度超时。" : "Reading Antigravity quota timed out."
+        case .activityUnavailable: return L.zh ? "暂时读不到 Antigravity 的本机会话状态。" : "Antigravity’s local conversation status is temporarily unavailable."
+        }
+    }
+}
