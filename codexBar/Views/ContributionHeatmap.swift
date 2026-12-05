@@ -29,14 +29,6 @@ struct ContributionHeatmap: View {
         let row: Int
     }
 
-    private static let fmt: DateFormatter = {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
     private static let zhTooltipDateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
@@ -113,7 +105,7 @@ struct ContributionHeatmap: View {
         let today = Calendar(identifier: .gregorian).startOfDay(for: Date())
         let cells = columns.enumerated().flatMap { column, days in
             days.enumerated().map { row, day in
-                let key = Self.fmt.string(from: day)
+                let key = UsageDayKey(day).string
                 return HeatmapDrawing.Cell(date: day, key: key, column: column, row: row,
                     level: level(daily[key] ?? 0), isFuture: day > today)
             }

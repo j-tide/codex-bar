@@ -94,15 +94,11 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
         }
 
         guard sessions.values.contains(where: { !$0.steps.isEmpty }) else { return nil }
-        var dayCache: [Int: String] = [:]
+        var dayCache: [UsageDayKey: String] = [:]
         func dayString(for date: Date) -> String {
-            let comps = calendar.dateComponents([.year, .month, .day], from: date)
-            let year = comps.year ?? 1970
-            let month = comps.month ?? 1
-            let day = comps.day ?? 1
-            let key = year &* 10_000 &+ month &* 100 &+ day
+            let key = UsageDayKey(date, calendar: calendar)
             if let cached = dayCache[key] { return cached }
-            let formatted = String(format: "%04d-%02d-%02d", year, month, day)
+            let formatted = key.string
             dayCache[key] = formatted
             return formatted
         }

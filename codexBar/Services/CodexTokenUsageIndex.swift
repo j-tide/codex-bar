@@ -123,11 +123,6 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
             try? encoded.write(to: cacheURL, options: .atomic)
         }
 
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
         var daily: [String: Int] = [:]
         var dailyThreads: [String: Set<String>] = [:]
         var seen: Set<String> = []
@@ -144,7 +139,7 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
                     threads.insert(state.parser.threadID.isEmpty ? path : state.parser.threadID)
                 }
                 if date >= calendar.startOfDay(for: dailySince) {
-                    let day = formatter.string(from: date)
+                    let day = UsageDayKey(date, calendar: calendar).string
                     daily[day, default: 0] += event.tokens
                     dailyThreads[day, default: []].insert(state.parser.threadID.isEmpty ? path : state.parser.threadID)
                 }

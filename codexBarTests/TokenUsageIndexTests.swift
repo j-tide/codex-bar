@@ -20,6 +20,18 @@ final class TokenUsageIndexTests: XCTestCase {
         XCTAssertEqual(snapshot.windowStat(since: today.addingTimeInterval(86400), calendar: calendar), .init())
     }
 
+    func testUsageDayKeysAtLocalMidnightAndRepeatedDSTHour() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        for (stamp, expected) in [("2026-11-01T06:59:59Z", "2026-10-31"),
+                                  ("2026-11-01T07:00:00Z", "2026-11-01"),
+                                  ("2026-11-01T08:30:00Z", "2026-11-01"),
+                                  ("2026-11-01T09:30:00Z", "2026-11-01")] {
+            let date = try Date(stamp, strategy: .iso8601)
+            XCTAssertEqual(UsageDayKey(date, calendar: calendar).string, expected)
+        }
+    }
+
     private func event(_ timestamp: String, total: Int, last: Int) -> Data {
         Data("{\"timestamp\":\"\(timestamp)\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":\(total)},\"last_token_usage\":{\"total_tokens\":\(last)}}}}\n".utf8)
     }

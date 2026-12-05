@@ -8,12 +8,8 @@ struct TokenUsageDay: Identifiable {
     static func series(daily: [String: Int], now: Date = Date()) -> [Self] {
         let calendar = Calendar(identifier: .gregorian)
         let today = calendar.startOfDay(for: now)
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
         return (0..<30).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
-            .map { Self(date: $0, tokens: max(0, daily[formatter.string(from: $0)] ?? 0)) }
+            .map { Self(date: $0, tokens: max(0, daily[UsageDayKey($0, calendar: calendar).string] ?? 0)) }
     }
 }
 

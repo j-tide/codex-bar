@@ -16,12 +16,7 @@ nonisolated struct TokenUsageSnapshot: Sendable {
     let dailyThreads: [String: Set<String>]
 
     func windowStat(since: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> TokenUsageWindow {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        let start = formatter.string(from: since)
+        let start = UsageDayKey(since, calendar: calendar).string
         let total = dailyTokens.filter { $0.key >= start }.values.reduce(0, +)
         let threads = dailyThreads.filter { $0.key >= start }.values.reduce(into: Set<String>()) { $0.formUnion($1) }
         return TokenUsageWindow(threadCount: threads.count, totalTokens: total)
