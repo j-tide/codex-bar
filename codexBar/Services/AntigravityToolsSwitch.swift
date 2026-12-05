@@ -112,7 +112,7 @@ enum AntigravityToolsSwitch {
             proc_listchildpids(parent, $0.baseAddress, Int32($0.count))
         }
         guard count > 0, count < children.count else { return nil }
-        let matches = children.prefix(Int(count)).filter { AntigravityDesktopAccess.isLanguageServer($0, in: bundle) }
+        let matches = children.prefix(Int(count)).filter { AntigravityLanguageServer.matches($0, in: bundle) }
         return matches.count == 1 ? matches.first : nil
     }
 

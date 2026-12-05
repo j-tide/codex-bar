@@ -210,7 +210,7 @@ nonisolated struct AntigravityActivityIndex {
             return [0, ENOENT, ESRCH].contains(lookupError) ? false : nil
         }
         return holders.prefix(Int(bytes) / MemoryLayout<pid_t>.stride).contains { pid in
-            AntigravityDesktopAccess.isLanguageServer(pid, in: bundle)
+            AntigravityLanguageServer.matches(pid, in: bundle)
         }
     }
 }
