@@ -56,59 +56,55 @@ nonisolated enum OfficialUsageCommand {
 
     static func run() async throws -> Data {
         try Task.checkCancellation()
-        let program = try resolveProgram()
+        let statusLineExecutable = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.executableURL : nil
+        return try await run(program: resolveProgram(), statusLineExecutable: statusLineExecutable)
+    }
+
+    static func run(program: URL, statusLineExecutable: URL?) async throws -> Data {
         let invocation = Invocation(program: program)
-        return try await withTaskCancellationHandler {
+        let data = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
-                    do { continuation.resume(returning: try invocation.run()) }
+                    do { continuation.resume(returning: try invocation.run(statusLineExecutable: statusLineExecutable)) }
                     catch { continuation.resume(throwing: error) }
                 }
             }
         } onCancel: { invocation.cancel() }
+        try Task.checkCancellation()
+        return data
     }
 
     private final class Invocation: @unchecked Sendable {
         let program: URL
         private let lock = NSLock()
-        private var child: Process?
         private var cancelled = false
 
         init(program: URL) { self.program = program }
 
         func cancel() {
-            lock.withLock {
-                cancelled = true
-                if let child, child.isRunning { child.terminate() }
-            }
+            lock.withLock { cancelled = true }
         }
 
-        func run() throws -> Data {
+        func run(statusLineExecutable: URL?) throws -> Data {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("codexbar-usage-" + UUID().uuidString)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            var handedOffCleanup = false
-            defer {
-                if !handedOffCleanup { try? FileManager.default.removeItem(at: directory) }
-            }
-            if Bundle.main.bundleURL.pathExtension == "app", let executable = Bundle.main.executableURL {
+            defer { try? FileManager.default.removeItem(at: directory) }
+            if let executable = statusLineExecutable {
                 let line = ["type": "command", "command": AntigravityQuotaCapture.command(for: executable, directory: directory)]
                 let settings = try JSONEncoder().encode(["statusLine": line])
                 do {
                     return try sample(arguments: ["--settings", String(decoding: settings, as: UTF8.self)],
-                                      directory: directory, statusLine: true,
-                                      handedOffDirectoryCleanup: &handedOffCleanup)
+                                      directory: directory, statusLine: true)
                 } catch let error as AntigravityQuotaReadError where error == .unavailable || error == .timedOut {
                     // Older clients can provide a labeled account and quotas through /usage.
                 }
             }
             return try sample(arguments: ["--print-timeout", "12s", "--print", "/usage"],
-                              directory: directory, statusLine: false,
-                              handedOffDirectoryCleanup: &handedOffCleanup)
+                              directory: directory, statusLine: false)
         }
 
         /// agy publishes the authenticated email to its interactive status line, even before a conversation starts.
-        private func sample(arguments: [String], directory: URL, statusLine: Bool,
-                            handedOffDirectoryCleanup: inout Bool) throws -> Data {
+        private func sample(arguments: [String], directory: URL, statusLine: Bool) throws -> Data {
             var master: Int32 = -1, slave: Int32 = -1
             var size = winsize(ws_row: 35, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0)
             guard openpty(&master, &slave, nil, nil, &size) == 0 else { throw AntigravityQuotaReadError.unavailable }
@@ -136,24 +132,17 @@ nonisolated enum OfficialUsageCommand {
             try lock.withLock {
                 if cancelled { throw CancellationError() }
                 try process.run()
-                child = process
             }
-            var handedOffReap = false
             defer {
-                if !handedOffReap {
-                    // Closing the master first also releases a child draining its terminal during exit.
-                    try? terminal.close()
-                    if process.isRunning {
-                        process.terminate()
-                        if finished.wait(timeout: .now() + 0.5) == .timedOut, process.isRunning {
-                            kill(process.processIdentifier, SIGKILL)
-                            _ = finished.wait(timeout: .now() + 1)
-                        }
-                    }
-                    lock.withLock {
-                        if child === process { child = nil }
+                // Close the PTY before waiting, then reap the child before returning its sample.
+                try? terminal.close()
+                if process.isRunning {
+                    process.terminate()
+                    if finished.wait(timeout: .now() + 0.5) == .timedOut, process.isRunning {
+                        kill(process.processIdentifier, SIGKILL)
                     }
                 }
+                process.waitUntilExit()
             }
             try childTerminal.close()
             let deadline = ContinuousClock.now.advanced(by: .seconds(statusLine ? 9 : 15))
@@ -190,22 +179,6 @@ nonisolated enum OfficialUsageCommand {
                         firstIdentityAt = first
                         if (lastDecoded.snapshot.quota.hasReadings && lastDecoded.snapshot.quota.plan != nil)
                             || first.duration(to: .now) >= .milliseconds(350) {
-                            handedOffReap = true
-                            handedOffDirectoryCleanup = true
-                            lock.withLock {
-                                if child === process { child = nil }
-                            }
-                            DispatchQueue.global(qos: .utility).async {
-                                try? terminal.close()
-                                if process.isRunning {
-                                    process.terminate()
-                                    if finished.wait(timeout: .now() + 0.4) == .timedOut, process.isRunning {
-                                        kill(process.processIdentifier, SIGKILL)
-                                        _ = finished.wait(timeout: .now() + 0.8)
-                                    }
-                                }
-                                try? FileManager.default.removeItem(at: directory)
-                            }
                             return lastDecoded.data
                         }
                     }

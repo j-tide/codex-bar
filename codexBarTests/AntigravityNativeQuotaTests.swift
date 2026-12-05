@@ -1,8 +1,30 @@
+import Darwin
 import Foundation
 import Testing
 @testable import codexAppBar
 
 struct AntigravityNativeQuotaTests {
+    @Test func statusLineQueryWaitsForTheChildToExitBeforeReturning() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let program = folder.appendingPathComponent("agy-fixture")
+        try """
+        #!/bin/sh
+        trap '' HUP TERM
+        printf '{"email":"cli@example.test","plan_tier":"Pro","quota":{"gemini-5h":{"remaining_fraction":0.7}},"pid":%s}' "$$" > status-line.json
+        exec /bin/sleep 30
+        """.write(to: program, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
+
+        let data = try await OfficialUsageCommand.run(program: program, statusLineExecutable: program)
+        struct Sample: Decodable { let pid: pid_t }
+        let sample = try JSONDecoder().decode(Sample.self, from: data)
+        let exited = kill(sample.pid, 0) == -1 && errno == ESRCH
+        #expect(exited)
+        #expect(try AntigravityNativeQuota.statusLine(data, sampled: .now).quota.hasReadings)
+    }
+
     @Test func aSignedInStatusLineCanIdentifyTheAccountBeforeQuotasArrive() throws {
         let sample = Data(#"{"email":" User@Example.test ","agent_state":"idle"}"#.utf8)
         let projected = try AntigravityNativeQuota.projectStatusLine(sample)
