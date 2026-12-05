@@ -51,7 +51,7 @@ Antigravity 页左上角从官方桌面的会话侧栏读取当前窗口可见�
 <details>
 <summary>首次打开被 macOS 拦截？</summary>
 
-当前发布脚本使用 ad-hoc 签名，未进行 Apple 公证。确认安装包来自本仓库 Releases 后，在「系统设置 → 隐私与安全性」中选择「仍要打开」。Release 说明提供安装包的 SHA-256，可用于核对下载文件。
+发布脚本会优先使用本机可用的 `Developer ID Application` 或 `Apple Development` 证书签名（跨版本更新可保留辅助功能等系统权限）；无可用证书时才回退到 ad-hoc 签名。若构建未进行 Apple 公证，确认安装包来自本仓库 Releases 后，首次打开可在「系统设置 → 隐私与安全性」中选择「仍要打开」。Release 说明提供安装包的 SHA-256，可用于核对下载文件。
 
 </details>
 

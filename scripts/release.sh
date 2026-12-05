@@ -19,6 +19,10 @@ CANCELED=0
 TEMP_FILES=()
 LOG_DIR=""
 LOG_INDEX=0
+SIGN_IDENTITY=""
+SIGN_LABEL=""
+SIGN_IS_DEVELOPER_ID=0
+SIGN_WARNING=""
 
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
   RESET=$'\033[0m'
@@ -193,6 +197,7 @@ Options:
   --tag TAG          指定日期版本 tag；格式为 vYYYY.MM.DD[.N]，冲突时自动递增为 .1/.2
   --repo OWNER/REPO  GitHub 仓库；默认 j-tide/codex-bar
   --notes-file FILE  使用自定义中文 release notes 文件
+  --sign-identity ID 指定签名证书（如哈希或名称，或 '-' 使用 ad-hoc；也可设 CODEXBAR_RELEASE_SIGN_IDENTITY / CODEXBAR_SIGNING_IDENTITY）
   --yes             跳过交互确认
   --dry-run         只打印将执行的发布信息，不创建 tag、不推送、不发 release
   --allow-dirty     允许 tracked 文件有未提交改动
@@ -202,7 +207,7 @@ Options:
   1. 交互式查询并选择发布 tag
   2. 读取上一个 GitHub Release tag，并用 git log 生成中文 release notes
   3. xcodebuild clean archive
-  4. 对 .app 做 ad-hoc 签名并验证
+  4. 自动选择 Developer ID Application / Apple Development 证书签名并校验（无唯一证书时回退 ad-hoc）
   5. 生成干净 ZIP 和含 Applications 快捷方式的 DMG，并校验完整性
   6. 创建 annotated tag、推送 main/tag、创建 GitHub Release
   7. 校验两个上传产物的 SHA-256，并更新 dist/.last_tag、.last_asset 和 .last_assets
@@ -223,6 +228,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --notes-file)
       NOTES_FILE="${2:-}"
+      shift 2
+      ;;
+    --sign-identity)
+      SIGN_IDENTITY="${2:-}"
       shift 2
       ;;
     --yes)
@@ -254,6 +263,95 @@ require_cmd() {
     echo "Missing required command: $1" >&2
     exit 1
   fi
+}
+
+extract_identity_name() {
+  local line="$1"
+  if [[ "$line" =~ \"([^\"]+)\" ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  fi
+  return 0
+}
+
+resolve_signing_identity() {
+  local identities explicit matched_name=""
+  identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  explicit="${SIGN_IDENTITY:-${CODEXBAR_RELEASE_SIGN_IDENTITY:-${CODEXBAR_SIGNING_IDENTITY:-}}}"
+
+  SIGN_IS_DEVELOPER_ID=0
+  SIGN_WARNING=""
+
+  if [[ -n "$explicit" ]]; then
+    if [[ "$explicit" == "-" ]]; then
+      SIGN_IDENTITY="-"
+      SIGN_LABEL="ad-hoc (-)"
+      SIGN_WARNING="当前使用 ad-hoc 签名，跨版本更新会重置 macOS 辅助功能权限。"
+      return 0
+    fi
+
+    SIGN_IDENTITY="$explicit"
+    SIGN_LABEL="$explicit"
+    while IFS= read -r line; do
+      [[ -z "$line" ]] && continue
+      local hash name
+      hash="$(awk '{print $2}' <<< "$line")"
+      name="$(extract_identity_name "$line")"
+      if [[ "$explicit" == "$hash" || "$explicit" == "$name" ]]; then
+        matched_name="$name"
+        break
+      fi
+    done <<< "$identities"
+
+    if [[ -n "$matched_name" ]]; then
+      SIGN_LABEL="$matched_name"
+      if [[ "$matched_name" == "Developer ID Application:"* ]]; then
+        SIGN_IS_DEVELOPER_ID=1
+      fi
+    elif [[ "$explicit" == "Developer ID Application:"* ]]; then
+      SIGN_IS_DEVELOPER_ID=1
+    fi
+    return 0
+  fi
+
+  local dev_id_lines apple_dev_lines dev_id_count apple_dev_count
+  dev_id_lines="$(grep -F '"Developer ID Application:' <<< "$identities" || true)"
+  dev_id_count="$(awk 'NF { count++ } END { print count + 0 }' <<< "$dev_id_lines")"
+  if [[ "$dev_id_count" == 1 ]]; then
+    SIGN_IDENTITY="$(awk 'NF { print $2; exit }' <<< "$dev_id_lines")"
+    SIGN_LABEL="$(extract_identity_name "$dev_id_lines")"
+    if [[ -z "$SIGN_LABEL" ]]; then
+      SIGN_LABEL="$SIGN_IDENTITY"
+    fi
+    SIGN_IS_DEVELOPER_ID=1
+    return 0
+  fi
+  if [[ "$dev_id_count" -gt 1 ]]; then
+    SIGN_IDENTITY="-"
+    SIGN_LABEL="ad-hoc (-)"
+    SIGN_WARNING="检测到多张 Developer ID Application 证书，已回退为 ad-hoc 签名；请用 --sign-identity 或 CODEXBAR_RELEASE_SIGN_IDENTITY 指定证书。"
+    return 0
+  fi
+
+  apple_dev_lines="$(grep -F '"Apple Development:' <<< "$identities" || true)"
+  apple_dev_count="$(awk 'NF { count++ } END { print count + 0 }' <<< "$apple_dev_lines")"
+  if [[ "$apple_dev_count" == 1 ]]; then
+    SIGN_IDENTITY="$(awk 'NF { print $2; exit }' <<< "$apple_dev_lines")"
+    SIGN_LABEL="$(extract_identity_name "$apple_dev_lines")"
+    if [[ -z "$SIGN_LABEL" ]]; then
+      SIGN_LABEL="$SIGN_IDENTITY"
+    fi
+    return 0
+  fi
+  if [[ "$apple_dev_count" -gt 1 ]]; then
+    SIGN_IDENTITY="-"
+    SIGN_LABEL="ad-hoc (-)"
+    SIGN_WARNING="检测到多张 Apple Development 证书，已回退为 ad-hoc 签名；请用 --sign-identity 或 CODEXBAR_RELEASE_SIGN_IDENTITY 指定证书。"
+    return 0
+  fi
+
+  SIGN_IDENTITY="-"
+  SIGN_LABEL="ad-hoc (-)"
+  SIGN_WARNING="未检测到可用的唯一签名证书，回退为 ad-hoc 签名；跨版本更新会重置 macOS 辅助功能权限。可用 --sign-identity 或 CODEXBAR_RELEASE_SIGN_IDENTITY 指定证书。"
 }
 
 run() {
@@ -393,10 +491,13 @@ require_cmd git
 require_cmd gh
 require_cmd xcodebuild
 require_cmd codesign
+require_cmd security
 require_cmd hdiutil
 require_cmd ditto
 require_cmd unzip
 require_cmd shasum
+
+resolve_signing_identity
 
 task_start
 
@@ -481,32 +582,51 @@ Range:  ${release_range:-<all commits>}
 Version: $public_version
 Marketing: $marketing_version
 Build:  $bundle_version
+Signing: $SIGN_LABEL
 ZIP:    $asset_path
 DMG:    $dmg_path"
+
+if [[ -n "$SIGN_WARNING" ]]; then
+  printf '%s│%s  %s警告：%s%s\n' "$DIM" "$RESET" "$YELLOW" "$SIGN_WARNING" "$RESET" >&2
+fi
 
 confirm "确认开始构建并发布 ${TAG}？" || {
   cancel_release
 }
 
-run_progress "编译中" "编译完成" xcodebuild \
-  -project "$PROJECT" \
-  -scheme "$SCHEME" \
-  -configuration "$CONFIGURATION" \
-  -archivePath "$ARCHIVE_PATH" \
-  clean archive \
-  MARKETING_VERSION="$marketing_version" \
-  CURRENT_PROJECT_VERSION="$bundle_version" \
-  CODE_SIGNING_ALLOWED=NO \
-  CODE_SIGN_IDENTITY= \
-  CODE_SIGNING_REQUIRED=NO
+archive_cmd=(
+  xcodebuild
+  -project "$PROJECT"
+  -scheme "$SCHEME"
+  -configuration "$CONFIGURATION"
+  -archivePath "$ARCHIVE_PATH"
+  clean archive
+  "MARKETING_VERSION=$marketing_version"
+  "CURRENT_PROJECT_VERSION=$bundle_version"
+  CODE_SIGNING_ALLOWED=YES
+  "CODE_SIGN_IDENTITY=$SIGN_IDENTITY"
+  CODE_SIGN_STYLE=Manual
+  DEVELOPMENT_TEAM=
+)
+if [[ "$SIGN_IS_DEVELOPER_ID" == 1 ]]; then
+  archive_cmd+=("OTHER_CODE_SIGN_FLAGS=--timestamp")
+fi
+
+run_progress "编译并签名中" "编译并签名完成" "${archive_cmd[@]}"
 
 if [[ "$DRY_RUN" != 1 && ! -d "$app_path" ]]; then
   echo "archive 中未找到 app：$app_path" >&2
   exit 1
 fi
 
-run_progress "签名中" "签名完成" codesign --force --deep --sign - "$app_path"
 run_progress "签名校验中" "签名校验完成" codesign --verify --deep --strict --verbose=2 "$app_path"
+
+if [[ "$DRY_RUN" != 1 && "$SIGN_IDENTITY" != "-" ]]; then
+  if codesign -dvv "$app_path" 2>&1 | grep -q '^Signature=adhoc$'; then
+    echo "签名校验失败：预期使用证书 ${SIGN_LABEL}，但产物仍是 ad-hoc 签名。" >&2
+    exit 1
+  fi
+fi
 
 run mkdir -p dist
 run rm -f "$asset_path"

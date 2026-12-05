@@ -316,6 +316,11 @@ enum L {
     static var updateErrorStagedVersionMismatch: String {
         zh ? "下载的 App 版本号不匹配" : "Downloaded app build version does not match the release"
     }
+    static var updateErrorAdHocDowngrade: String {
+        zh
+            ? "更新包使用临时（ad-hoc）签名，安装后会导致辅助功能等系统权限失效，已阻止覆盖当前已签名版本"
+            : "The update package is ad-hoc signed and would reset macOS permissions. Replacing a signed build was blocked."
+    }
     static var updateErrorTranslocated: String {
         zh ? "当前 App 仍在 macOS 随机转移路径中运行，请先移动到 Applications 后再更新" : "The app is running from a macOS translocation path. Move it to Applications first."
     }

@@ -51,7 +51,7 @@ Launch the app, then click its menu bar icon to open the panel. Future updates a
 <details>
 <summary>macOS blocked the first launch?</summary>
 
-The release script currently uses ad-hoc signing without Apple notarization. After verifying that the package came from this repository's Releases, choose **Open Anyway** in **System Settings → Privacy & Security**. Release notes include SHA-256 hashes for checking your download.
+The release script prefers an available `Developer ID Application` or `Apple Development` certificate (preserving Accessibility and other macOS permissions across updates), falling back to ad-hoc signing only when no unique certificate is found. If a build is not notarized, verify that the package came from this repository's Releases and choose **Open Anyway** in **System Settings → Privacy & Security** on first launch. Release notes include SHA-256 hashes for checking your download.
 
 </details>
 

@@ -54,4 +54,38 @@ final class AppUpdateAssetTests: XCTestCase {
             .stale
         )
     }
+
+    func testSignatureDowngradeFromSignedToAdHocIsBlocked() {
+        XCTAssertFalse(
+            AppUpdateService.allowsSignatureTransition(
+                from: .signed(teamIdentifier: "TEAM1"),
+                to: .adHoc
+            )
+        )
+        XCTAssertFalse(
+            AppUpdateService.allowsSignatureTransition(
+                from: .signed(teamIdentifier: nil),
+                to: .adHoc
+            )
+        )
+        XCTAssertTrue(
+            AppUpdateService.allowsSignatureTransition(
+                from: .adHoc,
+                to: .signed(teamIdentifier: "TEAM1")
+            )
+        )
+        XCTAssertTrue(
+            AppUpdateService.allowsSignatureTransition(
+                from: .adHoc,
+                to: .adHoc
+            )
+        )
+        XCTAssertTrue(
+            AppUpdateService.allowsSignatureTransition(
+                from: .signed(teamIdentifier: "TEAM1"),
+                to: .signed(teamIdentifier: "TEAM1")
+            )
+        )
+        XCTAssertNil(AppUpdateService.signingKind(of: URL(fileURLWithPath: "/nonexistent/codexAppBar.app")))
+    }
 }

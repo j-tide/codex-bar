@@ -24,5 +24,13 @@ xcrun swiftc \
 
 # Xcode signs the enclosing app after this build phase.
 if [[ "${CODE_SIGNING_ALLOWED:-YES}" == YES ]]; then
-  /usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helper"
+  helper_identity="${EXPANDED_CODE_SIGN_IDENTITY:-${CODE_SIGN_IDENTITY:--}}"
+  helper_sign_args=(--force --sign "$helper_identity")
+  if [[ "$helper_identity" != "-" && "${ENABLE_HARDENED_RUNTIME:-NO}" == YES ]]; then
+    helper_sign_args+=(--options runtime)
+  fi
+  if [[ "${EXPANDED_CODE_SIGN_IDENTITY_NAME:-}" == "Developer ID Application:"* ]]; then
+    helper_sign_args+=(--timestamp)
+  fi
+  /usr/bin/codesign "${helper_sign_args[@]}" "$helper"
 fi

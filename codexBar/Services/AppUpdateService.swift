@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CryptoKit
 import Foundation
+import Security
 import UserNotifications
 
 struct AppUpdateRelease: Equatable {
@@ -41,6 +42,11 @@ final class AppUpdateService: ObservableObject {
         case waiting
         case completed
         case stale
+    }
+
+    enum BundleSigningKind: Equatable {
+        case adHoc
+        case signed(teamIdentifier: String?)
     }
 
     @Published private(set) var state: AppUpdateState = .idle
@@ -472,6 +478,42 @@ final class AppUpdateService: ObservableObject {
         guard Self.isBuild(stagedBuild, atLeastReleaseTag: release.tagName) else {
             throw AppUpdateError.stagedVersionMismatch
         }
+
+        if let currentSigning = Self.signingKind(of: Bundle.main.bundleURL),
+           let stagedSigning = Self.signingKind(of: appURL),
+           !Self.allowsSignatureTransition(from: currentSigning, to: stagedSigning) {
+            throw AppUpdateError.adHocDowngrade
+        }
+    }
+
+    static func signingKind(of appURL: URL) -> BundleSigningKind? {
+        var staticCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(appURL as CFURL, [], &staticCode) == errSecSuccess,
+              let staticCode else {
+            return nil
+        }
+        var infoRef: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
+        guard SecCodeCopySigningInformation(staticCode, flags, &infoRef) == errSecSuccess,
+              let info = infoRef as? [String: Any] else {
+            return nil
+        }
+        let codeFlags = (info[kSecCodeInfoFlags as String] as? UInt32) ?? 0
+        let isAdHoc = (codeFlags & SecCodeSignatureFlags.adhoc.rawValue) != 0
+        if isAdHoc {
+            return .adHoc
+        }
+        let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String
+        return .signed(teamIdentifier: teamID)
+    }
+
+    static func allowsSignatureTransition(from current: BundleSigningKind, to staged: BundleSigningKind) -> Bool {
+        switch (current, staged) {
+        case (.signed, .adHoc):
+            return false
+        default:
+            return true
+        }
     }
 
     private func launchInstaller(for stagedAppURL: URL) throws {
@@ -776,6 +818,7 @@ private enum AppUpdateError: LocalizedError {
     case appNotFoundInArchive
     case bundleIdentifierMismatch
     case stagedVersionMismatch
+    case adHocDowngrade
     case translocatedApp
     case installLocationNotWritable(String)
     case toolFailed(String)
@@ -799,6 +842,8 @@ private enum AppUpdateError: LocalizedError {
             return L.updateErrorBundleIdentifierMismatch
         case .stagedVersionMismatch:
             return L.updateErrorStagedVersionMismatch
+        case .adHocDowngrade:
+            return L.updateErrorAdHocDowngrade
         case .translocatedApp:
             return L.updateErrorTranslocated
         case .installLocationNotWritable(let path):
