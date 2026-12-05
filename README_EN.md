@@ -6,7 +6,7 @@
 </picture>
 </h1>
 
-<p align="center">View Codex and Antigravity quotas, model scores, and local token usage in the macOS menu bar.</p>
+<p align="center">Manage Codex and Antigravity accounts and see quotas, task activity, Model IQ, and local token usage from the macOS menu bar.</p>
 
 <p align="center">
   <a href="https://github.com/j-tide/gauge/releases/latest"><img src="docs/assets/download-en.svg" width="252" height="48" alt="Download for macOS"></a>
@@ -22,29 +22,49 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-667b75?style=flat" alt="MIT License"></a>
 </p>
 
-<a name="screenshots"></a>
+## Screenshots
+
+<p align="center"><sub>Native SwiftUI · Light / dark · English / Chinese<br>Accounts, tasks, quotas, usage, and scores are sample data.</sub></p>
+
+### Codex
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-en-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-en-light.png">
-  <img src="docs/assets/overview-en-light.png" width="900" alt="The native Gauge panel with tasks, account quotas, model scores, and token usage">
+  <img src="docs/assets/overview-en-light.png" width="900" alt="Codex panel with task activity, Plus and Pro quotas, Model IQ, and local token usage">
 </picture>
 
-<p align="center"><sub>Native SwiftUI · Light / dark · English / Chinese<br>Screenshots use sample accounts, tasks, usage, and scores.</sub></p>
+### Antigravity
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-antigravity-en-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-antigravity-en-light.png">
+  <img src="docs/assets/overview-antigravity-en-light.png" width="900" alt="Antigravity panel with task activity, the current account, model group quotas, GeminiRadar scores, and local token usage">
+</picture>
+
+<details>
+<summary>View full-size screenshots in both languages and themes</summary>
+
+| Panel | 简体中文 · 浅色 | 简体中文 · 深色 | English · Light | English · Dark |
+| --- | --- | --- | --- | --- |
+| Codex | [Full size](docs/assets/overview-zh-light.png) | [Full size](docs/assets/overview-zh-dark.png) | [Full size](docs/assets/overview-en-light.png) | [Full size](docs/assets/overview-en-dark.png) |
+| Antigravity | [Full size](docs/assets/overview-antigravity-zh-light.png) | [Full size](docs/assets/overview-antigravity-zh-dark.png) | [Full size](docs/assets/overview-antigravity-en-light.png) | [Full size](docs/assets/overview-antigravity-en-dark.png) |
+
+</details>
+
+Select **Codex / Antigravity** at the top right of the panel to switch the quotas and task counts shown in the menu bar. Choose used or remaining quota in the footer.
 
 ## Keep up with every task
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tasks-en-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/tasks-en-light.png">
-  <img align="right" src="docs/assets/tasks-en-light.png" width="400" alt="Task activity showing waiting for input, processing, compacting, and completed-unread states">
+  <img align="right" src="docs/assets/tasks-en-light.png" width="400" alt="Codex task activity showing waiting for input, processing, compacting, and completed-unread states">
 </picture>
 
-When several Codex tasks are running, your menu bar shows where your attention is needed.
-
-- **See the state**: running, waiting for input, compacting, or completed and unread.
-- **Return to the conversation**: tasks follow Codex sidebar order and open with a click.
-- **Get timely reminders**: opt in to completion and attention notifications, without conversation content.
+- **Codex** uses hooks to show running, waiting-for-input, compacting, and completed-unread tasks in desktop sidebar order. Click a task to return to its conversation.
+- **Antigravity** uses Accessibility access to read active and completed-unread conversations visible in the current account's desktop sidebar. Click a conversation to open it. Activity pauses during a switch and resumes once the new account is verified.
+- **System notifications** are optional. Both platforms can notify you when a task finishes. Codex can also notify you when a task needs attention. Notifications show only the task status.
 
 [Connect task activity →](docs/guide.en.md#3-connect-task-activity)
 
@@ -55,64 +75,48 @@ When several Codex tasks are running, your menu bar shows where your attention i
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/accounts-en-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/accounts-en-light.png">
-  <img align="right" src="docs/assets/accounts-en-light.png" width="400" alt="Account quotas with a Pro weekly window, Plus five-hour and weekly windows, and account switching">
+  <img align="right" src="docs/assets/accounts-en-light.png" width="400" alt="Antigravity account cards with subscription validity, model group pins, reset countdowns, and backup account switching">
 </picture>
 
-Keep your current and backup accounts together, with remaining quota, reset times, and subscription status in view.
+Both platforms show current and backup accounts in cards. Quota bars can show a reset countdown. Hover over a bar to see the reported reset time.
 
-- **Manage multiple accounts**: sign in with OAuth or import an account, then refresh or switch.
-- **See the right windows**: 5-hour / 7-day for Plus; 7-day for Pro.
-- **Choose how to switch**: update credentials alone, or switch and restart Codex.
+- **Codex** supports browser OAuth and account JSON import. Plus shows 5-hour and 7-day quotas. Pro shows the 7-day quota. You can switch accounts or switch and restart Codex.
+- **Antigravity accounts** can be added from the official desktop app, through Google sign-in, or from an Antigravity Tools JSON export you select or paste. The panel header shows the verified current account or the verification status. To switch from a card, first add and authorize the target account in Antigravity Tools on this Mac. Gauge verifies the target email in the official desktop app before confirming the switch.
+- **Antigravity quotas** are shown by account and model group. Pin a model group to track it in the menu bar. A manual refresh tries the official `agy` CLI first. If that fails and Accessibility is enabled, it can verify the account and read quotas in the desktop app.
+- **Subscription dates** come from the subscription service for Codex. In Antigravity, click the subscription field on a card to set a date for that account.
 
-[Explore accounts and quotas →](docs/guide.en.md#2-add-an-account)
+[Add and switch Codex accounts](docs/guide.en.md#2-add-an-account) · [Antigravity sign-in, switching, and quotas](docs/guide.en.md#using-both-platforms)
 
 <br clear="both">
 
 ## Compare models. Understand your usage.
 
-The **model score matrix** helps you compare models and reasoning effort. **Local token statistics** show your daily, weekly, and monthly usage patterns.
+- **Model IQ** follows the selected platform. Codex uses third-party Codex Radar evaluations and Antigravity uses published GeminiRadar scores. Compare models across reasoning levels.
+- **Local token usage** shows token totals and distinct session counts for today, this week, and this month, plus a 30-day usage curve and a 16-week heatmap. Output speed appears when generation samples are available.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/insights-en-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/insights-en-light.png">
-  <img src="docs/assets/insights-en-light.png" width="900" alt="Codex Radar model scores beside local token totals, a 30-day usage curve, and a 16-week heatmap">
+  <img src="docs/assets/insights-en-light.png" width="900" alt="GeminiRadar Model IQ beside Antigravity token totals, output speed, a 30-day usage curve, and a 16-week heatmap">
 </picture>
-
-Third-party Codex Radar scores · 30-day usage curve · 16-week heatmap · Distinct session counts
-
-<details>
-<summary>View every theme and language</summary>
-
-<table>
-  <tr><th>简体中文 · 浅色</th><th>简体中文 · 深色</th></tr>
-  <tr>
-    <td><a href="docs/assets/overview-zh-light.png"><img src="docs/assets/overview-zh-light.png" width="440" alt="中文浅色完整界面"></a></td>
-    <td><a href="docs/assets/overview-zh-dark.png"><img src="docs/assets/overview-zh-dark.png" width="440" alt="中文深色完整界面"></a></td>
-  </tr>
-  <tr><th>English · Light</th><th>English · Dark</th></tr>
-  <tr>
-    <td><a href="docs/assets/overview-en-light.png"><img src="docs/assets/overview-en-light.png" width="440" alt="Full interface in English, light theme"></a></td>
-    <td><a href="docs/assets/overview-en-dark.png"><img src="docs/assets/overview-en-dark.png" width="440" alt="Full interface in English, dark theme"></a></td>
-  </tr>
-</table>
-
-</details>
 
 ## Quick start
 
-1. **Install**: download the DMG from [Releases](https://github.com/j-tide/gauge/releases/latest), then drag the app into Applications. A ZIP is also available.
-2. **Sign in**: open the menu bar panel and click **Add** to complete OAuth, or import an existing account.
-3. **Connect tasks**: follow the hook installation prompt. Enable task reminders if you want system notifications.
+1. Download the DMG from GitHub Releases and drag the app into Applications. A ZIP is also available. [Download Gauge](https://github.com/j-tide/gauge/releases/latest)
+2. Open the menu bar panel, choose Codex or Antigravity at the top right, then use **Add** or **Import** in the footer to connect an account.
+3. In Codex, follow the prompt to install hooks for task activity. In Antigravity, grant macOS Accessibility access when prompted so Gauge can verify the desktop account and read the conversation sidebar.
 
-Requires **macOS 15.6+** and the Codex desktop app on this Mac. Future updates can be installed directly in the app.
+Requires **macOS 15.6+**. Desktop account verification and task activity use the corresponding desktop client on this Mac. You can install future updates within the app.
+
+This README describes the `main` branch. See the release notes for features included in each download.
 
 [First launch and installation help](docs/guide.en.md#1-install) · [All features](docs/guide.en.md#features) · [FAQ](docs/guide.en.md#faq)
 
 ## Runs locally. Keeps you in control.
 
-Task activity and usage come from local Codex files. Quotas, scores, and updates connect to their respective services; no backend to deploy. Account files contain credentials and should be kept private. See [Data and privacy](docs/guide.en.md#data-and-privacy) for the full read/write scope.
+Task activity and token usage come from local client state and logs. Gauge connects directly to account services, score providers, and GitHub Releases. Account files contain credentials and should be kept private. [Data and privacy](docs/guide.en.md#data-and-privacy)
 
-A community project, unaffiliated with OpenAI. Some features depend on internal Codex files and unofficial APIs.
+A community project unaffiliated with OpenAI or Google. Some features depend on internal client files or private APIs.
 
 ## Help shape Gauge
 
@@ -124,5 +128,5 @@ A community project, unaffiliated with OpenAI. Some features depend on internal 
 
 <p align="center">
   <img src="codexBar/Assets.xcassets/AppIcon.appiconset/icon_64.png" width="32" height="32" alt="Gauge logo"><br>
-  <sub>Built on <a href="https://github.com/xmasdong/codexbar">xmasdong/codexbar</a> · Scores by <a href="https://codexradar.com/">Codex Radar</a> · <a href="LICENSE">MIT License</a></sub>
+  <sub>Built on <a href="https://github.com/xmasdong/codexbar">xmasdong/codexbar</a> · Scores by <a href="https://codexradar.com/">Codex Radar</a> and <a href="https://geminiradar.com/model-iq/">GeminiRadar</a> · <a href="LICENSE">MIT License</a></sub>
 </p>

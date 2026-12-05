@@ -6,12 +6,13 @@ The READMEs use the Gauge glass dial and native macOS interface. All accounts, t
 
 | Prefix | Captured content |
 | --- | --- |
-| `overview` | Complete native `MenuBarView` |
-| `tasks` | Native `TaskActivityListView` |
-| `accounts` | `MenuBarView`'s account section and `AccountRowView` |
-| `insights` | Native `CodexRadarView` and `TokenStatsView` |
+| `overview` | Full Codex panel |
+| `overview-antigravity` | Full Antigravity panel |
+| `tasks` | Codex task activity close-up |
+| `accounts` | Antigravity account cards, model group quotas, and reset countdowns |
+| `insights` | Antigravity Model IQ, token totals, output speed, and usage history |
 
-Each prefix has four variants: `zh-light`, `zh-dark`, `en-light`, and `en-dark`. The feature images render the real components in an isolated preview window with live refresh disabled. They are fresh window captures, not cropped or AI-generated interfaces. The overview's version label identifies the documentation render, not a published release.
+Each prefix has `zh-light`, `zh-dark`, `en-light`, and `en-dark` variants. The overview images capture the native panels built from the `v2026.12.05.1` source with sample data and live refresh disabled. The feature images are crops of those same captures.
 
 When updating screenshots, use sample data and capture the native window compositor so AppKit controls and glass render correctly. Check both languages and themes. Keep credentials and private task content out of every image.
 
