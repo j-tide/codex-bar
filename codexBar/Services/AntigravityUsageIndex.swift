@@ -71,7 +71,12 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
                     session = Session(path: path, inode: inode)
                 }
                 if size != session.size || abs(stamp - session.modified) > 0.0001 {
-                    try read(url: url, size: size, into: &session)
+                    session.offset = try CompleteLineReader.read(url, from: session.offset, through: size) { line in
+                        guard let event = AntigravityUsageEvent.decode(line),
+                              event.status == nil || event.status == "DONE",
+                              let date = event.date, let tokens = event.total else { return }
+                        session.steps[event.stepIndex] = Count(date: date, tokens: tokens)
+                    }
                     session.size = size
                     session.modified = stamp
                     sessions[id] = session
@@ -122,31 +127,5 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
         }
         return TokenUsageSnapshot(stat: .init(threadCount: active.count, totalTokens: current),
                                      dailyTokens: totals, dailyThreads: threads)
-    }
-
-    private func read(url: URL, size: UInt64, into session: inout Session) throws {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        try handle.seek(toOffset: session.offset)
-        var unread = size - session.offset
-        var pending = Data()
-        while unread > 0 {
-            guard let chunk = try handle.read(upToCount: Int(min(unread, 128 * 1024))), !chunk.isEmpty else {
-                throw CocoaError(.fileReadUnknown)
-            }
-            unread -= UInt64(chunk.count)
-            pending.append(chunk)
-            var start = pending.startIndex
-            while let end = pending[start...].firstIndex(of: 10) {
-                if let event = AntigravityUsageEvent.decode(pending.subdata(in: start..<end)),
-                   event.status == nil || event.status == "DONE", let date = event.date, let tokens = event.total {
-                    session.steps[event.stepIndex] = Count(date: date, tokens: tokens)
-                }
-                start = pending.index(after: end)
-            }
-            let consumed = pending.distance(from: pending.startIndex, to: start)
-            session.offset += UInt64(consumed)
-            pending.removeFirst(consumed)
-        }
     }
 }

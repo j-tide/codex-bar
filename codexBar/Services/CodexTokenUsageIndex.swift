@@ -102,8 +102,11 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
                     state = FileState(inode: inode.uint64Value)
                 }
                 if state.size != size || state.modified != stamp {
-                    do { try read(url, through: size, into: &state) }
-                    catch { return nil }
+                    do {
+                        state.offset = try CompleteLineReader.read(url, from: state.offset, through: size) { line in
+                            if let event = state.parser.consume(line) { state.events.append(event) }
+                        }
+                    } catch { return nil }
                     state.size = size
                     state.modified = stamp
                     files[path] = state
@@ -148,27 +151,5 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
             }
         }
         return TokenUsageSnapshot(stat: .init(threadCount: threads.count, totalTokens: total), dailyTokens: daily, dailyThreads: dailyThreads)
-    }
-
-    private func read(_ url: URL, through size: UInt64, into state: inout FileState) throws {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        try handle.seek(toOffset: state.offset)
-        var readOffset = state.offset
-        var pending = Data()
-        let newline = Data([10])
-        while readOffset < size {
-            guard let chunk = try handle.read(upToCount: Int(min(1_048_576, size - readOffset))), !chunk.isEmpty else { break }
-            readOffset += UInt64(chunk.count)
-            pending.append(chunk)
-            var start = pending.startIndex
-            while let end = pending.range(of: newline, in: start..<pending.endIndex)?.lowerBound {
-                if let event = state.parser.consume(pending.subdata(in: start..<end)) { state.events.append(event) }
-                start = end + 1
-            }
-            if start > pending.startIndex { pending = Data(pending[start...]) }
-        }
-        // An incomplete tail is retried when the writer finishes its JSONL record.
-        state.offset = readOffset - UInt64(pending.count)
     }
 }

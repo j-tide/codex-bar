@@ -8,6 +8,7 @@
 | 任务状态 | 移除无调用方的轮询器及其专用文案。聚合灯值归 TaskActivity，实际的旧单文件读取仍由 Repository 处理 | 已核对全库引用，TaskCenterCore 专项通过 |
 | 桌面数据目录 | 将 passwd home 的解析和共用目录归 DesktopDataPaths；继续使用原本的 Foundation home 处理 helper IPC 和 live quota。各适配器仍可直接注入测试路径 | 临时 home 路径契约、TaskCenterCore、账号刷新竞态和原生输出采样通过 |
 | 用量快照 | 两个平台索引直接生产 TokenUsageSnapshot，界面服务直接选择索引；删除 SQLite 到日志索引的转发和类型反向引用 | 用量索引、跨天去重、冷热缓存、热力图与曲线测试通过 |
+| 增量读行 | CompleteLineReader 封装文件范围、换行与恢复偏移。两端保留不同的去重与缓存协议。采样后文件缩短时放弃该文件的局部更新，下一轮重试 | 长行跨块、空记录、半行续读、短读和两套 v1 缓存重载通过 |
 
 ## 优化任务池
 
