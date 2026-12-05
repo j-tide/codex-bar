@@ -118,17 +118,6 @@ struct AntigravityPanel: View {
             }
         }
         .frame(width: PopupLayout.columnWidth)
-        .task(id: popupIsVisible) {
-            guard liveUpdates, popupIsVisible else { return }
-            let needsDiscovery = store.accounts.isEmpty
-            let hasUnread = store.accounts.contains { $0.quota == nil }
-            await store.refresh(
-                force: false,
-                discoverIfEmpty: needsDiscovery,
-                minimumInterval: (needsDiscovery || hasUnread) ? 30 : visibleRefreshInterval,
-                confirmDesktopIfNeeded: true
-            )
-        }
         .onChange(of: store.login) { previous, stage in
             if stage != .idle {
                 pendingAddConfirmation.wrappedValue = false
@@ -164,9 +153,19 @@ struct AntigravityPanel: View {
                 expandedID = nil
             }
         }
-        .onChange(of: popupIsVisible) { _, visible in
-            guard !visible else { return }
-            resetTransientState()
+        .onChange(of: popupIsVisible, initial: true) { wasVisible, visible in
+            guard visible else {
+                if wasVisible { resetTransientState() }
+                return
+            }
+            guard liveUpdates else { return }
+            let needsDiscovery = store.accounts.isEmpty
+            let hasUnread = store.accounts.contains { $0.quota == nil }
+            let interval = (needsDiscovery || hasUnread) ? 30 : visibleRefreshInterval
+            // Keep the in-flight quota read alive when the popup closes.
+            Task { [store] in
+                await store.refresh(discoverIfEmpty: needsDiscovery, minimumInterval: interval, confirmDesktopIfNeeded: true)
+            }
         }
         .onDisappear {
             resetTransientState()

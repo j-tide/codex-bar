@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import codexAppBar
 
@@ -32,6 +34,54 @@ private actor NativeQuotaFixture: AntigravityQuotaSource {
 
 @MainActor
 struct NativeQuotaStoreTests {
+    @Test func openingThePopupRefreshesQuotaEvenIfItClosesBeforeTheReadFinishes() async throws {
+        let id = try #require(AntigravityLoginIdentity("desktop@example.test"))
+        let source = try NativeQuotaFixture(email: id.email)
+        await source.delay()
+        let library = AntigravityAccountLibrary(file: nil)
+        let store = AntigravityStore(library: library, desktop: TestAntigravityDesktop(.signedIn(id)),
+                                     quotaSource: source, oauthConfig: { nil })
+
+        let anchorWindow = NSWindow(contentRect: NSRect(x: 200, y: 500, width: 200, height: 24),
+                                    styleMask: .borderless, backing: .buffered, defer: false)
+        anchorWindow.isReleasedWhenClosed = false
+        let anchor = NSView(frame: NSRect(x: 20, y: 0, width: 160, height: 24))
+        anchorWindow.contentView?.addSubview(anchor)
+        let panel = MenuBarGlassPanel()
+        panel.keepsContentAliveOnClose = true
+        panel.contentViewController = NSHostingController(rootView: MenuBarPopoverRoot(
+            placement: panel.placement,
+            content: AntigravityPanel(store: store)
+                .environmentObject(LanguageSettings.shared)
+                .environmentObject(QuotaDisplaySettings.shared)
+                .frame(height: 220)
+        ))
+        defer { panel.close(); anchorWindow.close() }
+
+        panel.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        let clock = ContinuousClock()
+        let startDeadline = clock.now + .seconds(3)
+        while await source.continuation == nil, clock.now < startDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(await source.continuation != nil)
+        panel.close()
+        let closeDeadline = clock.now + .seconds(3)
+        while panel.isVisible, clock.now < closeDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        await source.finish()
+        #expect(!panel.isVisible)
+        let finishDeadline = clock.now + .seconds(3)
+        while store.refreshing, clock.now < finishDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!store.refreshing)
+        #expect(library.entries.first?.quota?.minimumRemaining == 80)
+        #expect(store.currentAccount?.quota?.minimumRemaining == 80)
+        #expect(await source.desktopReads == [false])
+    }
+
     @Test func manualRefreshRecoversAConfirmedDesktopAfterSwitchTimeout() async throws {
         let id = try #require(AntigravityLoginIdentity("desktop@example.test"))
         let desktop = TestAntigravityDesktop(.unavailable)
