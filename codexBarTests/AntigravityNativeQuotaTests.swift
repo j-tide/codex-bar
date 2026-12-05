@@ -47,4 +47,28 @@ struct AntigravityNativeQuotaTests {
         }
         #expect(throws: AntigravityQuotaReadError.unavailable) { try AntigravityNativeQuota.display(["Models 15%"], sampled: now) }
     }
+
+    @Test func parsesTabSeparatedUsageOutputWhenDesktopAccountIsVerified() throws {
+        let tsv = """
+        Gemini Models\tWeekly Limit Remaining\t34%\t2026-12-08T06:05:17Z
+        Gemini Models\tFive Hour Limit Remaining\t55%\t2026-12-05T12:26:01Z
+        Claude and GPT models\tWeekly Limit Remaining\t100%\t1970-01-01T00:00:00Z
+        Claude and GPT models\tFive Hour Limit Remaining\t100%\t1970-01-01T00:00:00Z
+        """
+        #expect(throws: AntigravityQuotaReadError.unavailable) {
+            try AntigravityNativeQuota.display([tsv], sampled: now)
+        }
+        let report = try AntigravityNativeQuota.display([tsv], sampled: now, verifiedDesktopAccount: "Work@Example.test")
+        #expect(report.email == "work@example.test")
+        let groups = try #require(report.quota.groups)
+        #expect(groups.map(\.id) == ["gemini", "3p"])
+        let geminiRemaining = groups[0].buckets.compactMap(\.remaining)
+        #expect(geminiRemaining.count == 2)
+        #expect(abs(geminiRemaining[0] - 34) < 0.0001)
+        #expect(abs(geminiRemaining[1] - 55) < 0.0001)
+        #expect(groups[0].buckets[0].resetDate == (try Date("2026-12-08T06:05:17Z", strategy: .iso8601)))
+        #expect(groups[0].buckets[1].resetDate == (try Date("2026-12-05T12:26:01Z", strategy: .iso8601)))
+        #expect(groups[1].buckets.map(\.remaining) == [100, 100])
+        #expect(groups[1].buckets.allSatisfy { $0.resetDate == nil })
+    }
 }

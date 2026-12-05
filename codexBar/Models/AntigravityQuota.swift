@@ -18,10 +18,7 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
             return remainingFraction * 100
         }
         var resetDate: Date? {
-            guard let raw = resetTime,
-                  let parsed = try? Date(raw, strategy: .iso8601),
-                  parsed.timeIntervalSince1970 > 946_684_800 else { return nil }
-            return parsed
+            AntigravityQuota.parseResetDate(resetTime)
         }
         var windowLabel: String {
             switch window.lowercased() {
@@ -61,6 +58,7 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         enum CodingKeys: String, CodingKey { case name, percentage, resetTime = "reset_time" }
         var id: String { name }
         var remaining: Double? { percentage.flatMap { (0...100).contains($0) ? $0 : nil } }
+        var resetDate: Date? { AntigravityQuota.parseResetDate(resetTime) }
     }
     let groups: [Group]?
     let models: [Model]?
@@ -145,6 +143,14 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         case .empty:
             return nil
         }
+    }
+
+    static func parseResetDate(_ raw: String?) -> Date? {
+        guard let raw else { return nil }
+        let date = (try? Date(raw, strategy: .iso8601))
+            ?? (try? Date(raw, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+        guard let date, date.timeIntervalSince1970 > 946_684_800 else { return nil }
+        return date
     }
 
     static func formatResetDate(

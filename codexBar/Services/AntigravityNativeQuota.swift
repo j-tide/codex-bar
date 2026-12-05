@@ -73,7 +73,7 @@ nonisolated enum AntigravityNativeQuota {
             switch group { case "gemini": name = "Gemini"; case "3p": name = "Claude / GPT"; default: name = group }
             let fraction = value.remaining_fraction.flatMap { (0...1).contains($0) ? $0 : nil }
             let relative = value.reset_in_seconds.flatMap { $0.isFinite && $0 >= 0 && $0 < 366 * 86400 ? sampled.addingTimeInterval($0) : nil }
-            let reset = value.reset_time.flatMap { try? Date($0, strategy: .iso8601) } ?? relative
+            let reset = AntigravityQuota.parseResetDate(value.reset_time) ?? relative
             names[group] = name
             groups[group, default: []].append(.init(id: "\(group)-\(window)", window: window,
                                                    remainingFraction: fraction, resetTime: reset?.ISO8601Format()))
@@ -99,6 +99,27 @@ nonisolated enum AntigravityNativeQuota {
             let cleaned = raw.replacingOccurrences(of: #"\u001B\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
             for row in cleaned.split(whereSeparator: \.isNewline) {
                 let text = row.trimmingCharacters(in: .whitespacesAndNewlines)
+                if text.contains("\t") {
+                    let columns = text.split(separator: "\t", omittingEmptySubsequences: false)
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    if columns.count >= 3,
+                       let rowGroup = quotaGroupKey(for: columns[0]),
+                       let rowWindow = quotaWindowKey(for: columns[1]),
+                       let percent = percentageValue(in: columns[2]) {
+                        let reset: String? = if columns.count >= 4,
+                                                let date = try? Date(columns[3], strategy: .iso8601),
+                                                date.timeIntervalSince1970 > 0 {
+                            date.ISO8601Format()
+                        } else {
+                            nil
+                        }
+                        upsertBucket(group: rowGroup, window: rowWindow, percent: percent, resetTime: reset,
+                                     into: &buckets, lastBucket: &lastBucket)
+                        group = rowGroup
+                        window = nil
+                        continue
+                    }
+                }
                 let lower = text.lowercased()
                 if readNextIdentity { if let email = identity(text) { matches.insert(email) }; readNextIdentity = false }
                 if let colon = text.firstIndex(where: { $0 == ":" || $0 == "：" }) {
@@ -113,27 +134,20 @@ nonisolated enum AntigravityNativeQuota {
                     }
                 }
                 let header = lower.trimmingCharacters(in: CharacterSet(charactersIn: ":： "))
-                if ["gemini models","gemini","gemini 模型"].contains(header) {
-                    group = "gemini"; window = nil; lastBucket = nil; continue
-                }
-                if ["claude and gpt models","claude & gpt models","claude / gpt","third-party models","claude 和 gpt 模型","claude 与 gpt 模型"].contains(header) {
-                    group = "3p"; window = nil; lastBucket = nil; continue
+                if let matchedGroup = quotaGroupKey(for: header) {
+                    group = matchedGroup; window = nil; lastBucket = nil; continue
                 }
                 guard let group else { continue }
                 let remaining = lower.contains("remaining") || lower.contains("剩余")
-                if lower.contains("weekly") || lower.contains("7d") || lower.contains("每周") {
-                    window = remaining || header == "weekly" ? "weekly" : nil
-                    lastBucket = nil
-                } else if lower.contains("five hour") || lower.contains("five-hour") || lower.contains("5 hour") || lower.contains("5-hour") || lower.contains("5h") || lower.contains("五小时") {
-                    window = remaining || ["5h","five hour","five-hour"].contains(header) ? "5h" : nil
+                if let matchedWindow = quotaWindowKey(for: lower) {
+                    let matchesBareHeader = (matchedWindow == "weekly" && header == "weekly")
+                        || (matchedWindow == "5h" && ["5h", "five hour", "five-hour"].contains(header))
+                    window = (remaining || matchesBareHeader) ? matchedWindow : nil
                     lastBucket = nil
                 }
-                if let kind = window,
-                   let range = text.range(of: #"(?<![\d.])(?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?)\s*%"#, options: .regularExpression),
-                   let percent = Double(text[range].dropLast().trimmingCharacters(in: .whitespaces)) {
-                    let value = AntigravityQuota.Bucket(id: group+"-"+kind, window: kind, remainingFraction: percent/100, resetTime: nil)
-                    if let index = buckets[group, default: []].firstIndex(where: { $0.window == kind }) { buckets[group]?[index] = value; lastBucket = (group,index) }
-                    else { buckets[group, default: []].append(value); lastBucket = (group,buckets[group,default:[]].count-1) }
+                if let kind = window, let percent = percentageValue(in: text) {
+                    upsertBucket(group: group, window: kind, percent: percent, resetTime: nil,
+                                 into: &buckets, lastBucket: &lastBucket)
                     window = nil
                 }
                 if let (key,index) = lastBucket, let reset = resetDate(in: text, relativeTo: sampled),
@@ -152,6 +166,48 @@ nonisolated enum AntigravityNativeQuota {
         }
         guard groups.contains(where: { $0.buckets.contains { $0.remaining != nil } }) else { throw AntigravityQuotaReadError.unavailable }
         return observation(email: email, groups: groups, plan: planLabels.count == 1 ? planLabels.first : nil, date: sampled)
+    }
+
+    private static func quotaGroupKey(for raw: String) -> String? {
+        let normalized = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ":： "))
+        if ["gemini models", "gemini", "gemini 模型"].contains(normalized) { return "gemini" }
+        if ["claude and gpt models", "claude & gpt models", "claude / gpt", "third-party models", "claude 和 gpt 模型", "claude 与 gpt 模型"].contains(normalized) {
+            return "3p"
+        }
+        return nil
+    }
+
+    private static func quotaWindowKey(for raw: String) -> String? {
+        let lower = raw.lowercased()
+        if lower.contains("weekly") || lower.contains("7d") || lower.contains("每周") { return "weekly" }
+        if lower.contains("five hour") || lower.contains("five-hour") || lower.contains("5 hour") || lower.contains("5-hour") || lower.contains("5h") || lower.contains("五小时") {
+            return "5h"
+        }
+        return nil
+    }
+
+    private static func percentageValue(in text: String) -> Double? {
+        guard let range = text.range(of: #"(?<![\d.])(?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?)\s*%"#, options: .regularExpression) else { return nil }
+        return Double(text[range].dropLast().trimmingCharacters(in: .whitespaces))
+    }
+
+    private static func upsertBucket(
+        group: String,
+        window: String,
+        percent: Double,
+        resetTime: String?,
+        into buckets: inout [String: [AntigravityQuota.Bucket]],
+        lastBucket: inout (String, Int)?
+    ) {
+        let value = AntigravityQuota.Bucket(id: group + "-" + window, window: window,
+                                            remainingFraction: percent / 100, resetTime: resetTime)
+        if let index = buckets[group, default: []].firstIndex(where: { $0.window == window }) {
+            buckets[group]?[index] = value
+            lastBucket = (group, index)
+        } else {
+            buckets[group, default: []].append(value)
+            lastBucket = (group, buckets[group, default: []].count - 1)
+        }
     }
 
     private static func resetDate(in text: String, relativeTo date: Date) -> Date? {

@@ -25,7 +25,12 @@ actor AntigravityQuotaReader: AntigravityQuotaSource {
         try Task.checkCancellation()
         let date = Date()
         if bytes.first == 123 { return try AntigravityNativeQuota.statusLine(bytes, sampled: date, expected: expected?.email) }
-        return try AntigravityNativeQuota.display([String(decoding: bytes, as: UTF8.self)], sampled: date, expected: expected?.email)
+        return try AntigravityNativeQuota.display(
+            [String(decoding: bytes, as: UTF8.self)],
+            sampled: date,
+            expected: expected?.email,
+            verifiedDesktopAccount: expected?.email
+        )
     }
 }
 
@@ -206,6 +211,9 @@ nonisolated enum OfficialUsageCommand {
                     }
                 }
                 let message = String(decoding: output.suffix(8192), as: UTF8.self).lowercased()
+                if statusLine, message.contains("[next]"), message.contains("enter confirm") {
+                    throw AntigravityQuotaReadError.unavailable
+                }
                 if message.contains("authentication required") || message.contains("paste the authorization code") || message.contains("please sign in") {
                     throw AntigravityQuotaReadError.needsLogin
                 }
