@@ -179,6 +179,7 @@ final class WeeklyQuotaTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_784_220_000)
         let resetAt = Date(timeIntervalSince1970: 1_784_788_618)
         let snapshot = CodexLiveQuotaSnapshot(
+            window: .weekly,
             usedPercent: 21,
             resetAt: resetAt,
             observedAt: now,
@@ -200,6 +201,7 @@ final class WeeklyQuotaTests: XCTestCase {
     func testCodexLiveQuotaRejectsDifferentResetWindowOrPlan() {
         let now = Date(timeIntervalSince1970: 1_784_220_000)
         let snapshot = CodexLiveQuotaSnapshot(
+            window: .weekly,
             usedPercent: 21,
             resetAt: Date(timeIntervalSince1970: 1_784_788_618),
             observedAt: now,
@@ -258,11 +260,17 @@ final class WeeklyQuotaTests: XCTestCase {
             resetAt: resetAt,
             planType: "team"
         )
-        try Data("\(matchingLine)\n\(newerDifferentPlanLine)\n".utf8).write(to: fileURL)
+        let overlappingWindows = dualQuotaEventLine(timestamp: now, fiveHourUsedPercent: 93, fiveHourResetAt: resetAt,
+                                                     weeklyUsedPercent: 12, weeklyResetAt: resetAt, planType: "plus")
+        try Data("\(matchingLine)\n\(newerDifferentPlanLine)\n\(overlappingWindows)\n".utf8).write(to: fileURL)
 
         let store = CodexLiveQuotaStore(sessionsURL: root, calendar: calendar)
+        let weekly = await store.latestSnapshot(for: .weekly, matchingResetAt: resetAt, planType: "plus", now: now)
+        let fiveHour = await store.latestSnapshot(for: .fiveHour, matchingResetAt: resetAt, planType: "plus", now: now)
+        XCTAssertEqual(weekly?.usedPercent, 12)
+        XCTAssertEqual(fiveHour?.usedPercent, 93)
         let matchingSnapshot = await store.latestSnapshot(
-            matchingResetAt: resetAt,
+            for: .weekly, matchingResetAt: resetAt,
             planType: "prolite",
             now: now
         )
@@ -281,7 +289,7 @@ final class WeeklyQuotaTests: XCTestCase {
         try handle.write(contentsOf: updatedLine.prefix(splitIndex))
 
         let beforeCompletion = await store.latestSnapshot(
-            matchingResetAt: resetAt,
+            for: .weekly, matchingResetAt: resetAt,
             planType: "prolite",
             now: now
         )
@@ -290,7 +298,7 @@ final class WeeklyQuotaTests: XCTestCase {
         try handle.write(contentsOf: updatedLine.suffix(from: splitIndex))
         try handle.write(contentsOf: Data("\n".utf8))
         let afterCompletion = await store.latestSnapshot(
-            matchingResetAt: resetAt,
+            for: .weekly, matchingResetAt: resetAt,
             planType: "prolite",
             now: now
         )

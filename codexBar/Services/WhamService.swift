@@ -117,44 +117,19 @@ final class WhamService {
             let (result, name, credits) = try await (usageResult, orgName, resetCredits)
             let merged = result.merging(resetCredits: credits)
             let checkedAt = now()
-            let liveSnapshot: CodexLiveQuotaSnapshot?
-            if snapshot.isActive, let weeklyResetAt = merged.weeklyResetAt {
-                liveSnapshot = await CodexLiveQuotaStore.shared.latestSnapshot(
-                    matchingResetAt: weeklyResetAt,
-                    planType: merged.planType,
-                    now: checkedAt
-                )
-            } else {
-                liveSnapshot = nil
+            func usedPercent(_ percent: Double, for window: CodexQuotaWindow, resetAt: Date?) async -> Double {
+                guard snapshot.isActive, let resetAt else { return percent }
+                let live = await CodexLiveQuotaStore.shared.latestSnapshot(
+                    for: window, matchingResetAt: resetAt, planType: merged.planType, now: checkedAt)
+                return CodexLiveQuotaResolver.resolvedUsedPercent(
+                    whamUsedPercent: percent, whamResetAt: resetAt, whamPlanType: merged.planType,
+                    liveSnapshot: live, now: checkedAt)
             }
-            let weeklyUsedPercent = CodexLiveQuotaResolver.resolvedUsedPercent(
-                whamUsedPercent: merged.weeklyUsedPercent,
-                whamResetAt: merged.weeklyResetAt,
-                whamPlanType: merged.planType,
-                liveSnapshot: liveSnapshot,
-                now: checkedAt
-            )
-            let fiveHourUsedPercent: Double?
-            if let whamFiveHourUsedPercent = merged.fiveHourUsedPercent {
-                let fiveHourLiveSnapshot: CodexLiveQuotaSnapshot?
-                if snapshot.isActive, let fiveHourResetAt = merged.fiveHourResetAt {
-                    fiveHourLiveSnapshot = await CodexLiveQuotaStore.shared.latestSnapshot(
-                        matchingResetAt: fiveHourResetAt,
-                        planType: merged.planType,
-                        now: checkedAt
-                    )
-                } else {
-                    fiveHourLiveSnapshot = nil
-                }
-                fiveHourUsedPercent = CodexLiveQuotaResolver.resolvedUsedPercent(
-                    whamUsedPercent: whamFiveHourUsedPercent,
-                    whamResetAt: merged.fiveHourResetAt,
-                    whamPlanType: merged.planType,
-                    liveSnapshot: fiveHourLiveSnapshot,
-                    now: checkedAt
-                )
-            } else {
-                fiveHourUsedPercent = nil
+
+            let weeklyUsedPercent = await usedPercent(merged.weeklyUsedPercent, for: .weekly, resetAt: merged.weeklyResetAt)
+            var fiveHourUsedPercent: Double?
+            if let percent = merged.fiveHourUsedPercent {
+                fiveHourUsedPercent = await usedPercent(percent, for: .fiveHour, resetAt: merged.fiveHourResetAt)
             }
             let patch = AccountUsagePatch(
                 planType: merged.planType,

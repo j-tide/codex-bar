@@ -1,5 +1,12 @@
 import Foundation
 
+nonisolated enum CodexQuotaWindow: Int, Sendable {
+    case fiveHour = 300
+    case weekly = 10080
+
+    var seconds: Int { rawValue * 60 }
+}
+
 enum WhamPayload {
     static func resetCredits(_ data: Data) throws -> WhamResetCreditsResult {
         guard let object = try? JSONSerialization.jsonObject(with: data) else {
@@ -52,11 +59,11 @@ enum WhamPayload {
         let candidates = [primary, secondary].compactMap { $0 }
 
         if let exactWeekly = candidates.first(where: {
-            $0.limitWindowSeconds == RateLimitWindow.weeklySeconds
+            $0.limitWindowSeconds == CodexQuotaWindow.weekly.seconds
         }) {
             let fiveHour = CodexQuotaPlan.supportsFiveHourQuota(planType)
                 ? candidates.first(where: {
-                    $0.limitWindowSeconds == RateLimitWindow.fiveHourSeconds
+                    $0.limitWindowSeconds == CodexQuotaWindow.fiveHour.seconds
                 })
                 : nil
             return RateLimitWindows(fiveHour: fiveHour, weekly: exactWeekly)
@@ -271,9 +278,6 @@ private struct RateLimitWindows {
 }
 
 private struct RateLimitWindow {
-    static let fiveHourSeconds = 5 * 60 * 60
-    static let weeklySeconds = 7 * 24 * 60 * 60
-
     let usedPercent: Double
     let resetAt: Date?
     let limitWindowSeconds: Int?
