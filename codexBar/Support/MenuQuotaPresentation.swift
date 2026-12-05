@@ -27,32 +27,3 @@ struct MenuQuotaLine: Equatable {
     var value: String { percentageText + (isStale && displayPercent != nil ? "*" : "") }
     var text: String { [label, value].filter { !$0.isEmpty }.joined(separator: " ") }
 }
-
-extension TokenAccount {
-    /// Plus 5h 窗口重置时间点文字
-    var fiveHourResetDescription: String {
-        guard hasFiveHourQuota else { return "" }
-        return resetLabel(from: fiveHourResetAt)
-    }
-
-    /// 7d 窗口重置时间点文字
-    var weeklyResetDescription: String {
-        resetLabel(from: weeklyResetAt)
-    }
-
-    private func resetLabel(from date: Date?) -> String {
-        guard let date = date else { return "" }
-        let remaining = date.timeIntervalSinceNow
-        guard remaining > 0 else { return L.zh ? "即将重置" : "Resetting soon" }
-
-        let label = formattedResetDateTime(date)
-        return L.zh ? "\(label) 重置" : "Resets \(label)"
-    }
-
-    private func formattedResetDateTime(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: L.zh ? "zh_CN" : "en_US_POSIX")
-        formatter.dateFormat = "MM-dd HH:mm"
-        return formatter.string(from: date)
-    }
-}
