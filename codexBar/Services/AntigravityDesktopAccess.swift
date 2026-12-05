@@ -121,7 +121,7 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         guard verifiedReceiver(app.processIdentifier) else { return nil }
         if target == "com.google.antigravity", let bundle = app.bundleURL {
             let pid = app.processIdentifier
-            let root = AntigravityUsageIndex.desktopRoot.deletingLastPathComponent()
+            let root = DesktopDataPaths.current.antigravity
             do {
                 return try activityIndex.snapshot(in: root, for: account, desktop: pid) { file in
                     AntigravityActivityIndex.holdsPresence(file, desktopPID: pid, bundle: bundle)

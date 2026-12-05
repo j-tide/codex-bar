@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 基线 | 保留现有 Xcode target，先以调用方向、状态所有者和进程契约划分职责。拆成多个 package 会同时改变资源打包和默认 actor 隔离 | CI 同参数，本机 290 通过、1 项原生窗口 UAT 按条件跳过；Python 30 通过 |
 | 任务状态 | 移除无调用方的轮询器及其专用文案。聚合灯值归 TaskActivity，实际的旧单文件读取仍由 Repository 处理 | 已核对全库引用，TaskCenterCore 专项通过 |
+| 桌面数据目录 | 将 passwd home 的解析和共用目录归 DesktopDataPaths；继续使用原本的 Foundation home 处理 helper IPC 和 live quota。各适配器仍可直接注入测试路径 | 临时 home 路径契约、TaskCenterCore、账号刷新竞态和原生输出采样通过 |
 
 ## 优化任务池
 

@@ -99,15 +99,8 @@ final class CodexHookInstallerService: ObservableObject {
     ]
 
     private init() {
-        let home: URL
-        if let pw = getpwuid(getuid()), let pwDir = pw.pointee.pw_dir {
-            home = URL(fileURLWithPath: String(cString: pwDir))
-        } else {
-            home = FileManager.default.homeDirectoryForCurrentUser
-        }
-        hooksURL = home.appendingPathComponent(".codex/hooks.json")
-        scriptURL = home
-            .appendingPathComponent(".codex/codexbar")
+        hooksURL = DesktopDataPaths.current.codex.appendingPathComponent("hooks.json")
+        scriptURL = DesktopDataPaths.current.hookDirectory
             .appendingPathComponent(Self.hookScriptName)
         bundledScriptURL = Bundle.main.url(
             forResource: Self.hookScriptName.replacingOccurrences(of: ".py", with: ""),

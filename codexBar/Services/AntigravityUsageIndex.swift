@@ -33,12 +33,7 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
         self.cacheURL = cacheURL
     }
 
-    static var desktopRoot: URL {
-        let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { URL(fileURLWithPath: String(cString: $0)) }
-        return (home ?? FileManager.default.homeDirectoryForCurrentUser).appendingPathComponent(".gemini/antigravity/brain")
-    }
-
-    func snapshot(root: URL = desktopRoot, statSince: Date, dailySince: Date, now: Date = Date(),
+    func snapshot(root: URL = DesktopDataPaths.current.brain, statSince: Date, dailySince: Date, now: Date = Date(),
                   calendar: Calendar = .current) -> CodexStatsDB.Snapshot? {
         lock.lock()
         defer { lock.unlock() }

@@ -87,8 +87,7 @@ final class TaskActivityRepository {
     private var monitorNeedsRearm = false
 
     convenience init() {
-        let home = Self.userHomeDirectory()
-        let root = home.appendingPathComponent(".codex/codexbar", isDirectory: true)
+        let root = DesktopDataPaths.current.hookDirectory
         self.init(
             sessionsURL: root.appendingPathComponent("sessions", isDirectory: true),
             legacyStatusURL: root.appendingPathComponent("session_status.json")
@@ -432,13 +431,6 @@ final class TaskActivityRepository {
         case .ready:
             return source?.hasPrefix("SessionStart") == true ? .connecting : .waitingInput
         }
-    }
-
-    private static func userHomeDirectory() -> URL {
-        if let pw = getpwuid(getuid()), let pwDir = pw.pointee.pw_dir {
-            return URL(fileURLWithPath: String(cString: pwDir))
-        }
-        return FileManager.default.homeDirectoryForCurrentUser
     }
 
     private func secureRuntimeDirectories() {

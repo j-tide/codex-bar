@@ -32,15 +32,8 @@ struct CodexStatsDB {
         }
     }
 
-    nonisolated private static var homeDirectory: URL {
-        if let pw = getpwuid(getuid()), let pwDir = pw.pointee.pw_dir {
-            return URL(fileURLWithPath: String(cString: pwDir))
-        }
-        return FileManager.default.homeDirectoryForCurrentUser
-    }
-
     nonisolated private static var dbPaths: [String] {
-        let codexHome = homeDirectory.appendingPathComponent(".codex")
+        let codexHome = DesktopDataPaths.current.codex
         return [
             codexHome.appendingPathComponent("state_5.sqlite").path,
             codexHome.appendingPathComponent("sqlite/state_5.sqlite").path
@@ -150,7 +143,7 @@ struct CodexStatsDB {
     nonisolated static func taskMetadata(for keys: Set<String>) -> [String: CodexTaskMetadata] {
         guard !keys.isEmpty else { return [:] }
         var indexed: [String: CodexTaskMetadata] = [:]
-        let indexURL = homeDirectory.appendingPathComponent(".codex/session_index.jsonl")
+        let indexURL = DesktopDataPaths.current.codex.appendingPathComponent("session_index.jsonl")
         if let handle = try? FileHandle(forReadingFrom: indexURL) {
             defer { try? handle.close() }
             if let size = try? handle.seekToEnd() {
@@ -193,15 +186,15 @@ struct CodexStatsDB {
         // A readable DB is authoritative for live, non-archived tasks. The title
         // index alone also retains archived/deleted entries; use it only offline.
         let metadata = database ?? indexed
-        let stateURL = homeDirectory.appendingPathComponent(".codex/.codex-global-state.json")
+        let stateURL = DesktopDataPaths.current.codex.appendingPathComponent(".codex-global-state.json")
         return CodexSidebarOrder.applying(to: metadata, stateData: try? Data(contentsOf: stateURL))
     }
 
     /// threads.tokens_used is lifetime usage, not usage on updated_at's day.
     nonisolated static func snapshot(statSince: Date, dailySince: Date) -> Snapshot? {
-        let home = homeDirectory.appendingPathComponent(".codex")
+        let home = DesktopDataPaths.current.codex
         return CodexTokenUsageIndex.shared.snapshot(
-            roots: [home.appendingPathComponent("sessions"), home.appendingPathComponent("archived_sessions")],
+            roots: [DesktopDataPaths.current.sessions, home.appendingPathComponent("archived_sessions")],
             statSince: statSince, dailySince: dailySince)
     }
 }

@@ -59,12 +59,6 @@ enum CodexReadStateReader {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    nonisolated static var defaultDirectory: URL {
-        if let directory = getpwuid(getuid())?.pointee.pw_dir {
-            return URL(fileURLWithPath: String(cString: directory)).appendingPathComponent(".codex")
-        }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
-    }
 }
 
 @MainActor
@@ -73,7 +67,7 @@ final class CodexReadStateMonitor {
     private var task: Task<Void, Never>?
     private(set) var snapshot: CodexReadStateSnapshot?
 
-    init(directory: URL = CodexReadStateReader.defaultDirectory) { self.directory = directory }
+    init(directory: URL = DesktopDataPaths.current.codex) { self.directory = directory }
 
     func start(onChange: @escaping () -> Void) {
         guard task == nil else { return }

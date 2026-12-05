@@ -92,14 +92,7 @@ final class TokenStore: ObservableObject {
     }()
 
     private convenience init() {
-        let sandboxHome = FileManager.default.homeDirectoryForCurrentUser
-        let realHome: URL
-        if let pw = getpwuid(getuid()), let pwDir = pw.pointee.pw_dir {
-            realHome = URL(fileURLWithPath: String(cString: pwDir))
-        } else {
-            realHome = sandboxHome
-        }
-        let codexURL = realHome.appendingPathComponent(".codex", isDirectory: true)
+        let codexURL = DesktopDataPaths.current.codex
         try? FileManager.default.createDirectory(at: codexURL, withIntermediateDirectories: true)
         self.init(
             poolURL: codexURL.appendingPathComponent("token_pool.json"),
