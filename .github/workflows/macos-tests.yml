@@ -39,8 +39,11 @@ jobs:
         run: |
           xcodebuild test -project codexBar.xcodeproj -scheme codexBar \
             -destination 'platform=macOS' -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/test-build" COMPILER_INDEX_STORE_ENABLE=YES \
             -resultBundlePath "$RUNNER_TEMP/current.xcresult" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+      - name: Check compiled source dependency graph
+        run: python3 scripts/check-swift-cycles.py "$RUNNER_TEMP/test-build/Index.noindex/DataStore"
       - name: Summarize XCTest results
         if: always()
         run: |
