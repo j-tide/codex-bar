@@ -26,7 +26,7 @@ struct codexBarApp: App {
 
         TokenStore.shared.startMonitoringActiveAuthFile()
         // App 级后台续期，脱离菜单 View 生命周期（菜单关闭时 View 不存在，其内 Timer 不跑）
-        BackgroundRefresher.shared.start(interval: RefreshFrequencySettings.shared.selection.backgroundInterval)
+        BackgroundRefresher.shared.start(frequency: .shared)
         CodexRadarService.shared.start()
         CodexHookInstallerService.shared.start()
         TaskCenterService.shared.onRequestOpenCodex = {
@@ -348,7 +348,7 @@ private final class AppStatusBarController: NSObject {
         AntigravityStore.shared.objectWillChange
             .receive(on: RunLoop.main).sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .map { _ in [UsagePlatform.selected().rawValue, UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini"] }
+            .map { _ in [UsagePlatform.selected().rawValue, PanelPreferences.pinnedGroup()] }
             .removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusItem() }.store(in: &cancellables)
 
@@ -388,7 +388,7 @@ private final class AppStatusBarController: NSObject {
         let antigravityTasks = AntigravityTaskCenter.shared
         let platform = UsagePlatform.selected()
         let summary = PlatformQuotaSummary.make(platform: platform, codex: store.accounts.first(where: \.isActive),
-            desktop: antigravity.currentAccount, pinnedGroup: UserDefaults.standard.string(forKey: "antigravity.pinnedGroup") ?? "gemini",
+            desktop: antigravity.currentAccount, pinnedGroup: PanelPreferences.pinnedGroup(),
             amount: quotaDisplay.amountMode, sourceUnavailable: antigravity.quotaProblem != nil || antigravity.problem != nil, desktopChecked: antigravity.verifiedAt)
         let iconName = platform == .codex ? Self.iconName(from: store) : "antigravity"
         let activeSnapshot = platform == .codex ? taskCenter.snapshot : antigravityTasks.taskSnapshot
@@ -447,7 +447,7 @@ private final class AppStatusBarController: NSObject {
               let taskCenter,
               let codexHookInstaller else { return }
 
-        let appearance = UserDefaults.standard.string(forKey: "popupAppearance") ?? "system"
+        let appearance = PanelPreferences.appearance()
         let nsAppearance = appearance == "dark" ? NSAppearance(named: .darkAqua)
             : appearance == "light" ? NSAppearance(named: .aqua) : nil
         let panel: MenuBarGlassPanel

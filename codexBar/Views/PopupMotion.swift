@@ -89,7 +89,7 @@ extension View {
 /// Preserve the original numericText digit roll and 0.25-second easing.
 /// Formatting jumps directly to the real value; no synthetic intermediate counts.
 struct AnimatedMetric: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     let value: Double?
     var format: MetricFormat = .integer
     @Environment(\.popupReduceMotion) private var reduceMotion

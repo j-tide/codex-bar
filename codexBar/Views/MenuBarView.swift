@@ -16,7 +16,7 @@ struct MenuBarView: View {
     var liveUpdates = true
     var onAppearanceChange: (String) -> Void = { _ in }
     var onOpenNotificationSettings: (@escaping (Bool) -> Void) -> Void = { completion in completion(false) }
-    @AppStorage("popupAppearance") private var popupAppearance = "system"
+    @AppStorage(PanelPreferences.appearanceKey) private var popupAppearance = PanelPreferences.defaultAppearance
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var preferredScheme: ColorScheme? {
@@ -187,7 +187,7 @@ struct MenuBarView: View {
                             AntigravityPanel(
                                 store: antigravity,
                                 now: now,
-                                visibleRefreshInterval: refreshFrequency.selection.visibleInterval,
+                                visibleRefreshInterval: refreshFrequency.selection.interval,
                                 pendingAddConfirmation: $pendingAntigravityAddConfirmation,
                                 pendingJSONImport: $pendingAntigravityJSONImport,
                                 onReauth: { reauthAntigravityAccount($0) },
@@ -388,7 +388,7 @@ struct MenuBarView: View {
                         HStack(alignment: .center, spacing: 2) {
                             Image(systemName: "timer")
                                 .font(.system(size: 11))
-                            Text(refreshFrequency.buttonLabel)
+                            Text(refreshFrequency.selection.label)
                                 .font(.system(size: 10, weight: .medium))
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
@@ -519,22 +519,22 @@ struct MenuBarView: View {
             // app-level timer. Opening the UI should not reread either file.
             Task { await appUpdater.checkForUpdates(silent: true) }
             while !Task.isCancelled {
-                let sleepSeconds = max(5, min(60, Int(refreshFrequency.selection.visibleInterval)))
+                let sleepSeconds = max(5, min(60, Int(refreshFrequency.selection.interval)))
                 try? await Task.sleep(for: .seconds(sleepSeconds))
                 guard !Task.isCancelled else { break }
                 let tickDate = Date()
                 now = tickDate
                 if platform == .antigravity {
-                    if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval {
+                    if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.interval {
                         lastVisibleRefresh = tickDate
                         TokenStatsService.antigravity.refreshIfNeeded()
-                        Task { await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.visibleInterval) }
+                        Task { await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.interval) }
                     }
                     continue
                 }
                 guard let active = store.accounts.first(where: { $0.isActive }),
                       !active.weeklyExhausted else { continue }
-                guard tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval else { continue }
+                guard tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.interval else { continue }
                 lastVisibleRefresh = tickDate
                 Task {
                     await refreshAccount(active)

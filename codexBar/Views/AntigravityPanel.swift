@@ -28,7 +28,7 @@ struct AntigravityPanel: View {
     @State private var pendingSwitchAccount: AntigravityAccount?
     @State private var importJSONText = ""
     @State private var importJSONError: String?
-    @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
+    @AppStorage(PanelPreferences.pinnedGroupKey) private var pinnedGroup = PanelPreferences.defaultPinnedGroup
     @EnvironmentObject private var quotaDisplay: QuotaDisplaySettings
     @Environment(\.popupLiveUpdates) private var liveUpdates
     @Environment(\.popupReduceMotion) private var reduceMotion

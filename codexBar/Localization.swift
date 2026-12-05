@@ -37,18 +37,20 @@ final class LanguageSettings: ObservableObject {
 
 /// Bilingual string helper — detects system language at runtime, with user override.
 enum L {
+    nonisolated static let languageKey = "languageOverride"
+
     /// nil only appears for legacy preferences; UI always stores a concrete language.
     nonisolated static var languageOverride: Bool? {
         get {
             let d = UserDefaults.standard
-            guard d.object(forKey: "languageOverride") != nil else { return nil }
-            return d.bool(forKey: "languageOverride")
+            guard d.object(forKey: L.languageKey) != nil else { return nil }
+            return d.bool(forKey: L.languageKey)
         }
         set {
             if let v = newValue {
-                UserDefaults.standard.set(v, forKey: "languageOverride")
+                UserDefaults.standard.set(v, forKey: L.languageKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: "languageOverride")
+                UserDefaults.standard.removeObject(forKey: L.languageKey)
             }
         }
     }

@@ -19,7 +19,7 @@ struct TokenUsageDay: Identifiable {
 
 /// The calendar shows 16 weeks; the curve focuses on the latest 30 local calendar days.
 struct TokenUsageHistoryView: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     let daily: [String: Int]
     @State private var hoveredDay: TokenUsageDay?
 
@@ -76,7 +76,7 @@ struct TokenUsageHistoryView: View {
 }
 
 private struct TokenUsageCurve: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     let series: [TokenUsageDay]
     @Binding var hoveredDay: TokenUsageDay?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

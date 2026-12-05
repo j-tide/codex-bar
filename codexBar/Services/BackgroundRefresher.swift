@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// App 级后台续期/刷新调度器。
@@ -8,14 +9,21 @@ final class BackgroundRefresher {
     static let shared = BackgroundRefresher()
     private init() {}
 
+    private var frequencyChanges: AnyCancellable?
     private var timer: Timer?
     private var tickTask: Task<Void, Never>?
     private var activeTickID: UInt64?
     private var nextTickID: UInt64 = 1
     private let store = TokenStore.shared
 
-    /// 启动：可立即跑一次，之后每 interval 秒跑一次
-    func start(interval: TimeInterval = 300, runImmediately: Bool = true) {
+    func start(frequency: RefreshFrequencySettings) {
+        schedule(interval: frequency.selection.interval, runImmediately: true)
+        frequencyChanges = frequency.$selection.dropFirst().sink { [weak self] option in
+            self?.schedule(interval: option.interval, runImmediately: false)
+        }
+    }
+
+    private func schedule(interval: TimeInterval, runImmediately: Bool) {
         stop()
         if runImmediately {
             // 启动时立即检查一次（覆盖"开机就有账号临近过期"）
@@ -31,7 +39,7 @@ final class BackgroundRefresher {
         timer = t
     }
 
-    func stop() {
+    private func stop() {
         timer?.invalidate()
         timer = nil
         tickTask?.cancel()

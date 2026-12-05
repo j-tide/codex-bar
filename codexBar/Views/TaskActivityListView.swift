@@ -136,7 +136,7 @@ private struct ActivitySummaryBadge: View {
 }
 
 struct TaskNotificationControl: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     let openSettings: (@escaping (Bool) -> Void) -> Void
     @ObservedObject var notifications: TaskNotificationService
     @Environment(\.popupLiveUpdates) private var liveUpdates
@@ -231,7 +231,7 @@ struct TaskNotificationControl: View {
 }
 
 private struct TaskActivityRow: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     @EnvironmentObject private var taskCenter: TaskCenterService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let record: TaskActivityRecord
