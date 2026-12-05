@@ -40,7 +40,7 @@ struct MenuBarPopoverRoot<Content: View>: View {
 
 /// A transparent host lets SwiftUI draw one glass outline, including the arrow.
 @MainActor
-final class MenuBarGlassPanel: NSPanel {
+final class MenuBarGlassPanel: NSPanel, PopupModalParticipant {
     let placement = MenuBarPopoverPlacement()
     private weak var anchorView: NSView?
     private var outsideClickMonitor: Any?

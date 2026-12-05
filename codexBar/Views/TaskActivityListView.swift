@@ -343,3 +343,56 @@ struct TaskRunningIndicator: View {
         }.accessibilityHidden(true)
     }
 }
+
+struct CodexHookSetupRow: View {
+    let state: CodexHookInstallState
+    let installAction: () -> Void
+
+    private var title: String {
+        switch state {
+        case .needsUpdate:
+            return L.codexHookUpdateTitle
+        case .error:
+            return L.codexHookErrorTitle
+        case .checking, .missing, .installed:
+            return L.codexHookSetupTitle
+        }
+    }
+
+    private var buttonTitle: String {
+        state == .needsUpdate ? L.codexHookUpdateButton : L.codexHookInstallButton
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: PopupSpacing.regular) {
+            Image(systemName: "point.3.connected.trianglepath.dotted")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.orange)
+                .frame(width: 18, height: 18)
+
+            VStack(alignment: .leading, spacing: PopupSpacing.compact) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.primary)
+
+                Text(L.codexHookSetupDetail)
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: PopupSpacing.regular)
+
+            Button(action: installAction) {
+                Text(buttonTitle)
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .buttonStyle(.borderless)
+            .focusable(false)
+            .foregroundColor(.accentColor)
+        }
+        .padding(.horizontal, PopupSpacing.section)
+        .padding(.vertical, PopupSpacing.regular)
+    }
+}
