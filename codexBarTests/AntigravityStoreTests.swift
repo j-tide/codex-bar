@@ -4,7 +4,7 @@ import Testing
 
 actor TestAntigravityDesktop: AntigravityAccountSurface {
     var evidence: AntigravitySessionEvidence
-    private let evidenceWhenOpened: AntigravitySessionEvidence?
+    private var evidenceWhenOpened: AntigravitySessionEvidence?
     private(set) var observations: [Bool] = []
     private var observationError: NativeAntigravityError?
     var requests: [AntigravityLoginIdentity?] = []
@@ -20,6 +20,7 @@ actor TestAntigravityDesktop: AntigravityAccountSurface {
         return interactive ? (evidenceWhenOpened ?? evidence) : evidence
     }
     func show(_ value: AntigravitySessionEvidence) { evidence = value }
+    func setWhenOpened(_ value: AntigravitySessionEvidence?) { evidenceWhenOpened = value }
     func setObservationError(_ error: NativeAntigravityError?) { observationError = error }
     var submittedCodes = 0
     func focusAuthorizationCode() async throws -> Bool { evidence == .authorizationCode }
@@ -103,5 +104,50 @@ struct AntigravityStoreTests {
         await desktop.show(.signedIn(id))
         await store.checkDesktop(interactive: false)
         #expect(store.currentAccount?.identity == id && store.login == .idle)
+    }
+
+    @Test func autoVerifiesWhenSignInScreenClosesIntoWorkspaceWithoutAuthorizationCode() async throws {
+        let target = try #require(AntigravityLoginIdentity("oauth@example.test"))
+        let desktop = TestAntigravityDesktop(.signedOut)
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(target, at: .now)
+        let store = AntigravityStore(library: library, desktop: desktop, pollInterval: .milliseconds(50))
+
+        await store.begin(.activate(target))
+        #expect(store.login == .waiting(.activate(target), .browser))
+        try await Task.sleep(for: .milliseconds(160))
+        // While still on sign-in screen, passive polling must not steal focus with interactive checks.
+        let beforeRedirect = await desktop.observations
+        #expect(beforeRedirect.filter { $0 }.count == 1)
+        #expect(store.login == .waiting(.activate(target), .browser))
+
+        // Browser OAuth succeeds without auth code and Antigravity returns to main workspace (.unavailable passively).
+        await desktop.setWhenOpened(.signedIn(target))
+        await desktop.show(.unavailable)
+        for _ in 0..<40 {
+            if store.login == .idle { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(store.login == .idle)
+        #expect(store.currentAccount?.identity == target)
+        #expect(await desktop.observations.filter { $0 }.count == 2)
+    }
+
+    @Test func manualVerifyPendingLoginConfirmsAccountWhenPassiveWindowIsUnavailable() async throws {
+        let target = try #require(AntigravityLoginIdentity("manual@example.test"))
+        let desktop = TestAntigravityDesktop(.unavailable)
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(target, at: .now)
+        let store = AntigravityStore(library: library, desktop: desktop, pollInterval: .seconds(120))
+
+        await store.begin(.activate(target))
+        #expect(store.login == .waiting(.activate(target), .browser))
+        #expect(store.currentAccount == nil)
+
+        await desktop.setWhenOpened(.signedIn(target))
+        await store.verifyPendingLogin()
+        #expect(!store.verifyingLogin)
+        #expect(store.login == .idle)
+        #expect(store.currentAccount?.identity == target)
     }
 }

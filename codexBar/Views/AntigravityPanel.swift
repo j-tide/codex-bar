@@ -465,7 +465,7 @@ struct AntigravityPanel: View {
                 onConfirm: {
                     pendingAddConfirmation.wrappedValue = false
                     Task {
-                        await store.begin(.add, onAccessibilityRequired: AntigravitySwitchPrompt.openAccessibilitySettings)
+                        await store.begin(.add, onAccessibilityRequired: AntigravityAccessibilityPrompt.show(resuming:))
                     }
                 }
             )
@@ -484,8 +484,7 @@ struct AntigravityPanel: View {
                 onConfirm: {
                     pendingSwitchAccount = nil
                     Task {
-                        await store.begin(.activate(target.identity),
-                                          onAccessibilityRequired: AntigravitySwitchPrompt.openAccessibilitySettings)
+                        await store.switchAccount(to: target.identity)
                     }
                 }
             )
@@ -495,13 +494,13 @@ struct AntigravityPanel: View {
                 tint: CodexStatusPalette.warning,
                 title: L.zh ? "需要辅助功能权限" : "Accessibility access needed",
                 detail: L.zh
-                    ? "允许 codex-bar 打开 Antigravity 登录页并提交浏览器返回的授权码。若列表里已勾选，请先选中点「-」移除再重新添加。"
-                    : "Allow codex-bar to open Antigravity sign-in and submit your authorization code. If it is already checked, select it, remove with '-', and add it again.",
+                    ? "允许 codex-bar 打开 Antigravity 登录页并提交浏览器返回的授权码。"
+                    : "Allow codex-bar to open Antigravity sign-in and submit your authorization code.",
                 cancelTitle: nil,
-                confirmTitle: L.zh ? "打开系统设置" : "Open Settings",
+                confirmTitle: L.zh ? "设置辅助功能" : "Set Up Accessibility",
                 confirmTint: CodexStatusPalette.warning,
                 onCancel: nil,
-                onConfirm: AntigravitySwitchPrompt.openAccessibilitySettings
+                onConfirm: AntigravityAccessibilityPrompt.show
             )
         } else if let issue = store.problem {
             HStack(alignment: .top, spacing: 7) {
@@ -527,7 +526,7 @@ struct AntigravityPanel: View {
 
     @ViewBuilder private var loginCard: some View {
         switch store.login {
-        case .idle:
+        case .idle, .switching:
             EmptyView()
         case .starting:
             loginCardContainer(
@@ -548,7 +547,11 @@ struct AntigravityPanel: View {
             let stepBadge = (step == .authorizationCode || step == .selected) ? "2/2" : "1/2"
             let title = switch step {
             case .authorizationCode: L.zh ? "填写 Google 授权码" : "Enter authorization code"
-            case .browser, .needsDesktop: L.zh ? "请在浏览器完成登录" : "Sign in with Google"
+            case .browser: L.zh ? "请在浏览器完成登录" : "Sign in with Google"
+            case .needsDesktop:
+                intent == .add
+                    ? (L.zh ? "请在 Antigravity 中登录" : "Sign in in Antigravity")
+                    : (L.zh ? "请在 Antigravity 中完成切换" : "Finish switching in Antigravity")
             case .selected: L.zh ? "正在确认账号…" : "Confirming account…"
             }
             let detail = switch step {
@@ -556,16 +559,24 @@ struct AntigravityPanel: View {
                 L.zh
                     ? "将浏览器页面给出的授权码粘贴到下方并提交，即可完成登录。"
                     : "Paste the authorization code from your browser below to finish signing in."
-            case .browser, .needsDesktop:
+            case .browser:
                 L.zh
-                    ? "在浏览器登录 \(target) 后，如果页面显示了授权码，可直接粘贴到下方提交。"
-                    : "Sign in to \(target) in your browser. If an authorization code is shown, paste it below."
+                    ? "在浏览器登录 \(target) 后，无需授权码可直接点「已完成登录」确认；若显示了授权码，请粘贴到下方提交。"
+                    : "Sign in to \(target) in your browser. Click 'I've signed in' once done, or paste an authorization code below if shown."
+            case .needsDesktop:
+                L.zh
+                    ? "未能自动定位到登录页。请点击下方「切回 Antigravity 窗口」，在「设置 → 账号」中切换到 \(target)（若出现授权码页，也可直接粘贴到下方提交）。"
+                    : "Could not open sign-in automatically. Open Antigravity, go to Settings → Account, and switch to \(target) (or paste an authorization code below)."
             case .selected:
                 L.zh
                     ? "正在等待 Antigravity 桌面确认 \(target) 的登录状态。"
                     : "Waiting for Antigravity desktop to confirm \(target)."
             }
-            let symbol = step == .authorizationCode ? "key.horizontal.fill" : "safari"
+            let symbol = switch step {
+            case .authorizationCode: "key.horizontal.fill"
+            case .needsDesktop: "macwindow"
+            case .browser, .selected: "safari"
+            }
             loginCardContainer(
                 stepBadge: stepBadge,
                 title: title,
@@ -624,7 +635,10 @@ struct AntigravityPanel: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Button { store.cancel() } label: {
+                Button {
+                    store.cancel()
+                    Task { await store.refresh(force: true, desktopMode: .passive, discoverIfEmpty: true) }
+                } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .semibold))
                 }
@@ -695,6 +709,24 @@ struct AntigravityPanel: View {
                     .focusable(false)
                     .foregroundStyle(PopupLayout.accent)
                     Spacer()
+                    Button { Task { await store.verifyPendingLogin() } } label: {
+                        HStack(spacing: 4) {
+                            if store.verifyingLogin {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .scaleEffect(0.75)
+                            } else {
+                                Image(systemName: "checkmark.circle")
+                                    .font(.system(size: 10.5, weight: .medium))
+                            }
+                            Text(L.zh ? "已完成登录" : "I've signed in")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .focusable(false)
+                    .foregroundStyle(PopupLayout.accent)
+                    .disabled(store.verifyingLogin || store.sendingCode)
                 }
             }
 

@@ -1,16 +1,7 @@
 import AppKit
-import ApplicationServices
 
 @MainActor
 enum AntigravitySwitchPrompt {
-    static func openAccessibilitySettings() {
-        // Register this running copy with macOS only in response to a user action.
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        if !AXIsProcessTrustedWithOptions(options) {
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-        }
-    }
-
     static func request(_ account: AntigravityAccount, decide: (AntigravityAccount) -> Bool = confirm,
                         perform: () -> Void) {
         guard decide(account) else { return }

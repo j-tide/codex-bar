@@ -3,11 +3,17 @@ import Foundation
 
 @MainActor
 final class AntigravityStore: ObservableObject {
+    typealias AccessibilityRetry = @MainActor () async -> Void
+    typealias AccessibilityRequest = @MainActor (@escaping AccessibilityRetry) -> Void
+
     enum Intent: Equatable { case add, activate(AntigravityLoginIdentity) }
     enum Login: Equatable {
-        case idle, starting(Intent), waiting(Intent, AntigravityLoginStep)
+        case idle, starting(Intent), waiting(Intent, AntigravityLoginStep), switching(AntigravityLoginIdentity)
         var intent: Intent? {
-            switch self { case .idle: nil; case .starting(let intent), .waiting(let intent, _): intent }
+            switch self {
+            case .idle, .switching: nil
+            case .starting(let intent), .waiting(let intent, _): intent
+            }
         }
     }
     private enum DesktopProblem: Equatable {
@@ -26,6 +32,7 @@ final class AntigravityStore: ObservableObject {
             }
         }
     }
+    private enum DesktopVerification { case unobserved, pendingSwitch, confirmed }
 
     static let shared = AntigravityStore()
     @Published private(set) var accounts: [AntigravityAccount]
@@ -39,15 +46,22 @@ final class AntigravityStore: ObservableObject {
     @Published private(set) var refreshingAccounts: Set<String> = []
     @Published private(set) var quotaProblem: String?
     @Published private(set) var sendingCode = false
+    @Published private(set) var verifyingLogin = false
     private let library: AntigravityAccountLibrary
     private let desktop: any AntigravityAccountSurface
     private let quotaSource: any AntigravityQuotaSource
     private let cloudClient: any AntigravityAccountQuotaClient
     private let oauthConfig: @Sendable () -> AntigravityOAuthConfig?
+    private let switchWithTools: @MainActor (AntigravityLoginIdentity) async throws -> Void
+    private let switchConfirmationTimeout: Duration
     private let now: () -> Date
+    private var desktopVerification = DesktopVerification.unobserved
     private var generation = 0
     private var readSequence = 0
     private var startingIdentity: AntigravityLoginIdentity?
+    private var sawSignInScreen = false
+    private var autoCheckedAfterSignIn = false
+    private var lastObservation: AntigravitySessionEvidence?
     private var actionTask: Task<Void, Never>?
     private var poll: Task<Void, Never>?
     private let pollInterval: Duration
@@ -58,6 +72,8 @@ final class AntigravityStore: ObservableObject {
          quotaSource: any AntigravityQuotaSource = AntigravityQuotaReader.shared,
          cloudClient: any AntigravityAccountQuotaClient = AntigravityCloudQuotaClient.shared,
          oauthConfig: @escaping @Sendable () -> AntigravityOAuthConfig? = { AntigravityOAuthConfigStore.load() },
+         switchWithTools: @escaping @MainActor (AntigravityLoginIdentity) async throws -> Void = AntigravityToolsSwitch.switchAccount,
+         switchConfirmationTimeout: Duration = .seconds(30),
          pollInterval: Duration = .seconds(2), now: @escaping () -> Date = Date.init) {
         let library = library ?? AntigravityAccountLibrary()
         self.library = library
@@ -65,6 +81,8 @@ final class AntigravityStore: ObservableObject {
         self.quotaSource = quotaSource
         self.cloudClient = cloudClient
         self.oauthConfig = oauthConfig
+        self.switchWithTools = switchWithTools
+        self.switchConfirmationTimeout = switchConfirmationTimeout
         self.pollInterval = pollInterval
         self.now = now
         accounts = library.entries
@@ -120,7 +138,48 @@ final class AntigravityStore: ObservableObject {
         library.isTokenExpired(for: identity)
     }
 
-    func begin(_ intent: Intent, onAccessibilityRequired: (@MainActor () -> Void)? = nil) async {
+    func switchAccount(to identity: AntigravityLoginIdentity) async {
+        guard login == .idle, identity != verified, accounts.contains(where: { $0.identity == identity }) else { return }
+        invalidate()
+        login = .switching(identity)
+        desktopProblem = nil
+        do {
+            try await switchWithTools(identity)
+            desktopVerification = .pendingSwitch
+            try await confirmDesktopSwitch(to: identity)
+            try Task.checkCancellation()
+            try accept(identity)
+        } catch {
+            let switchError = error as? AntigravityToolsSwitchError
+            if desktopVerification == .pendingSwitch || switchError == .switchUnconfirmed || switchError == .serviceReloadFailed {
+                verified = nil
+                verifiedAt = nil
+                desktopVerification = .pendingSwitch
+            }
+            recordDesktopError(error)
+            login = .idle
+        }
+    }
+
+    private func confirmDesktopSwitch(to identity: AntigravityLoginIdentity) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: switchConfirmationTimeout)
+        repeat {
+            do {
+                let evidence = try await desktop.observe(interactive: true)
+                try Task.checkCancellation()
+                if evidence == .signedIn(identity) { return }
+            } catch let error as NativeAntigravityError where error == .accountView || error == .missingDesktop {
+                // The desktop and its settings may be briefly unavailable between processes.
+            }
+            if clock.now < deadline {
+                try await clock.sleep(until: min(deadline, clock.now.advanced(by: .milliseconds(350))))
+            }
+        } while clock.now < deadline
+        throw AntigravityToolsSwitchError.desktopConfirmationTimedOut
+    }
+
+    func begin(_ intent: Intent, onAccessibilityRequired: AccessibilityRequest? = nil) async {
         guard login == .idle else { return }
         if case .activate(let target) = intent, !accounts.contains(where: { $0.identity == target }) { return }
         invalidate()
@@ -136,7 +195,7 @@ final class AntigravityStore: ObservableObject {
         if generation == sequence { actionTask = nil }
     }
 
-    private func perform(_ intent: Intent, sequence: Int, onAccessibilityRequired: (@MainActor () -> Void)?) async {
+    private func perform(_ intent: Intent, sequence: Int, onAccessibilityRequired: AccessibilityRequest?) async {
         do {
             let observation = try await desktop.observe(interactive: true)
             guard generation == sequence, !Task.isCancelled else { return }
@@ -161,22 +220,35 @@ final class AntigravityStore: ObservableObject {
             guard generation == sequence, !Task.isCancelled else { return }
             login = .idle
             recordDesktopError(error)
-            if error as? NativeAntigravityError == .accessibility { onAccessibilityRequired?() }
+            if error as? NativeAntigravityError == .accessibility {
+                onAccessibilityRequired? { [weak self] in
+                    guard let self, generation == sequence else { return }
+                    await begin(intent)
+                }
+            }
         }
     }
 
     func checkDesktop(interactive: Bool) async {
-        if case .starting = login { return }
+        switch login {
+        case .starting, .switching: return
+        case .idle, .waiting: break
+        }
         let sequence = generation
         readSequence &+= 1
         let read = readSequence
         do {
             let observation = try await desktop.observe(interactive: interactive)
             guard sequence == generation, readSequence == read, !Task.isCancelled else { return }
+            lastObservation = observation
             if needsAccessibilityPermission { desktopProblem = nil }
             switch observation {
             case .authorizationCode:
-                if let intent = login.intent { login = .waiting(intent, .authorizationCode) }
+                if let intent = login.intent {
+                    sawSignInScreen = true
+                    autoCheckedAfterSignIn = false
+                    login = .waiting(intent, .authorizationCode)
+                }
                 verified = nil
                 verifiedAt = nil
             case .signedIn(let identity):
@@ -187,6 +259,10 @@ final class AntigravityStore: ObservableObject {
                 if login.intent == .add, startingIdentity == identity { return }
                 try accept(identity)
             case .signedOut:
+                if login.intent != nil {
+                    sawSignInScreen = true
+                    autoCheckedAfterSignIn = false
+                }
                 verified = nil
                 verifiedAt = nil
                 if login == .idle { desktopProblem = .native(.needsLogin) }
@@ -213,17 +289,30 @@ final class AntigravityStore: ObservableObject {
         }
     }
 
-    private func accept(_ identity: AntigravityLoginIdentity) throws {
+    private func accept(_ identity: AntigravityLoginIdentity, fromDesktop: Bool = true) throws {
         try library.remember(identity, at: now())
         if accounts != library.entries { accounts = library.entries }
         if verified != identity { quotaProblem = nil }
         verified = identity
         verifiedAt = now()
+        desktopVerification = fromDesktop ? .confirmed : .unobserved
         desktopProblem = nil
         login = .idle
         startingIdentity = nil
+        verifyingLogin = false
+        sawSignInScreen = false
+        autoCheckedAfterSignIn = false
+        lastObservation = nil
         poll?.cancel()
         poll = nil
+    }
+
+    func verifyPendingLogin() async {
+        guard login.intent != nil, !verifyingLogin else { return }
+        let sequence = generation
+        verifyingLogin = true
+        defer { if sequence == generation { verifyingLogin = false } }
+        await checkDesktop(interactive: true)
     }
 
     func openAuthorizationCode() async {
@@ -393,6 +482,7 @@ final class AntigravityStore: ObservableObject {
         while stillValid() && shouldRunDesktopStep {
             shouldRunDesktopStep = false
             let openDesktop = desktopMode == .open || cliFailure != nil
+                || (desktopMode == .onCLIFailure && desktopVerification == .pendingSwitch)
             let evidence: AntigravitySessionEvidence
             var desktopFailure: Error?
             do { evidence = try await desktop.observe(interactive: openDesktop) }
@@ -404,7 +494,7 @@ final class AntigravityStore: ObservableObject {
                 verified = nil
                 verifiedAt = nil
                 quotaProblem = nil
-                desktopProblem = .native(.needsLogin)
+                if desktopVerification != .pendingSwitch { desktopProblem = .native(.needsLogin) }
                 desktopIdentity = nil
             case .signedIn(let id): desktopIdentity = id
             case .unavailable: desktopIdentity = nil
@@ -429,9 +519,12 @@ final class AntigravityStore: ObservableObject {
                     continue
                 }
                 guard stillValid() else { return }
+                let confirmedIdentity = desktopIdentity ?? (desktopVerification == .confirmed ? verified : nil)
                 guard let identity = AntigravityLoginIdentity(snapshot.email),
-                      desktopIdentity == nil || desktopIdentity == identity else { throw AntigravityQuotaReadError.mismatchedAccount }
-                try accept(identity)
+                      confirmedIdentity == nil || confirmedIdentity == identity else { throw AntigravityQuotaReadError.mismatchedAccount }
+                if confirmedIdentity == nil, desktopVerification != .pendingSwitch {
+                    try accept(identity, fromDesktop: false)
+                }
                 if let expectedAccount, expectedAccount != identity {
                     quotaProblem = AntigravityQuotaReadError.mismatchedAccount.localizedDescription
                     return
@@ -442,13 +535,15 @@ final class AntigravityStore: ObservableObject {
                 refreshedViaDesktop = identity
             } catch {
                 guard stillValid() else { return }
-                if desktopIdentity == nil {
+                let hasConfirmedDesktop = desktopVerification == .confirmed && verified != nil
+                if desktopIdentity == nil, !hasConfirmedDesktop, desktopVerification != .pendingSwitch {
                     verified = nil
                     verifiedAt = nil
-                    if error as? AntigravityQuotaReadError == .needsLogin { desktopProblem = .native(.needsLogin) }
-                    else { desktopProblem = desktopFailure.map(DesktopProblem.init) }
+                    desktopProblem = desktopFailure.map(DesktopProblem.init)
                 }
-                quotaProblem = desktopProblem == nil ? error.localizedDescription : nil
+                let quotaError = error as? AntigravityQuotaReadError == .needsLogin && hasConfirmedDesktop
+                    ? AntigravityQuotaReadError.unavailable : error
+                quotaProblem = desktopProblem == nil ? quotaError.localizedDescription : nil
             }
         }
 
@@ -478,7 +573,11 @@ final class AntigravityStore: ObservableObject {
         refreshing = false
         lastPassiveRefresh = nil
         sendingCode = false
+        verifyingLogin = false
         startingIdentity = nil
+        sawSignInScreen = false
+        autoCheckedAfterSignIn = false
+        lastObservation = nil
     }
 
     private func startPolling(_ sequence: Int) {
@@ -489,6 +588,13 @@ final class AntigravityStore: ObservableObject {
                 do { try await Task.sleep(for: pollInterval) } catch { return }
                 guard let self, generation == sequence, login.intent != nil else { return }
                 await checkDesktop(interactive: false)
+                if generation == sequence, login.intent != nil, sawSignInScreen, !autoCheckedAfterSignIn,
+                   lastObservation == .unavailable {
+                    autoCheckedAfterSignIn = true
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                    guard generation == sequence, login.intent != nil else { return }
+                    await checkDesktop(interactive: true)
+                }
             }
             guard let self, generation == sequence, !Task.isCancelled, login.intent != nil else { return }
             login = .idle

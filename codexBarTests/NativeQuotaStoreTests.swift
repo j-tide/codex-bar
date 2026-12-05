@@ -32,6 +32,26 @@ private actor NativeQuotaFixture: AntigravityQuotaSource {
 
 @MainActor
 struct NativeQuotaStoreTests {
+    @Test func manualRefreshRecoversAConfirmedDesktopAfterSwitchTimeout() async throws {
+        let id = try #require(AntigravityLoginIdentity("desktop@example.test"))
+        let desktop = TestAntigravityDesktop(.unavailable)
+        let source = try NativeQuotaFixture(email: id.email)
+        let library = AntigravityAccountLibrary(file: nil)
+        try library.remember(id, at: .now)
+        let store = AntigravityStore(library: library, desktop: desktop, quotaSource: source,
+                                     switchWithTools: { _ in }, switchConfirmationTimeout: .zero)
+
+        await store.switchAccount(to: id)
+        #expect(store.currentAccount == nil && store.problem != nil)
+        await desktop.setWhenOpened(.signedIn(id))
+        await store.refresh(force: true, desktopMode: .onCLIFailure)
+
+        #expect(store.currentAccount?.identity == id)
+        #expect(store.currentAccount?.quota != nil)
+        #expect(store.problem == nil)
+        #expect(await source.desktopReads == [true])
+    }
+
     @Test func manualRefreshCanDiscoverTheAccountThroughAClosedDesktopWhenCLIIsMissing() async throws {
         let id = try #require(AntigravityLoginIdentity("desktop@example.test"))
         let desktop = TestAntigravityDesktop(.unavailable, whenOpened: .signedIn(id))

@@ -27,15 +27,8 @@ struct AntigravityActivityView: View {
                 } else if activityCenter.needsAccessibilityPermission {
                     status(L.zh ? "允许当前运行的 codex-bar 读取 Antigravity 窗口。" : "Allow this copy of codex-bar to read the Antigravity window.",
                            title: L.zh ? "需要辅助功能权限" : "Accessibility access needed")
-                    HStack(spacing: 8) {
-                        Button(L.zh ? "打开辅助功能设置" : "Open Accessibility Settings", action: AntigravitySwitchPrompt.openAccessibilitySettings)
-                            .popupGlassButton(compact: true)
-                        Button(L.zh ? "定位此应用" : "Show this app") {
-                            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                        }.buttonStyle(.borderless)
-                    }
-                    .font(.caption)
-                    .help(Bundle.main.bundlePath)
+                    Button(L.zh ? "设置辅助功能" : "Set Up Accessibility", action: AntigravityAccessibilityPrompt.show)
+                        .popupGlassButton(compact: true)
                 } else if activityCenter.sidebarUnavailable {
                     status(L.zh ? "请打开 Antigravity 桌面的对话侧栏" : "Open the conversation sidebar in Antigravity desktop",
                            title: L.zh ? "暂时无法读取" : "Activity unavailable")

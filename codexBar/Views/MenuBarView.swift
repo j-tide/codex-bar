@@ -99,7 +99,7 @@ struct MenuBarView: View {
             }
             let inlineLoginBonus: CGFloat = if pendingAntigravityJSONImport {
                 172
-            } else if antigravity.login != .idle || pendingAntigravityAddConfirmation {
+            } else if antigravity.login.intent != nil || pendingAntigravityAddConfirmation {
                 132
             } else {
                 0
@@ -317,14 +317,14 @@ struct MenuBarView: View {
                     }
                     Divider().frame(height: 14).padding(.horizontal, 12)
                 } else {
-                    let isAntigravitySigningIn = antigravityOAuth.isAuthorizing || antigravity.login != .idle
+                    let isAntigravitySigningIn = antigravityOAuth.isAuthorizing || antigravity.login.intent != nil
                     HStack(spacing: PopupSpacing.regular) {
                         Button {
                             addAntigravityAccount()
                         } label: {
                             Label(antigravityOAuth.isAuthorizing
                                   ? (L.zh ? "重新授权" : "Restart sign-in")
-                                  : (antigravity.login != .idle
+                                  : (antigravity.login.intent != nil
                                      ? (L.zh ? "登录中…" : "Signing in…")
                                      : (L.zh ? "添加" : "Add")),
                                   systemImage: "person.badge.key")
@@ -731,13 +731,12 @@ struct MenuBarView: View {
             guard !refreshingAntigravity else { return }
             refreshingAntigravity = true
             defer { refreshingAntigravity = false }
-            async let scores: Void = GeminiRadarService.shared.refresh()
+            Task { await GeminiRadarService.shared.refresh() }
             TokenStatsService.antigravity.refresh()
             if case .waiting = antigravity.login {
                 await antigravity.checkDesktop(interactive: true)
             }
             await antigravity.refresh(force: true, desktopMode: .onCLIFailure, discoverIfEmpty: true)
-            await scores
             return
         }
         let accountIDs = Set(store.accounts.map(\.id))
@@ -817,7 +816,7 @@ struct MenuBarView: View {
             return
         }
         Task {
-            await antigravity.begin(.add, onAccessibilityRequired: AntigravitySwitchPrompt.openAccessibilitySettings)
+            await antigravity.begin(.add, onAccessibilityRequired: AntigravityAccessibilityPrompt.show(resuming:))
         }
     }
 
@@ -851,7 +850,7 @@ struct MenuBarView: View {
         }
         Task {
             await antigravity.begin(.activate(account.identity),
-                                    onAccessibilityRequired: AntigravitySwitchPrompt.openAccessibilitySettings)
+                                    onAccessibilityRequired: AntigravityAccessibilityPrompt.show(resuming:))
         }
     }
 
