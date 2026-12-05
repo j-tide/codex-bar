@@ -801,7 +801,7 @@ final class AccountRefreshRaceTests: XCTestCase {
             XCTAssertEqual(result, .applied)
             XCTAssertEqual(fixture.store.account(for: key)?.expiresAt, latest)
         }
-        XCTAssertNil(AccountBuilder.subscriptionActiveUntil(idToken: jwt(["exp": 1_900_000_000])))
+        XCTAssertNil(TokenClaims(jwt(["exp": 1_900_000_000])).subscriptionActiveUntil)
     }
 
     func testAccessTokenExpiryIsIndependentFromSubscriptionExpiry() throws {
@@ -1059,6 +1059,15 @@ final class AccountRefreshRaceTests: XCTestCase {
         incoming.chatgptAccountId = "other-workspace"
         let updatedKey = try fixture.store.commitOAuthAccount(incoming, replacing: key)
         XCTAssertNil(fixture.store.account(for: updatedKey)?.subscriptionBilling)
+    }
+
+    func testLegacyNumericStringsAreOptInForTokenDates() {
+        let claims = TokenClaims(jwt(["iat": "100", "nbf": 80, "exp": "200"]))
+        XCTAssertEqual(claims.issuedAt, Date(timeIntervalSince1970: 100))
+        XCTAssertNil(claims.date(for: "exp"))
+        XCTAssertEqual(claims.date(for: "exp", acceptingNumericStrings: true), Date(timeIntervalSince1970: 200))
+        XCTAssertNil(claims.subscriptionActiveUntil)
+        XCTAssertNil(TokenClaims("invalid").issuedAt)
     }
 
     private func subscriptionData(renew: Bool = true, date: String = "2026-10-07T03:51:24Z") -> Data {

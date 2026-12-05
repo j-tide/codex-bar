@@ -442,7 +442,7 @@ final class TokenStore: ObservableObject {
         current.accessToken = credentials.accessToken
         current.refreshToken = credentials.refreshToken
         current.idToken = credentials.idToken
-        current.expiresAt = AccountBuilder.subscriptionActiveUntil(idToken: credentials.idToken) ?? current.expiresAt
+        current.expiresAt = TokenClaims(credentials.idToken).subscriptionActiveUntil ?? current.expiresAt
         current.accessTokenExpiresAt = credentials.accessTokenExpiresAt
         current.tokenExpired = false
         current.authorizationInvalidConfirmed = false
@@ -551,8 +551,8 @@ final class TokenStore: ObservableObject {
             active.accessToken = credentials.accessToken
             active.refreshToken = credentials.refreshToken
             active.idToken = credentials.idToken
-            active.expiresAt = AccountBuilder.subscriptionActiveUntil(idToken: credentials.idToken) ?? active.expiresAt
-            active.accessTokenExpiresAt = tokenDateClaim("exp", in: credentials.accessToken)
+            active.expiresAt = TokenClaims(credentials.idToken).subscriptionActiveUntil ?? active.expiresAt
+            active.accessTokenExpiresAt = TokenClaims(credentials.accessToken).date(for: "exp", acceptingNumericStrings: true)
             active.tokenExpired = false
             active.authorizationInvalidConfirmed = false
         }
@@ -699,14 +699,13 @@ final class TokenStore: ObservableObject {
               !accessToken.isEmpty,
               !refreshToken.isEmpty,
               !idToken.isEmpty else { return nil }
-        let accessClaims = AccountBuilder.decodeJWT(accessToken)
-        let authClaims = accessClaims["https://api.openai.com/auth"] as? [String: Any] ?? [:]
-        let idClaims = AccountBuilder.decodeJWT(idToken)
-        let profile = accessClaims["https://api.openai.com/profile"] as? [String: Any] ?? [:]
+        let accessClaims = TokenClaims(accessToken)
+        let authClaims = accessClaims.auth
+        let idClaims = TokenClaims(idToken)
         return ActiveAuthCredentials(
             accountId: accountId,
             accountUserId: authClaims["chatgpt_account_user_id"] as? String ?? "",
-            email: (idClaims["email"] as? String) ?? (profile["email"] as? String) ?? "",
+            email: idClaims.email ?? accessClaims.profileEmail ?? "",
             accessToken: accessToken,
             refreshToken: refreshToken,
             idToken: idToken
@@ -775,28 +774,11 @@ final class TokenStore: ObservableObject {
         _ credentials: ActiveAuthCredentials,
         than current: TokenAccount
     ) -> Bool {
-        guard let incomingIssuedAt = tokenDateClaim("iat", in: credentials.accessToken)
-                ?? tokenDateClaim("nbf", in: credentials.accessToken),
-              let currentIssuedAt = tokenDateClaim("iat", in: current.accessToken)
-                ?? tokenDateClaim("nbf", in: current.accessToken) else {
+        guard let incomingIssuedAt = TokenClaims(credentials.accessToken).issuedAt,
+              let currentIssuedAt = TokenClaims(current.accessToken).issuedAt else {
             return false
         }
         return incomingIssuedAt < currentIssuedAt.addingTimeInterval(-1)
-    }
-
-    private func tokenDateClaim(_ name: String, in token: String) -> Date? {
-        let value = AccountBuilder.decodeJWT(token)[name]
-        let seconds: Double?
-        if let double = value as? Double {
-            seconds = double
-        } else if let number = value as? NSNumber {
-            seconds = number.doubleValue
-        } else if let string = value as? String {
-            seconds = Double(string)
-        } else {
-            seconds = nil
-        }
-        return seconds.map(Date.init(timeIntervalSince1970:))
     }
 
     private func resetRevisions() {

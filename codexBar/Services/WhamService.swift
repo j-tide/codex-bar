@@ -254,7 +254,7 @@ final class WhamService {
 
     private func shouldPersistUnauthorized(_ snapshot: CredentialSnapshot) -> Bool {
         let currentTime = now()
-        if let expiresAt = tokenDateClaim("exp", in: snapshot.accessToken),
+        if let expiresAt = TokenClaims(snapshot.accessToken).date(for: "exp", acceptingNumericStrings: true),
            expiresAt <= currentTime {
             clearUnauthorizedConfirmations(for: snapshot.key)
             return true
@@ -276,24 +276,8 @@ final class WhamService {
     }
 
     private func isFreshCredential(_ snapshot: CredentialSnapshot, at date: Date? = nil) -> Bool {
-        guard let issuedAt = tokenDateClaim("iat", in: snapshot.accessToken)
-            ?? tokenDateClaim("nbf", in: snapshot.accessToken) else { return false }
+        guard let issuedAt = TokenClaims(snapshot.accessToken).issuedAt else { return false }
         return (date ?? now()).timeIntervalSince(issuedAt) < freshCredentialGrace
-    }
-
-    private func tokenDateClaim(_ name: String, in token: String) -> Date? {
-        let value = AccountBuilder.decodeJWT(token)[name]
-        let seconds: Double?
-        if let double = value as? Double {
-            seconds = double
-        } else if let number = value as? NSNumber {
-            seconds = number.doubleValue
-        } else if let string = value as? String {
-            seconds = Double(string)
-        } else {
-            seconds = nil
-        }
-        return seconds.map { Date(timeIntervalSince1970: $0) }
     }
 
     /// A single usage 401 is not enough to persist a reauthorization state. Fresh OAuth
