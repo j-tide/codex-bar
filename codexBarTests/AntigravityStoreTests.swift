@@ -39,6 +39,29 @@ actor TestAntigravityDesktop: AntigravityAccountSurface {
 
 @MainActor
 struct AntigravityStoreTests {
+    @Test func cliQuotaDoesNotEstablishOrReplaceTheCurrentDesktopAccount() async throws {
+        let cli = try #require(AntigravityLoginIdentity("cli@example.test"))
+        let desktopIdentity = try #require(AntigravityLoginIdentity("desktop@example.test"))
+        let desktop = TestAntigravityDesktop(.unavailable)
+        let source = AntigravityQuotaReader(execute: {
+            Data(#"{"email":"cli@example.test","quota":{"gemini-5h":{"remaining_fraction":0.7}}}"#.utf8)
+        })
+        let store = AntigravityStore(library: .init(file: nil), desktop: desktop, quotaSource: source, oauthConfig: { nil })
+
+        await store.refresh(force: true, discoverIfEmpty: true)
+        #expect(store.currentAccount == nil)
+        #expect(store.verifiedAt == nil)
+        #expect(store.accounts.first { $0.identity == cli }?.quota?.hasReadings == true)
+
+        await desktop.show(.signedIn(desktopIdentity))
+        await store.checkDesktop(interactive: false)
+        await desktop.show(.unavailable)
+        await store.refresh(force: true)
+        #expect(store.currentAccount?.identity == desktopIdentity)
+        #expect(store.currentAccount?.quota == nil)
+        #expect(store.quotaProblem == AntigravityQuotaReadError.mismatchedAccount.localizedDescription)
+    }
+
     @Test func registeringCurrentAccountAndWaitingForTheRequestedIdentity() async throws {
         let alpha = try #require(AntigravityLoginIdentity("alpha@example.test"))
         let beta = try #require(AntigravityLoginIdentity("beta@example.test"))

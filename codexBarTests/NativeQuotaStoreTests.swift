@@ -74,7 +74,8 @@ struct NativeQuotaStoreTests {
         let store = AntigravityStore(library: .init(file: nil), desktop: desktop, quotaSource: source)
 
         await store.refresh(force: true, desktopMode: .onCLIFailure)
-        #expect(store.currentAccount?.identity == id)
+        #expect(store.currentAccount == nil)
+        #expect(store.accounts.first { $0.identity == id }?.quota?.groups?.first?.buckets.first?.remaining == 80)
         await source.removeCLI()
         await store.refresh(force: true)
         #expect(store.currentAccount == nil && store.accounts.count == 1)
@@ -95,11 +96,10 @@ struct NativeQuotaStoreTests {
         #expect(await source.desktopReads == [false])
     }
 
-    @Test func onlyTheSignedInAntigravityAccountIsPinnedEvenWithoutWindowAccess() async throws {
+    @Test func theDesktopConfirmedAccountStaysPinnedWhenWindowAccessIsLost() async throws {
         let first = try #require(AntigravityLoginIdentity("first@example.test"))
         let second = try #require(AntigravityLoginIdentity("second@example.test"))
-        let desktop = TestAntigravityDesktop(.unavailable)
-        await desktop.setObservationError(.accessibility)
+        let desktop = TestAntigravityDesktop(.signedIn(second))
         let native = try NativeQuotaFixture(email: second.email)
         let library = AntigravityAccountLibrary(file: nil)
         try library.remember(first, at: .now)
@@ -109,13 +109,21 @@ struct NativeQuotaStoreTests {
         await store.refresh(force: true)
         #expect(store.orderedAccounts.map(\.identity) == [second, first] && store.currentAccount?.identity == second)
         #expect(store.currentAccount?.quota?.groups?.first?.buckets.first?.remaining == 80)
+
+        await desktop.setObservationError(.accessibility)
         try await native.switchTo(first.email)
+        await store.refresh(force: true)
+        #expect(store.orderedAccounts.first?.identity == second && store.currentAccount?.identity == second)
+        #expect(store.accounts.first { $0.identity == first }?.quota == nil)
+
+        await desktop.setObservationError(nil)
+        await desktop.show(.signedIn(first))
         await store.refresh(force: true)
         #expect(store.orderedAccounts.first?.identity == first && store.currentAccount?.identity == first)
         #expect(store.currentAccount?.quota?.groups?.first?.buckets.first?.remaining == 64)
         await native.fail()
         await store.refresh(force: true)
-        #expect(store.currentAccount == nil && store.accounts.allSatisfy { $0.quota != nil })
+        #expect(store.currentAccount?.identity == first && store.accounts.allSatisfy { $0.quota != nil })
     }
 
     @Test func desktopSignOutAndAccountConflictCannotPromoteAnotherAccount() async throws {
@@ -132,11 +140,13 @@ struct NativeQuotaStoreTests {
         #expect(store.accounts.count == 1 && store.quotaProblem != nil)
     }
 
-    @Test func aFreshInstallCanDiscoverTheOfficialSessionBeforeAnyAccountsAreImported() async throws {
+    @Test func aFreshInstallCanDiscoverACLIAccountBeforeAnyAccountsAreImported() async throws {
         let native = try NativeQuotaFixture(email: "native@example.test")
         let store = AntigravityStore(library: .init(file: nil), desktop: TestAntigravityDesktop(.unavailable), quotaSource: native)
         await store.refresh(force: true, discoverIfEmpty: true)
-        #expect(store.accounts.count == 1 && store.currentAccount?.email == "native@example.test")
+        #expect(store.accounts.map(\.email) == ["native@example.test"])
+        #expect(store.accounts.first?.quota?.hasReadings == true)
+        #expect(store.currentAccount == nil)
     }
 
     @Test func aRowRefreshCannotAssignAnotherDesktopAccountsQuota() async throws {

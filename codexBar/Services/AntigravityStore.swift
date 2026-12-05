@@ -291,13 +291,13 @@ final class AntigravityStore: ObservableObject {
         }
     }
 
-    private func accept(_ identity: AntigravityLoginIdentity, fromDesktop: Bool = true) throws {
+    private func accept(_ identity: AntigravityLoginIdentity) throws {
         try library.remember(identity, at: now())
         if accounts != library.entries { accounts = library.entries }
         if verified != identity { quotaProblem = nil }
         verified = identity
         verifiedAt = now()
-        desktopVerification = fromDesktop ? .confirmed : .unobserved
+        desktopVerification = .confirmed
         desktopProblem = nil
         login = .idle
         startingIdentity = nil
@@ -546,7 +546,7 @@ final class AntigravityStore: ObservableObject {
                 guard let identity = AntigravityLoginIdentity(snapshot.email),
                       confirmedIdentity == nil || confirmedIdentity == identity else { throw AntigravityQuotaReadError.mismatchedAccount }
                 if confirmedIdentity == nil, desktopVerification != .pendingSwitch {
-                    try accept(identity, fromDesktop: false)
+                    try library.remember(identity, at: now())
                 }
                 if let expectedAccount, expectedAccount != identity {
                     quotaProblem = AntigravityQuotaReadError.mismatchedAccount.localizedDescription
