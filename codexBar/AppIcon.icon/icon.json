@@ -3,8 +3,8 @@
     {
       "value": {
         "linear-gradient": [
-          "extended-srgb:0.51,0.85,0.98,1",
-          "extended-srgb:0.29,0.42,0.82,1"
+          "extended-srgb:0.93,0.95,0.985,1",
+          "extended-srgb:0.81,0.85,0.92,1"
         ]
       }
     },
@@ -12,42 +12,234 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "extended-srgb:0.15,0.33,0.52,1",
-          "extended-srgb:0.06,0.08,0.27,1"
+          "extended-srgb:0.11,0.16,0.25,1",
+          "extended-srgb:0.03,0.05,0.10,1"
         ]
       }
     }
   ],
   "groups": [
     {
-      "name": "Gauge",
+      "name": "Indicator",
       "layers": [
         {
           "glass": true,
-          "image-name": "Dial.svg",
-          "name": "Arc and needle"
+          "image-name-specializations": [
+            {
+              "value": "PivotCapLight.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "PivotCapDark.svg"
+            }
+          ],
+          "name": "Pivot Jewel"
+        },
+        {
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "NeedleLight.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "NeedleDark.svg"
+            }
+          ],
+          "name": "Tapered Needle"
         }
       ],
       "lighting": "individual",
-      "shadow": { "kind": "neutral", "opacity": 0.34 },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.28
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.44
+          }
+        }
+      ],
       "specular": true,
-      "translucency": { "enabled": true, "value": 0.32 }
+      "translucency": {
+        "enabled": true,
+        "value": 0.16
+      }
     },
     {
-      "name": "Lens",
-      "blur-material": 0.24,
+      "name": "Active Arc",
       "layers": [
         {
           "glass": true,
-          "image-name": "Lens.svg",
-          "name": "Clear lens"
+          "image-name-specializations": [
+            {
+              "value": "ActiveArcLight.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "ActiveArcDark.svg"
+            }
+          ],
+          "name": "Quota Arc"
         }
       ],
       "lighting": "individual",
-      "shadow": { "kind": "neutral", "opacity": 0.22 },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.44
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.48
+          }
+        }
+      ],
       "specular": true,
-      "translucency": { "enabled": true, "value": 0.72 }
+      "translucency": {
+        "enabled": true,
+        "value": 0.26
+      }
+    },
+    {
+      "name": "Bezel",
+      "blur-material": 0.42,
+      "layers": [
+        {
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "BezelRingLight.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "BezelRingDark.svg"
+            }
+          ],
+          "name": "Glass Bezel"
+        }
+      ],
+      "lighting": "individual",
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.16
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.3
+          }
+        }
+      ],
+      "specular": true,
+      "translucency-specializations": [
+        {
+          "value": {
+            "enabled": true,
+            "value": 0.76
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "enabled": true,
+            "value": 0.66
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dial Chamber",
+      "blur-material": 0.3,
+      "layers": [
+        {
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "TicksLight.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "TicksDark.svg"
+            }
+          ],
+          "name": "Scale Ticks"
+        },
+        {
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "DialTrackLight.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "DialTrackDark.svg"
+            }
+          ],
+          "name": "Recessed Track"
+        },
+        {
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "ChamberLight.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "ChamberDark.svg"
+            }
+          ],
+          "name": "Dial Chamber"
+        }
+      ],
+      "lighting": "individual",
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.16
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.34
+          }
+        }
+      ],
+      "specular": true,
+      "translucency-specializations": [
+        {
+          "value": {
+            "enabled": true,
+            "value": 0.58
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "enabled": true,
+            "value": 0.42
+          }
+        }
+      ]
     }
   ],
-  "supported-platforms": { "squares": "shared" }
+  "supported-platforms": {
+    "squares": "shared"
+  }
 }

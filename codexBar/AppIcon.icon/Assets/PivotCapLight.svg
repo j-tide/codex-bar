@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="pivotLightGrad" x1="496" y1="492" x2="528" y2="532" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2F8FF"/>
+      <stop offset="100%" stop-color="#BFD7F2"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="512" r="20" fill="url(#pivotLightGrad)"/>
+</svg>

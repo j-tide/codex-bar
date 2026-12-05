@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="arcDarkGrad" gradientUnits="userSpaceOnUse" x1="332.39" y1="691.61" x2="731.97" y2="385.00">
+      <stop offset="0%" stop-color="#4BF4C4"/>
+      <stop offset="100%" stop-color="#33C4FF"/>
+    </linearGradient>
+  </defs>
+  <path d="M 314.01 709.99 A 280.00 280.00 0 1 1 754.49 372.00 A 26.00 26.00 0 0 1 709.45 398.00 A 228.00 228.00 0 1 0 350.78 673.22 A 26.00 26.00 0 0 1 314.01 709.99 Z" fill="url(#arcDarkGrad)"/>
+</svg>

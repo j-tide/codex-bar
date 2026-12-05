@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="needleLightGrad" x1="470" y1="530" x2="690" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#18253A"/>
+      <stop offset="100%" stop-color="#324766"/>
+    </linearGradient>
+  </defs>
+  <path d="M 537.87 473.97 L 684.21 401.05 A 10.00 10.00 0 0 1 694.19 418.34 L 557.87 508.61 A 46.00 46.00 0 1 1 537.87 473.97 Z" fill="url(#needleLightGrad)"/>
+</svg>

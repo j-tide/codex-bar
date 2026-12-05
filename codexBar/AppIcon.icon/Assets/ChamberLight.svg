@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="chamberLightGrad" x1="250" y1="220" x2="774" y2="804" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E8EFF8"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="512" r="368" fill="url(#chamberLightGrad)"/>
+</svg>
