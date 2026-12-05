@@ -27,7 +27,11 @@ nonisolated struct AntigravityScreen: Sendable {
     func index(_ names: [String]) -> Int? { items.firstIndex { $0.matches(names) } }
     var isSettings: Bool {
         guard index(AntigravityAccountLabels.general) != nil || index(AntigravityAccountLabels.models) != nil else { return false }
-        return button(AntigravityAccountLabels.account) != nil || items.contains { item in
+        return button(AntigravityAccountLabels.account) != nil || settingsOverlayOpen
+    }
+
+    private var settingsOverlayOpen: Bool {
+        items.contains { item in
             guard item.role == "AXWebArea", let url = item.url, let host = url.host,
                   ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) else { return false }
             return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
@@ -36,14 +40,26 @@ nonisolated struct AntigravityScreen: Sendable {
     }
 
     var accountSettingsButton: Int? {
-        if let namedButton = button(AntigravityAccountLabels.account) { return namedButton }
+        button(AntigravityAccountLabels.account) ?? settingsProfile?.button
+    }
+
+    var observedSession: AntigravitySessionEvidence {
+        let accountPage = evidence
+        if accountPage == .unavailable, settingsOverlayOpen, let profile = settingsProfile {
+            return .signedIn(profile.identity)
+        }
+        return accountPage
+    }
+
+    private var settingsProfile: (button: Int, identity: AntigravityLoginIdentity)? {
         guard isSettings else { return nil }
-        let profiles = items.indices.filter { index in
+        let profiles = items.indices.compactMap { index -> (Int, AntigravityLoginIdentity)? in
             let item = items[index]
-            guard item.actionable, item.role == "AXButton" else { return false }
-            return items.dropFirst(index + 1).prefix(while: { $0.depth > item.depth }).contains { child in
-                child.role == "AXStaticText" && child.labels.contains { AntigravityLoginIdentity($0) != nil }
-            }
+            guard item.actionable, item.role == "AXButton" else { return nil }
+            let children = items.dropFirst(index + 1).prefix { $0.depth > item.depth }
+            let emails = Set(children.filter { $0.role == "AXStaticText" }.flatMap(\.labels).compactMap(AntigravityLoginIdentity.init))
+            guard emails.count == 1, let email = emails.first else { return nil }
+            return (index, email)
         }
         return profiles.count == 1 ? profiles.first : nil
     }
@@ -63,10 +79,12 @@ nonisolated struct AntigravityScreen: Sendable {
         guard isAccountPage else {
             return button(AntigravityAccountLabels.login) != nil ? .signedOut : .unavailable
         }
+        let hasSignOut = button(AntigravityAccountLabels.logout) != nil
+        let inAccountSettings = isSettings && hasSignOut
         var identities = Set<AntigravityLoginIdentity>()
         for item in items {
             for label in item.labels {
-                if let id = AntigravityAccountLabels.labeledEmail(label) { identities.insert(id) }
+                if let id = AntigravityAccountLabels.labeledEmail(label, inAccountSettings: inAccountSettings) { identities.insert(id) }
             }
         }
         if identities.isEmpty, index(AntigravityAccountLabels.logout) != nil, button(AntigravityAccountLabels.add) == nil {
@@ -105,8 +123,8 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
 
     func observe(interactive: Bool) async throws -> AntigravitySessionEvidence {
         guard let application = try await desktop(open: interactive) else { return .unavailable }
-        let frame = try await accountFrame(application, navigate: interactive)
-        return frame.view.evidence
+        let frame = try await accountFrame(application, navigate: interactive, allowSettingsProfile: true)
+        return frame.view.observedSession
     }
 
     func runningConversations(for account: AntigravityLoginIdentity) async throws -> [AntigravityConversationActivity]? {
@@ -254,18 +272,29 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         return text
     }
 
-    private func accountFrame(_ application: NSRunningApplication, navigate: Bool) async throws -> Frame {
-        var frame = try read(application)
-        if frame.view.evidence != .unavailable || !navigate { return frame }
-        if !frame.view.isSettings {
-            if let settings = frame.view.button(AntigravityAccountLabels.settings) { try press(frame.elements[settings]) }
-            else { try openSettings(application) }
-            frame = try await wait(application) { $0.isSettings || $0.evidence != .unavailable }
+    private func accountFrame(_ application: NSRunningApplication, navigate: Bool, allowSettingsProfile: Bool = false) async throws -> Frame {
+        func needsNavigation(_ screen: AntigravityScreen) -> Bool {
+            (allowSettingsProfile ? screen.observedSession : screen.evidence) == .unavailable
         }
-        if frame.view.evidence == .unavailable, frame.view.isSettings,
+        var frame = try read(application)
+        if navigate, needsNavigation(frame.view), !frame.view.isSettings, frame.view.items.count <= 2 {
+            frame = try await wait(application) { $0.items.count > 2 || $0.isSettings || !needsNavigation($0) }
+        }
+        if !needsNavigation(frame.view) || !navigate { return frame }
+        if !frame.view.isSettings {
+            if let settings = frame.view.button(AntigravityAccountLabels.settings) {
+                try press(frame.elements[settings])
+                frame = try await wait(application) { $0.isSettings || !needsNavigation($0) }
+            }
+            if !frame.view.isSettings, needsNavigation(frame.view) {
+                try openSettings(application)
+                frame = try await wait(application) { $0.isSettings || !needsNavigation($0) }
+            }
+        }
+        if needsNavigation(frame.view), frame.view.isSettings,
            let tab = frame.view.accountSettingsButton {
             try press(frame.elements[tab])
-            frame = try await wait(application) { $0.evidence != .unavailable }
+            frame = try await wait(application) { !needsNavigation($0) }
         }
         return frame
     }
@@ -273,9 +302,27 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
     private func desktop(open: Bool) async throws -> NSRunningApplication? {
         guard AXIsProcessTrusted() else { throw NativeAntigravityError.accessibility }
         let target = identifier
-        let app = await MainActor.run { NSRunningApplication.runningApplications(withBundleIdentifier: target).first }
+        let app = await MainActor.run {
+            NSRunningApplication.runningApplications(withBundleIdentifier: target).first { !$0.isTerminated }
+        }
         if let app {
-            if open { _ = await MainActor.run { app.activate(options: []) } }
+            if open {
+                let (wasActive, appURL) = await MainActor.run { () -> (Bool, URL?) in
+                    if app.isHidden { app.unhide() }
+                    _ = app.activate(options: [.activateAllWindows])
+                    return (app.isActive, app.bundleURL)
+                }
+                if !wasActive, let appURL {
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.activates = true
+                    _ = try? await NSWorkspace.shared.openApplication(at: appURL, configuration: config)
+                }
+                for _ in 0..<10 {
+                    let active = await MainActor.run { app.isActive }
+                    if active { break }
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+            }
             return app
         }
         guard open else { return nil }
@@ -303,6 +350,7 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
 
     private func openSettings(_ app: NSRunningApplication) throws {
         try Task.checkCancellation()
+        if pressSettingsMenuItem(in: app) { return }
         guard !app.isTerminated, let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: 43, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: 43, keyDown: false) else { throw NativeAntigravityError.accountView }
@@ -312,10 +360,56 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         up.postToPid(app.processIdentifier)
     }
 
-    private func read(_ app: NSRunningApplication, activityOnly: Bool = false) throws -> Frame {
-        guard !app.isTerminated else { throw NativeAntigravityError.missingDesktop }
+    private func pressSettingsMenuItem(in app: NSRunningApplication) -> Bool {
+        guard !app.isTerminated else { return false }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.35)
+        var menuBarObj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(root, kAXMenuBarAttribute as CFString, &menuBarObj) == .success,
+              let menuBarObj, CFGetTypeID(menuBarObj) == AXUIElementGetTypeID() else { return false }
+        let menuBar = unsafeBitCast(menuBarObj, to: AXUIElement.self)
+        var topItemsObj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &topItemsObj) == .success,
+              let topItems = topItemsObj as? [AXUIElement] else { return false }
+
+        func children(of element: AXUIElement) -> [AXUIElement] {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success else { return [] }
+            return value as? [AXUIElement] ?? []
+        }
+
+        for barItem in topItems {
+            for menu in children(of: barItem) {
+                for item in children(of: menu) {
+                    var titleObj: CFTypeRef?
+                    guard AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleObj) == .success,
+                          let title = titleObj as? String,
+                          AntigravityAccountLabels.matches(title, AntigravityAccountLabels.settings) else { continue }
+                    var enabledObj: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(item, kAXEnabledAttribute as CFString, &enabledObj) == .success,
+                       (enabledObj as? NSNumber)?.boolValue == false {
+                        continue
+                    }
+                    if AXUIElementPerformAction(item, kAXPressAction as CFString) == .success {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private func accessibilityRoot(for app: NSRunningApplication) -> AXUIElement {
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.35)
+        AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        return root
+    }
+
+    private func read(_ app: NSRunningApplication, activityOnly: Bool = false) throws -> Frame {
+        guard !app.isTerminated else { throw NativeAntigravityError.missingDesktop }
+        let root = accessibilityRoot(for: app)
         func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
             var object: CFTypeRef?
             return AXUIElementCopyAttributeValue(element, attribute as CFString, &object) == .success ? object : nil

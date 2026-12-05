@@ -46,10 +46,14 @@ struct NativeAntigravityIdentityTests {
         #expect(settings.isSettings && settings.accountSettingsButton == 3)
         #expect(settings.button(AntigravityAccountLabels.models) == 2)
         #expect(settings.evidence == .unavailable)
+        #expect(settings.observedSession == .signedIn(identity))
         #expect(AntigravityScreen(items: Array(items.dropFirst())).accountSettingsButton == nil)
+        #expect(AntigravityScreen(items: Array(items.dropFirst())).observedSession == .unavailable)
 
         let profile = AntigravityScreen(items: items + [node("账户"), node("电子邮箱 desktop@example.test"), node("退出登录", action: true)])
         #expect(profile.evidence == .signedIn(identity))
+        let emailLabel = AntigravityScreen(items: items + [node("Account"), node("Email desktop@example.test"), node("Sign Out", action: true)])
+        #expect(emailLabel.evidence == .signedIn(identity))
     }
 
     @MainActor @Test func importsToolsExportsWithoutReplacingExistingAccountsOrWritingTokens() async throws {

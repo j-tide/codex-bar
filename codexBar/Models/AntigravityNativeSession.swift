@@ -71,9 +71,10 @@ nonisolated enum AntigravityAccountLabels {
         return names.contains { normalized($0) == value }
     }
 
-    static func labeledEmail(_ text: String) -> AntigravityLoginIdentity? {
+    static func labeledEmail(_ text: String, inAccountSettings: Bool = false) -> AntigravityLoginIdentity? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for label in identity {
+        let labels = inAccountSettings ? identity + ["Email"] : identity
+        for label in labels {
             guard trimmed.lowercased().hasPrefix(label.lowercased()) else { continue }
             let suffix = trimmed.dropFirst(label.count)
             guard let first = suffix.first, first.isWhitespace || first == ":" || first == "：" else { continue }
