@@ -119,9 +119,33 @@ struct AntigravityQuotaTests {
         let sameDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 14, minute: 42)))
         let crossDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 6, minute: 20)))
 
-        #expect(AntigravityQuota.formatResetDate(sameDay, relativeTo: now, zh: true, calendar: calendar) == "14:42 重置")
-        #expect(AntigravityQuota.formatResetDate(sameDay, relativeTo: now, zh: false, calendar: calendar) == "Resets 14:42")
-        #expect(AntigravityQuota.formatResetDate(crossDay, relativeTo: now, zh: true, calendar: calendar) == "12/08 06:20 重置")
-        #expect(AntigravityQuota.formatResetDate(crossDay, relativeTo: now, zh: false, calendar: calendar) == "Resets 12/08 06:20")
+        #expect(QuotaResetPresentation(resetAt: sameDay, now: now, zh: true, calendar: calendar).description == "14:42 重置")
+        #expect(QuotaResetPresentation(resetAt: sameDay, now: now, zh: false, calendar: calendar).description == "Resets 14:42")
+        #expect(QuotaResetPresentation(resetAt: crossDay, now: now, zh: true, calendar: calendar).description == "12/08 06:20 重置")
+        #expect(QuotaResetPresentation(resetAt: crossDay, now: now, zh: false, calendar: calendar).description == "Resets 12/08 06:20")
+
+        let passed = QuotaResetPresentation(resetAt: sameDay, now: sameDay.addingTimeInterval(60), zh: true, calendar: calendar)
+        #expect(passed.countdown == nil)
+        #expect(passed.description == "上次报告的配额重置时间 14:42 已过")
+        let missing = QuotaResetPresentation(resetAt: nil, now: now, zh: false, calendar: calendar)
+        #expect(missing.countdown == nil)
+        #expect(missing.description == "No reset time reported")
+    }
+
+    @Test func groupedAndLegacyModelsShareResetTimestampParsing() throws {
+        let raw = "2026-12-05T06:00:00.250Z"
+        let bucket = AntigravityQuota.Bucket(id: "gemini-5h", window: "5h", remainingFraction: 0.4, resetTime: raw)
+        let model = AntigravityQuota.Model(name: "Gemini", percentage: 40, resetTime: raw)
+        let reset = try #require(bucket.resetDate)
+        #expect(model.resetDate == reset)
+        #expect(abs(reset.timeIntervalSince1970.rounded(.down) + 0.25 - reset.timeIntervalSince1970) < 0.001)
+        #expect(AntigravityQuota.Model(name: "Gemini", percentage: 100, resetTime: "1970-01-01T00:00:00Z").resetDate == nil)
+    }
+
+    @Test(arguments: [(-60.0, nil), (0.0, nil), (25.0, "<1m"), (2_100.0, "35m"),
+                      (15_120.0, "4h 12m"), (237_600.0, "2d 18h")])
+    func resetCountdownUsesTwoCompactUnitsAndStopsAtReset(seconds: TimeInterval, expected: String?) {
+        let now = Date(timeIntervalSince1970: 1_796_176_800)
+        #expect(QuotaResetPresentation(resetAt: now.addingTimeInterval(seconds), now: now, zh: true).countdown == expected)
     }
 }

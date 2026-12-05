@@ -152,23 +152,4 @@ nonisolated struct AntigravityQuota: Codable, Equatable, Sendable {
         guard let date, date.timeIntervalSince1970 > 946_684_800 else { return nil }
         return date
     }
-
-    static func formatResetDate(
-        _ date: Date,
-        relativeTo now: Date,
-        zh: Bool,
-        calendar: Calendar = .current
-    ) -> String {
-        let components = calendar.dateComponents([.month, .day, .hour, .minute], from: date)
-        let hour = components.hour ?? 0
-        let minute = components.minute ?? 0
-        let timeText = String(format: "%02d:%02d", hour, minute)
-        if calendar.isDate(date, inSameDayAs: now) {
-            return zh ? "\(timeText) 重置" : "Resets \(timeText)"
-        }
-        let month = components.month ?? 1
-        let day = components.day ?? 1
-        let dayText = String(format: "%02d/%02d", month, day)
-        return zh ? "\(dayText) \(timeText) 重置" : "Resets \(dayText) \(timeText)"
-    }
 }

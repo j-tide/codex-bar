@@ -6,6 +6,26 @@ import Testing
 
 @MainActor
 struct PlatformPanelLayoutTests {
+    @Test func countdownDoesNotIncreaseTheQuotaRowHeight() {
+        let now = Date()
+        func height(resetAt: Date?) -> CGFloat {
+            NSHostingView(rootView:
+                AccountQuotaBar(label: "7d", usedPercent: 32, resetAt: resetAt, now: now, reveal: 1)
+                    .environmentObject(QuotaDisplaySettings.shared)
+                    .frame(width: 140)
+            ).fittingSize.height
+        }
+        #expect(height(resetAt: now.addingTimeInterval(237_600)) == height(resetAt: nil))
+        #expect(height(resetAt: now.addingTimeInterval(-60)) == height(resetAt: nil))
+    }
+
+    @Test func accountQuotaColorsUseTheRemainingThresholds() {
+        #expect(CodexStatusPalette.accountQuotaColor(remainingPercent: 50) == CodexStatusPalette.ok)
+        #expect(CodexStatusPalette.accountQuotaColor(remainingPercent: 49) == CodexStatusPalette.warning)
+        #expect(CodexStatusPalette.accountQuotaColor(remainingPercent: 20) == CodexStatusPalette.warning)
+        #expect(CodexStatusPalette.accountQuotaColor(remainingPercent: 19) == CodexStatusPalette.danger)
+    }
+
     @Test func bothPlatformPagesStayWithinTheNativePanel() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -18,8 +38,12 @@ struct PlatformPanelLayoutTests {
         let library = AntigravityAccountLibrary(file: nil)
         try library.remember(first, at: Date())
         try library.remember(second, at: Date())
-        let quota = try JSONDecoder().decode(AntigravityQuota.self, from: Data(#"{"quota_groups":[{"display_name":"Gemini","buckets":[{"bucket_id":"gemini-5h","window":"5h","remaining_fraction":0.62},{"bucket_id":"gemini-weekly","window":"weekly","remaining_fraction":0.81}]}]}"#.utf8))
+        let quota = try AntigravityNativeQuota.statusLine(
+            Data(#"{"email":"studio@example.test","quota":{"gemini-5h":{"remaining_fraction":0.95,"reset_in_seconds":15150},"gemini-weekly":{"remaining_fraction":0.08,"reset_in_seconds":237630},"3p-5h":{"remaining_fraction":1,"reset_in_seconds":0},"3p-weekly":{"remaining_fraction":0.42,"reset_in_seconds":500430}}}"#.utf8),
+            sampled: .now
+        ).quota
         try library.setQuota(quota, for: first)
+        try library.setSubscriptionValidThrough(Date().addingTimeInterval(86400 * 30), for: first)
         let local = AntigravityStore(library: library, desktop: TestAntigravityDesktop(.signedIn(first)))
         await local.checkDesktop(interactive: false)
         let codex = TokenStore(poolURL: root.appendingPathComponent("pool.json"), authURL: root.appendingPathComponent("auth.json"), autoLoad: false)
@@ -56,6 +80,38 @@ struct PlatformPanelLayoutTests {
             }
         }
 
+        if let path = ProcessInfo.processInfo.environment["CODEX_BAR_QA_CAPTURES"] {
+            let now = Date()
+            func capture<Content: View>(_ content: Content, name: String) throws {
+                let preview = ImageRenderer(content: content
+                    .padding(10)
+                    .frame(width: PopupLayout.columnWidth - 28)
+                    .background(PopupLayout.background, in: RoundedRectangle(cornerRadius: 8))
+                    .environment(\.colorScheme, .light)
+                    .environment(\.popupLiveUpdates, false)
+                    .environmentObject(LanguageSettings.shared)
+                    .environmentObject(QuotaDisplaySettings.shared))
+                preview.scale = 2
+                let bitmap = NSBitmapImageRep(cgImage: try #require(preview.cgImage))
+                let image = try #require(bitmap.representation(using: .png, properties: [:]))
+                try image.write(to: URL(fileURLWithPath: path).appendingPathComponent(name + ".png"))
+            }
+            try capture(AccountQuotaDetails(sections: quota.displayRows.cardSections(pinnedGroup: "gemini") { _ in }, now: now, reveal: 1), name: "antigravity-quota")
+
+            let plus = TokenAccount(email: "plus@example.test", accountId: "plus", planType: "plus",
+                                    fiveHourUsedPercent: 58, fiveHourResetAt: now.addingTimeInterval(2_130),
+                                    weeklyUsedPercent: 12, weeklyResetAt: now.addingTimeInterval(237_630), isActive: true)
+            let pro = TokenAccount(email: "pro@example.test", accountId: "pro", planType: "pro",
+                                   weeklyUsedPercent: 89, weeklyResetAt: now.addingTimeInterval(-60))
+            try capture(VStack(spacing: 7) {
+                ForEach([plus, pro]) { account in
+                    AccountCard.codex(account: account, isActive: account.isActive, now: now,
+                                   isRefreshing: false, showsDetails: true,
+                                   onActivate: {}, onRefresh: {}, onReauth: {}, onDelete: {})
+                }
+            }, name: "codex-quota")
+        }
+
         defaults.set(UsagePlatform.antigravity.rawValue, forKey: "viewedUsagePlatform")
         let disconnected = AntigravityStore(library: .init(file: nil), desktop: TestAntigravityDesktop(.signedOut))
         let connectedSize = NSHostingView(rootView: content(antigravity: local)).fittingSize
@@ -66,6 +122,32 @@ struct PlatformPanelLayoutTests {
         let bothGroups = try AntigravityNativeQuota.statusLine(
             Data(#"{"email":"test@example.test","quota":{"gemini-5h":{"remaining_fraction":0.63},"gemini-weekly":{"remaining_fraction":0.75},"3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":0.19}}}"#.utf8),
             sampled: .now).quota
+        let switchingLibrary = AntigravityAccountLibrary(file: nil)
+        let third = try #require(AntigravityLoginIdentity("third@example.test"))
+        for identity in [first, second, third] {
+            try switchingLibrary.remember(identity, at: .now)
+        }
+        try switchingLibrary.setQuota(bothGroups, for: first)
+        var finishSwitch: CheckedContinuation<Void, Never>?
+        let switchingDesktop = TestAntigravityDesktop(.signedIn(first))
+        let switchingStore = AntigravityStore(library: switchingLibrary, desktop: switchingDesktop,
+                                             switchWithTools: { _ in await withCheckedContinuation { finishSwitch = $0 } })
+        await switchingStore.checkDesktop(interactive: false)
+        func switchingPanelHeight() -> CGFloat {
+            NSHostingView(rootView: content(antigravity: switchingStore).environment(\.popupAvailableHeight, 900)).fittingSize.height
+        }
+        let beforeSwitch = switchingPanelHeight()
+        let pendingSwitch = Task { await switchingStore.switchAccount(to: second) }
+        while finishSwitch == nil { await Task.yield() }
+        #expect(switchingStore.login == .switching(second))
+        #expect(switchingStore.currentAccount?.identity == first)
+        #expect(abs(switchingPanelHeight() - beforeSwitch) <= 1)
+        await switchingDesktop.show(.signedIn(second))
+        finishSwitch?.resume()
+        await pendingSwitch.value
+        #expect(switchingStore.currentAccount?.identity == second)
+        #expect(abs(switchingPanelHeight() - beforeSwitch) <= 1)
+
         let twoAccountPool = AntigravityAccountLibrary(file: nil)
         let twoA = try #require(AntigravityLoginIdentity("first@example.test"))
         let twoB = try #require(AntigravityLoginIdentity("second@example.test"))

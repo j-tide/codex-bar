@@ -85,9 +85,10 @@ struct PlatformPanelTests {
         for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) {
             var run = 0
             for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
+                // The quota row uses a translucent fill, composited over the white fixture.
                 if let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                   color.greenComponent > color.redComponent + 0.25,
-                   color.greenComponent > color.blueComponent + 0.10 {
+                   color.greenComponent > color.redComponent + 0.06,
+                   color.greenComponent > color.blueComponent + 0.025 {
                     run += 2
                     longest = max(longest, run)
                 } else {

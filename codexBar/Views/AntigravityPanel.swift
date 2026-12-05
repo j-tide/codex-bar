@@ -25,7 +25,6 @@ struct AntigravityPanel: View {
         }
     }
     @State private var authorizationCode = ""
-    @State private var pendingSwitchAccount: AntigravityAccount?
     @State private var importJSONText = ""
     @State private var importJSONError: String?
     @AppStorage("antigravity.pinnedGroup") private var pinnedGroup = "gemini"
@@ -38,7 +37,6 @@ struct AntigravityPanel: View {
         store.login.intent != nil
             || pendingAddConfirmation.wrappedValue
             || pendingJSONImport.wrappedValue
-            || pendingSwitchAccount != nil
             || store.problem != nil
     }
 
@@ -66,16 +64,10 @@ struct AntigravityPanel: View {
                             ScrollView(.vertical) {
                                 VStack(spacing: useCompactBackups ? 6 : 7) {
                                     if let current {
-                                        accountRow(current,
-                                                   status: current.quota?.availability ?? .unread,
-                                                   isCached: current.quota?.isCached(at: displayDate) ?? false,
-                                                   at: displayDate)
+                                        accountRow(current, at: displayDate)
                                     }
                                     ForEach(backups) { account in
-                                        accountRow(account,
-                                                   status: account.quota?.availability ?? .unread,
-                                                   isCached: account.quota?.isCached(at: displayDate) ?? false,
-                                                   at: displayDate)
+                                        accountRow(account, at: displayDate)
                                     }
                                 }
                             }
@@ -87,29 +79,20 @@ struct AntigravityPanel: View {
                         if let current {
                             if backups.isEmpty {
                                 ScrollView(.vertical) {
-                                    accountRow(current,
-                                               status: current.quota?.availability ?? .unread,
-                                               isCached: current.quota?.isCached(at: displayDate) ?? false,
-                                               at: displayDate)
+                                    accountRow(current, at: displayDate)
                                 }
                                 .scrollIndicators(.hidden)
                                 .scrollBounceBehavior(.basedOnSize)
                                 .frame(maxHeight: .infinity)
                             } else {
-                                accountRow(current,
-                                           status: current.quota?.availability ?? .unread,
-                                           isCached: current.quota?.isCached(at: displayDate) ?? false,
-                                           at: displayDate)
+                                accountRow(current, at: displayDate)
                             }
                         }
                         if !backups.isEmpty {
                             AccountPoolScrollView(accountCount: backups.count, showFooter: false) {
                                 VStack(spacing: useCompactBackups ? 6 : 7) {
                                     ForEach(backups) { account in
-                                        accountRow(account,
-                                                   status: account.quota?.availability ?? .unread,
-                                                   isCached: account.quota?.isCached(at: displayDate) ?? false,
-                                                   at: displayDate)
+                                        accountRow(account, at: displayDate)
                                     }
                                 }
                             }
@@ -144,7 +127,8 @@ struct AntigravityPanel: View {
             if stage != .idle {
                 pendingAddConfirmation.wrappedValue = false
                 pendingJSONImport.wrappedValue = false
-                pendingSwitchAccount = nil
+            }
+            if stage.intent != nil {
                 expandedID = nil
             }
             if case .waiting(_, let step) = stage,
@@ -155,17 +139,19 @@ struct AntigravityPanel: View {
             if case .activate(let target) = previous.intent, stage == .idle, store.currentAccount?.identity == target {
                 expandedID = nil
             }
+            if case .switching(let target) = previous, stage == .idle,
+               store.currentAccount?.identity == target, expandedID == target.email {
+                expandedID = nil
+            }
         }
         .onChange(of: pendingAddConfirmation.wrappedValue) { _, isPending in
             if isPending {
-                pendingSwitchAccount = nil
                 pendingJSONImport.wrappedValue = false
                 expandedID = nil
             }
         }
         .onChange(of: pendingJSONImport.wrappedValue) { _, isImporting in
             if isImporting {
-                pendingSwitchAccount = nil
                 pendingAddConfirmation.wrappedValue = false
                 expandedID = nil
                 importJSONError = nil
@@ -186,14 +172,14 @@ struct AntigravityPanel: View {
     private func resetTransientState() {
         authorizationCode = ""
         expandedID = nil
-        pendingSwitchAccount = nil
         pendingAddConfirmation.wrappedValue = false
         pendingJSONImport.wrappedValue = false
         importJSONText = ""
         importJSONError = nil
     }
 
-    private func accountRow(_ account: AntigravityAccount, status: AccountQuotaAvailability, isCached: Bool, at date: Date) -> some View {
+    private func accountRow(_ account: AntigravityAccount, at date: Date) -> AccountCard {
+        let status = account.quota?.availability ?? .unread
         let isCurrent = store.currentAccount?.identity == account.identity
         let isExpired = store.isTokenExpired(for: account.identity)
         let hasCreds = store.hasCredentials(for: account.identity)
@@ -214,77 +200,31 @@ struct AntigravityPanel: View {
         let compact = store.accounts.count >= 3
         let expanded = expandedID == account.id
         let canToggle = Self.canToggleDetails(isCurrent: isCurrent, compact: compact)
-        return AccountCard(title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
-                           inset: true, compact: compact, plan: plan,
-                           hasQuotaReadings: !isExpired && account.quota?.hasReadings == true,
-                           isExpanded: expanded,
-                           onToggleDetails: canToggle ? {
-                               let next = expanded ? nil : account.id
-                               withAnimation(reduceMotion ? nil : .snappy(duration: 0.24, extraBounce: 0)) {
-                                   expandedID = next
-                               }
-                           } : nil) {
-            EmptyView()
-        } actions: {
-            AccountCardActions(accountName: account.email, compact: compact, refreshing: isRowRefreshing,
-                               refresh: (!isExpired && canRefresh) ? {
-                                   Task { await store.refreshAccount(account.identity) }
-                               } : nil,
-                               refreshLabel: L.refreshUsage,
-                               reauthorize: needsReauth ? { onReauth(account) } : nil,
-                               activate: isCurrent ? nil : {
-                                   pendingAddConfirmation.wrappedValue = false
-                                   pendingJSONImport.wrappedValue = false
-                                   pendingSwitchAccount = account
-                               },
-                               removeFromList: true,
-                               delete: { store.forget(account.identity) })
-                .disabled(store.login != .idle)
-        } metadata: {
-            Group {
-                if status == .unread {
-                    Text(L.zh ? "待读取" : "Not yet read")
-                } else if let sample = account.quota?.observedAt {
-                    let timeText = Self.formatSampleTime(sample, relativeTo: date)
-                    let text = isCached
-                        ? "\(quotaDisplay.amountMode.shortLabel) · \(L.zh ? "缓存" : "Cached") \(timeText)"
-                        : "\(quotaDisplay.amountMode.shortLabel) · \(timeText)"
-                    Text(text)
-                        .monospacedDigit()
-                        .help(sample.formatted(date: .abbreviated, time: .standard))
-                } else {
-                    Text("\(quotaDisplay.amountMode.shortLabel) · \(L.zh ? "缓存" : "Cached")")
+        return AccountCard(
+            title: account.displayName, email: account.email, statusColor: color, isActive: isCurrent,
+            inset: true, compact: compact, plan: plan, hasQuotaReadings: !isExpired && account.quota?.hasReadings == true,
+            isExpanded: expanded, onToggleDetails: canToggle ? {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24, extraBounce: 0)) {
+                    expandedID = expanded ? nil : account.id
                 }
-            }
-            .font(.system(size: 9.5)).foregroundStyle(.secondary).fixedSize()
-        } details: { quotaReveal in
-            if isExpired {
-                HStack(spacing: PopupSpacing.compact) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10))
-                        .foregroundColor(.orange)
-                    Text(L.tokenExpiredHint)
-                        .font(.system(size: 10))
-                        .foregroundColor(.orange)
-                    Spacer()
-                }
-            } else {
-                quotaDetail(account, at: date, reveal: quotaReveal)
-            }
-        } collapsedSummary: {
-            compactQuotaSummary(account, status: status, isExpired: isExpired)
-        }
-        .help(account.email)
+            } : nil,
+            now: date, quotas: (account.quota?.displayRows ?? .empty).cardSections(pinnedGroup: pinnedGroup) { pinnedGroup = $0 },
+            validity: subscriptionValidity(account),
+            actions: .init(accountName: account.email, refreshing: isRowRefreshing,
+                           refresh: (!isExpired && canRefresh) ? { Task { await store.refreshAccount(account.identity) } } : nil,
+                           reauthorize: needsReauth ? { onReauth(account) } : nil,
+                           activate: isCurrent ? nil : {
+                               pendingAddConfirmation.wrappedValue = false
+                               pendingJSONImport.wrappedValue = false
+                               Task { await store.switchAccount(to: account.identity) }
+                           }, switching: store.login == .switching(account.identity), disabled: store.login != .idle,
+                           removeFromList: true, delete: { store.forget(account.identity) }),
+            issue: isExpired ? .expired : nil, summary: compactQuotaSummary(account, status: status, isExpired: isExpired)
+        )
     }
 
     static func canToggleDetails(isCurrent: Bool, compact: Bool) -> Bool {
         !isCurrent && compact
-    }
-
-    struct CompactGroupSummary: Equatable {
-        let label: String
-        let percentText: String
-        let usedPercent: Double?
     }
 
     static func compactGroupInitial(for group: AntigravityQuota.Group) -> String {
@@ -295,137 +235,66 @@ struct AntigravityPanel: View {
         }
     }
 
-    static func compactGroupSummary(for group: AntigravityQuota.Group, amountMode: QuotaAmountMode) -> CompactGroupSummary {
+    static func compactGroupSummary(for group: AntigravityQuota.Group, amountMode: QuotaAmountMode) -> AccountCard.SummaryReading {
         let label = compactGroupInitial(for: group)
         guard let minRemaining = group.buckets.compactMap(\.remaining).min() else {
-            return CompactGroupSummary(label: label, percentText: "—", usedPercent: nil)
+            return .init(label: label, percentText: "—", usedPercent: nil)
         }
         let usedPercent = 100 - minRemaining
         let displayed = Int(amountMode.displayPercent(forUsedPercent: usedPercent).rounded())
-        return CompactGroupSummary(label: label, percentText: "\(displayed)%", usedPercent: usedPercent)
+        return .init(label: label, percentText: "\(displayed)%", usedPercent: usedPercent)
     }
 
-    @ViewBuilder
-    private func compactQuotaSummary(_ account: AntigravityAccount, status: AccountQuotaAvailability, isExpired: Bool) -> some View {
-        if isExpired {
-            HStack(spacing: 3) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 9))
-                Text(L.zh ? "已过期" : "Expired")
-                    .font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(CodexStatusPalette.warning)
-        } else if status == .unread {
-            Text(L.zh ? "待读取" : "Unread")
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-        } else {
-            switch account.quota?.displayRows ?? .empty {
-            case .groups(let groups):
-                HStack(spacing: 6) {
-                    ForEach(Array(groups.prefix(2))) { group in
-                        let summary = Self.compactGroupSummary(for: group, amountMode: quotaDisplay.amountMode)
-                        HStack(spacing: 2) {
-                            Text(summary.label)
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                            Text(summary.percentText)
-                                .font(.system(size: 10, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(summary.usedPercent.map { CodexStatusPalette.color(forUsedPercent: $0) } ?? .secondary)
-                        }
-                    }
-                }
-            case .models(let models):
-                if let minRemaining = models.compactMap(\.remaining).min() {
-                    let used = 100 - minRemaining
-                    let displayed = Int(quotaDisplay.amountMode.displayPercent(forUsedPercent: used).rounded())
-                    Text("\(displayed)%")
-                        .font(.system(size: 10, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(CodexStatusPalette.color(forUsedPercent: used))
-                } else {
-                    Text("—").font(.system(size: 10)).foregroundStyle(.secondary)
-                }
-            case .empty:
-                Text("—").font(.system(size: 10)).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private static func formatSampleTime(_ sample: Date, relativeTo date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.month, .day, .hour, .minute], from: sample)
-        let timeText = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
-        if calendar.isDate(sample, inSameDayAs: date) {
-            return timeText
-        }
-        return String(format: "%02d/%02d %@", parts.month ?? 1, parts.day ?? 1, timeText)
-    }
-
-    @ViewBuilder private func quotaDetail(_ account: AntigravityAccount, at date: Date, reveal: CGFloat) -> some View {
+    private func compactQuotaSummary(_ account: AntigravityAccount, status: AccountQuotaAvailability, isExpired: Bool) -> AccountCard.Summary {
+        if isExpired { return .expired }
+        if status == .unread { return .unread }
         switch account.quota?.displayRows ?? .empty {
         case .groups(let groups):
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(groups) { group in
-                    quotaGroup(group, at: date, reveal: reveal)
-                }
-            }
+            return .readings(groups.prefix(2).map { Self.compactGroupSummary(for: $0, amountMode: quotaDisplay.amountMode) })
         case .models(let models):
-            VStack(alignment: .leading, spacing: PopupSpacing.compact) {
-                ForEach(models) { model in
-                    quotaColumn(model.name, remaining: model.remaining, includeModePrefix: false, at: date, reveal: reveal)
-                }
-            }
+            let used = models.compactMap(\.remaining).min().map { 100 - $0 }
+            let percent = used.map { "\(Int(quotaDisplay.amountMode.displayPercent(forUsedPercent: $0).rounded()))%" }
+            return .readings([.init(label: "", percentText: percent ?? "—", usedPercent: used)])
         case .empty:
-            quotaColumn(nil, remaining: nil, at: date, reveal: reveal)
+            return .readings([.init(label: "", percentText: "—", usedPercent: nil)])
         }
     }
 
-    @ViewBuilder
-    private func quotaGroup(_ group: AntigravityQuota.Group, at date: Date, reveal: CGFloat) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Button { pinnedGroup = group.id } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: pinnedGroup == group.id ? "pin.fill" : "pin")
-                        .font(.system(size: 8.5))
-                        .foregroundStyle(pinnedGroup == group.id ? PopupLayout.accent : Color.secondary.opacity(0.45))
-                    Text(Self.compactGroupLabel(for: group))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
-                .frame(width: 66, alignment: .leading)
-            }
-            .buttonStyle(.borderless)
-            .focusable(false)
-            .help("\(group.displayName) · \(L.zh ? "点击在菜单栏关注此模型组" : "Pin this group in the menu bar")")
-
-            HStack(alignment: .top, spacing: PopupSpacing.regular) {
-                ForEach(group.displayBuckets) { bucket in
-                    quotaColumn(bucket.windowLabel, remaining: bucket.remaining, reset: bucket.resetDate,
-                                showReset: false,
-                                includeModePrefix: false, at: date, reveal: reveal)
-                }
-            }
-        }
+    private func subscriptionValidity(_ account: AntigravityAccount) -> AccountCard.Validity {
+        let calendar = Calendar(identifier: .gregorian)
+        let date = account.subscriptionValidThrough.flatMap { calendar.date(from: $0) }
+        let label = date.map { date in
+            let formatted = date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits))
+            return L.zh ? "有效期至 \(formatted)" : "Valid through \(formatted)"
+        } ?? (L.zh ? "有效期未设置" : "Validity not set")
+        return .init(text: label, help: L.zh ? "点击填写订阅有效期" : "Edit the subscription validity date",
+                     edit: { editSubscriptionValidity(for: account, date: date) })
     }
 
-    private static func compactGroupLabel(for group: AntigravityQuota.Group) -> String {
-        switch group.id {
-        case "gemini": return "Gemini"
-        case "3p": return "Claude"
-        default: return group.compactName
-        }
-    }
+    private func editSubscriptionValidity(for account: AntigravityAccount, date: Date?) {
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = .yearMonthDay
+        picker.dateValue = date ?? Date()
+        picker.sizeToFit()
 
-    private func quotaColumn(_ label: String?, remaining: Double?, reset: Date? = nil, showReset: Bool = true,
-                             includeModePrefix: Bool = true, at date: Date, reveal: CGFloat) -> some View {
-        let resetDescription = reset.map {
-            AntigravityQuota.formatResetDate($0, relativeTo: date, zh: L.zh)
-        } ?? ""
-        return AccountQuotaColumn(label: label, includeModePrefix: includeModePrefix,
-                                  usedPercent: remaining.map { 100 - $0 },
-                                  resetDescription: resetDescription, showReset: showReset && reset != nil, reveal: reveal)
+        let alert = NSAlert()
+        alert.messageText = L.zh ? "设置订阅有效期" : "Set subscription validity"
+        alert.informativeText = account.email
+        alert.accessoryView = picker
+        alert.addButton(withTitle: L.zh ? "保存" : "Save")
+        alert.addButton(withTitle: L.cancel)
+        if date != nil {
+            alert.addButton(withTitle: L.zh ? "清除日期" : "Clear date")
+        }
+
+        let result = PopupModalPresenter.run { alert.runModal() }
+        if result == .alertFirstButtonReturn {
+            picker.validateEditing()
+            store.setSubscriptionValidThrough(picker.dateValue, for: account.identity)
+        } else if result == .alertThirdButtonReturn {
+            store.setSubscriptionValidThrough(nil, for: account.identity)
+        }
     }
 
     @ViewBuilder private var inlineStatusCards: some View {
@@ -466,25 +335,6 @@ struct AntigravityPanel: View {
                     pendingAddConfirmation.wrappedValue = false
                     Task {
                         await store.begin(.add, onAccessibilityRequired: AntigravityAccessibilityPrompt.show(resuming:))
-                    }
-                }
-            )
-        } else if let target = pendingSwitchAccount {
-            AntigravityInlinePromptCard(
-                symbol: "arrow.left.arrow.right.circle",
-                tint: PopupLayout.accent,
-                title: L.zh ? "切换到 \(target.displayName)" : "Switch to \(target.displayName)",
-                detail: L.zh
-                    ? "目标账号 \(target.email)。单账号桌面端会先退出当前登录，再通过浏览器完成切换。"
-                    : "Switch to \(target.email). A single-account desktop signs out before browser sign-in.",
-                cancelTitle: L.cancel,
-                confirmTitle: L.zh ? "确认切换" : "Switch",
-                confirmTint: PopupLayout.accent,
-                onCancel: { pendingSwitchAccount = nil },
-                onConfirm: {
-                    pendingSwitchAccount = nil
-                    Task {
-                        await store.switchAccount(to: target.identity)
                     }
                 }
             )
@@ -936,6 +786,45 @@ private struct AntigravityJSONImportCard: View {
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(PopupLayout.accent.opacity(0.22), lineWidth: 0.75)
+        }
+    }
+}
+
+extension AntigravityQuota.DisplayRows {
+    func cardSections(pinnedGroup: String, onPin: @escaping (String) -> Void) -> [AccountQuotaSection] {
+        switch self {
+        case .groups(let groups):
+            return groups.map { group in
+                let symbol = switch group.id {
+                case "gemini": "sparkle"
+                case "3p": "sparkles"
+                default: "square.stack.3d.up"
+                }
+                let pin = AccountQuotaSection.Pin(title: group.compactName, name: group.displayName,
+                                                  symbol: symbol, tint: group.id == "3p" ? PopupLayout.plan : PopupLayout.accent,
+                                                  isSelected: group.id == pinnedGroup, select: { onPin(group.id) })
+                return .init(id: group.id, pin: pin, readings: group.displayBuckets.map {
+                    .init(id: $0.id, label: $0.windowLabel, usedPercent: $0.remaining.map { 100 - $0 }, resetAt: $0.resetDate)
+                })
+            }
+        case .models(let models):
+            return [.init(id: "models", readings: models.map {
+                .init(id: $0.id, label: $0.name, usedPercent: $0.remaining.map { 100 - $0 }, resetAt: $0.resetDate)
+            })]
+        case .empty:
+            return [.window(nil, usedPercent: nil, resetAt: nil)]
+        }
+    }
+}
+
+extension AccountPlanBadge {
+    init(antigravity plan: AntigravityPlan) {
+        title = plan.title
+        switch plan {
+        case .ultra20x, .ultra: tone = .purple
+        case .ultra5x: tone = .indigo
+        case .pro, .plus: tone = .teal
+        case .free, .other: tone = .secondary
         }
     }
 }

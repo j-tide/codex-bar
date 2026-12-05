@@ -89,9 +89,8 @@ struct MenuBarView: View {
             let extraRows = accounts.prefix(2).reduce(0) { total, account in
                 total + max(0, (account.quota?.displayRows.count ?? 0) - 1)
             }
-            let currentExtraRows = min(1, max(0, (antigravity.currentAccount?.quota?.displayRows.count ?? 0) - 1))
             let baseHeight: CGFloat = if accounts.count >= 3 {
-                currentExtraRows > 0 ? 292 : 256
+                accounts.contains { ($0.quota?.displayRows.count ?? 0) > 1 } ? 292 : 256
             } else if accounts.count == 2 {
                 min(292, 236 + CGFloat(extraRows) * 28)
             } else {
@@ -603,8 +602,8 @@ struct MenuBarView: View {
         .background(Color.clear)
     }
 
-    private func accountRow(_ account: TokenAccount) -> some View {
-        AccountRowView(account: account, isActive: account.isActive, now: now,
+    private func accountRow(_ account: TokenAccount) -> AccountCard {
+        AccountCard.codex(account: account, isActive: account.isActive, now: now,
                        isRefreshing: refreshingAccounts.contains(account.id), showsDetails: store.accounts.count <= 2, compactPool: store.accounts.count >= 3) {
             activateAccount(account)
         } onRefresh: { Task { await refreshAccount(account) } }

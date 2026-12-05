@@ -343,7 +343,7 @@ enum L {
     static func hoursAgo(_ h: Int) -> String {
         zh ? "\(h) 小时前更新" : "Updated \(h) hr ago"
     }
-    // MARK: - AccountRowView
+    // MARK: - Account card
     static var reauth: String          { zh ? "重新授权"     : "Re-authorize" }
     static var switchBtn: String       { zh ? "切换"         : "Switch" }
     static func confirmDelete(_ name: String) -> String {
@@ -355,12 +355,6 @@ enum L {
     }
     static var tokenRefreshFailed: String { zh ? "Token 续期失败，请检查网络后重试" : "Token refresh failed. Check your connection and try again." }
     static var accountSuspended: String { zh ? "账号已停用" : "Account suspended" }
-
-    // MARK: - Reset countdown
-    static var resetSoon: String { zh ? "即将重置" : "Resetting soon" }
-    static func resetAtDate(_ dateTime: String) -> String {
-        zh ? "\(dateTime) 重置" : "Resets \(dateTime)"
-    }
 
     // MARK: - Token stats
     static var tokenRangeToday: String { zh ? "今日" : "Today" }
