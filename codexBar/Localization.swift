@@ -484,3 +484,36 @@ extension CodexRadarError: LocalizedError {
         }
     }
 }
+
+extension AppUpdateError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .invalidReleaseResponse:
+            return L.updateErrorInvalidResponse
+        case .badServerStatus(let status):
+            return L.updateErrorBadStatus(status)
+        case .noInstallableAsset:
+            return L.updateErrorNoAsset
+        case .downloadMissingFile:
+            return L.updateErrorDownloadMissingFile
+        case .digestMismatch:
+            return L.updateErrorDigestMismatch
+        case .appNotFoundInArchive:
+            return L.updateErrorAppNotFound
+        case .bundleIdentifierMismatch:
+            return L.updateErrorBundleIdentifierMismatch
+        case .stagedVersionMismatch:
+            return L.updateErrorStagedVersionMismatch
+        case .adHocDowngrade:
+            return L.updateErrorAdHocDowngrade
+        case .translocatedApp:
+            return L.updateErrorTranslocated
+        case .installLocationNotWritable(let path):
+            return L.updateErrorInstallLocationNotWritable(path)
+        case .toolFailed(let message):
+            return L.updateErrorToolFailed(message)
+        case .installerLaunchFailed(let reason):
+            return L.updateErrorInstallerLaunchFailed(reason)
+        }
+    }
+}
