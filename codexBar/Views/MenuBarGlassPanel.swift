@@ -40,7 +40,7 @@ struct MenuBarPopoverRoot<Content: View>: View {
 
 /// A transparent host lets SwiftUI draw one glass outline, including the arrow.
 @MainActor
-final class MenuBarGlassPanel: NSPanel {
+final class MenuBarGlassPanel: NSPanel, PopupModalParticipant {
     let placement = MenuBarPopoverPlacement()
     private weak var anchorView: NSView?
     private var outsideClickMonitor: Any?
@@ -112,7 +112,7 @@ final class MenuBarGlassPanel: NSPanel {
         }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self, self.shouldDismissForClick(at: NSEvent.mouseLocation) else { return }
-            Logger(subsystem: "xmasdong.codexAppBar", category: "PopupLifecycle").debug("Dismiss: outside click")
+            Logger.popupLifecycle.debug("Dismiss: outside click")
             self.close()
         }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -124,7 +124,7 @@ final class MenuBarGlassPanel: NSPanel {
         ) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-            Logger(subsystem: "xmasdong.codexAppBar", category: "PopupLifecycle").debug("Dismiss: activated \(app.bundleIdentifier ?? "unknown", privacy: .public)")
+            Logger.popupLifecycle.debug("Dismiss: activated \(app.bundleIdentifier ?? "unknown", privacy: .public)")
             MainActor.assumeIsolated {
                 if !PopupModalPresenter.isPresenting { self?.close() }
             }

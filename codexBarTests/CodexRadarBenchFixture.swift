@@ -1,11 +1,5 @@
 import Foundation
-
-struct CodexRadarSelection: Decodable, Hashable {
-    let model: String
-    let effort: String
-
-    var key: String { "\(model.utf8.count):\(model)\(effort.utf8.count):\(effort)" }
-}
+@testable import codexAppBar
 
 struct CodexRadarBenchBinding: Decodable {
     let enabled: Bool
@@ -133,28 +127,7 @@ struct CodexRadarBenchSummary: Decodable {
     }
 }
 
-struct CodexRadarIntelligenceReport {
-    enum Source { case radarBench, fourTasks }
-
-    let modelIQ: CodexRadarModelIQ
-    let selectionCount: Int
-    let maximumScore: Double
-    let isPartial: Bool
-    let source: Source
-    var testInterval: CodexRadarTestInterval? = nil
-
-    var sourceName: String {
-        switch source {
-        case .radarBench: return "RadarBench"
-        case .fourTasks: return L.zh ? "四项评测" : "4 tasks"
-        }
-    }
-
-    var testWindow: String? {
-        guard let testInterval else { return nil }
-        return L.zh ? testInterval.displayZH : testInterval.displayEN
-    }
-
+extension CodexRadarIntelligenceReport {
     init(binding: CodexRadarBenchBinding, summaries: [CodexRadarSelection: CodexRadarBenchSummary]) {
         let comparisons = binding.selections.map { selection in
             let summary = summaries[selection]
@@ -166,20 +139,8 @@ struct CodexRadarIntelligenceReport {
                 label: nil, model: selection.model, reasoningEffort: selection.effort, latest: entry
             ))
         }
-        modelIQ = CodexRadarModelIQ(latest: nil, comparisons: Dictionary(uniqueKeysWithValues: comparisons))
-        selectionCount = binding.selections.count
-        maximumScore = binding.maximumScore
-        isPartial = summaries.count < binding.selections.count
-        source = .radarBench
-    }
-
-    init(modelIQ: CodexRadarModelIQ, selectionCount: Int, maximumScore: Double,
-         isPartial: Bool, testInterval: CodexRadarTestInterval?) {
-        self.modelIQ = modelIQ
-        self.selectionCount = selectionCount
-        self.maximumScore = maximumScore
-        self.isPartial = isPartial
-        source = .fourTasks
-        self.testInterval = testInterval
+        self.init(modelIQ: CodexRadarModelIQ(latest: nil, comparisons: Dictionary(uniqueKeysWithValues: comparisons)),
+                  selectionCount: binding.selections.count, maximumScore: binding.maximumScore,
+                  isPartial: summaries.count < binding.selections.count, source: .radarBench, testInterval: nil)
     }
 }

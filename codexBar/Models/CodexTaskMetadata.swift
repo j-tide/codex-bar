@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 /// Display-only metadata, resolved locally. Hook records retain their privacy-safe schema.
-struct CodexTaskMetadata: Equatable, Sendable {
+nonisolated struct CodexTaskMetadata: Equatable, Sendable {
     let threadID: String
     let title: String
     var recency: TimeInterval = 0

@@ -32,9 +32,13 @@ enum CodexStatusPalette {
     }
 
     static func color(forUsedPercent usedPercent: Double) -> Color {
-        if usedPercent >= 90 { return danger }
-        if usedPercent >= 70 { return warning }
-        return ok
+        color(quotaRGB(forUsedPercent: usedPercent))
+    }
+
+    private static func quotaRGB(forUsedPercent usedPercent: Double) -> (red: Double, green: Double, blue: Double) {
+        if usedPercent >= 90 { return dangerRGB }
+        if usedPercent >= 70 { return warningRGB }
+        return okRGB
     }
 
     static func accountQuotaColor(remainingPercent: Double) -> Color {
@@ -45,7 +49,7 @@ enum CodexStatusPalette {
 
     // Menu bar fills keep their saturated colors regardless of the popup appearance.
     static func menuBarColor(forUsedPercent usedPercent: Double) -> NSColor {
-        let rgb = usedPercent >= 90 ? dangerRGB : usedPercent >= 70 ? warningRGB : okRGB
+        let rgb = quotaRGB(forUsedPercent: usedPercent)
         return NSColor(calibratedRed: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
     }
 

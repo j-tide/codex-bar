@@ -1,5 +1,8 @@
 import AppKit
 
+/// Only floating panels that participate in modal presentation yield their window level.
+protocol PopupModalParticipant where Self: NSPanel {}
+
 /// Keep native dialogs above the floating popup, without destroying its view state.
 @MainActor
 enum PopupModalPresenter {
@@ -9,7 +12,7 @@ enum PopupModalPresenter {
     static func run<T>(_ operation: () -> T) -> T {
         let wasPresenting = isPresenting
         isPresenting = true
-        let panels = NSApp.windows.compactMap { $0 as? MenuBarGlassPanel }.filter(\.isVisible)
+        let panels = NSApp.windows.filter { $0 is any PopupModalParticipant && $0.isVisible }
         let levels = panels.map(\.level)
         panels.forEach { $0.level = .normal }
         NSApp.activate(ignoringOtherApps: true)

@@ -8,18 +8,14 @@ struct TokenUsageDay: Identifiable {
     static func series(daily: [String: Int], now: Date = Date()) -> [Self] {
         let calendar = Calendar(identifier: .gregorian)
         let today = calendar.startOfDay(for: now)
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
         return (0..<30).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
-            .map { Self(date: $0, tokens: max(0, daily[formatter.string(from: $0)] ?? 0)) }
+            .map { Self(date: $0, tokens: max(0, daily[UsageDayKey($0, calendar: calendar).string] ?? 0)) }
     }
 }
 
 /// The calendar shows 16 weeks; the curve focuses on the latest 30 local calendar days.
 struct TokenUsageHistoryView: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     let daily: [String: Int]
     @State private var hoveredDay: TokenUsageDay?
 
@@ -76,7 +72,7 @@ struct TokenUsageHistoryView: View {
 }
 
 private struct TokenUsageCurve: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     let series: [TokenUsageDay]
     @Binding var hoveredDay: TokenUsageDay?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

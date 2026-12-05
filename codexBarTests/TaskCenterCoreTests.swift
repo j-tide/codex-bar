@@ -704,8 +704,8 @@ final class TaskCenterCoreTests: XCTestCase {
     }
 
     func testISO8601DateCodingTreatsTimeZoneOffsetsAsTheSameInstant() throws {
-        let utc = try XCTUnwrap(TaskActivityDateCoding.date(from: "2033-05-18T03:33:20.000Z"))
-        let shanghai = try XCTUnwrap(TaskActivityDateCoding.date(from: "2033-05-18T11:33:20.000+08:00"))
+        let utc = try XCTUnwrap(InternetTimestamp.date(from: "2033-05-18T03:33:20.000Z"))
+        let shanghai = try XCTUnwrap(InternetTimestamp.date(from: "2033-05-18T11:33:20.000+08:00"))
 
         XCTAssertEqual(utc, shanghai)
     }
@@ -822,7 +822,7 @@ final class TaskCenterCoreTests: XCTestCase {
         func writeLegacy(state: String, source: String, age: TimeInterval) throws {
             let object: [String: Any] = [
                 "state": state,
-                "updatedAt": TaskActivityDateCoding.string(from: now.addingTimeInterval(-age)),
+                "updatedAt": InternetTimestamp.string(from: now.addingTimeInterval(-age)),
                 "source": source
             ]
             let data = try JSONSerialization.data(withJSONObject: object)

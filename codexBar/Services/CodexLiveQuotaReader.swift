@@ -1,6 +1,7 @@
 import Foundation
 
 struct CodexLiveQuotaSnapshot: Equatable, Sendable {
+    let window: CodexQuotaWindow
     let usedPercent: Double
     let resetAt: Date
     let observedAt: Date
@@ -8,24 +9,16 @@ struct CodexLiveQuotaSnapshot: Equatable, Sendable {
 }
 
 enum CodexLiveQuotaParser {
-    nonisolated private static var fiveHourWindowMinutes: Int { 5 * 60 }
-    nonisolated private static var weeklyWindowMinutes: Int { 7 * 24 * 60 }
-
+    /// Compatibility with the single-weekly-window reader.
     nonisolated static func snapshot(from line: Data) -> CodexLiveQuotaSnapshot? {
-        parsedSnapshots(from: line)
-            .first(where: { $0.windowMinutes == weeklyWindowMinutes })?
-            .snapshot
+        snapshots(from: line).first { $0.window == .weekly }
     }
 
     nonisolated static func snapshots(from line: Data) -> [CodexLiveQuotaSnapshot] {
-        parsedSnapshots(from: line).map(\.snapshot)
-    }
-
-    nonisolated private static func parsedSnapshots(from line: Data) -> [ParsedSnapshot] {
         guard let root = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               root["type"] as? String == "event_msg",
               let timestamp = root["timestamp"] as? String,
-              let observedAt = iso8601Date(timestamp),
+              let observedAt = InternetTimestamp.date(from: timestamp),
               let payload = root["payload"] as? [String: Any],
               payload["type"] as? String == "token_count",
               let rateLimits = payload["rate_limits"] as? [String: Any],
@@ -36,48 +29,22 @@ enum CodexLiveQuotaParser {
         let planType = rateLimits["plan_type"] as? String
         return ["primary", "secondary"].compactMap { key in
             guard let window = rateLimits[key] as? [String: Any],
-                  let windowMinutes = intValue(window["window_minutes"]),
-                  windowMinutes == fiveHourWindowMinutes || windowMinutes == weeklyWindowMinutes,
-                  let usedPercent = doubleValue(window["used_percent"]),
+                  let windowMinutes = QuotaNumber.integer(window["window_minutes"]),
+                  let kind = CodexQuotaWindow(rawValue: windowMinutes),
+                  let usedPercent = QuotaNumber.double(window["used_percent"]),
                   usedPercent.isFinite,
-                  let resetsAt = doubleValue(window["resets_at"]) else {
+                  let resetsAt = QuotaNumber.double(window["resets_at"]),
+                  resetsAt.isFinite else {
                 return nil
             }
-            return ParsedSnapshot(
-                windowMinutes: windowMinutes,
-                snapshot: CodexLiveQuotaSnapshot(
-                    usedPercent: min(max(usedPercent, 0), 100),
-                    resetAt: Date(timeIntervalSince1970: resetsAt),
-                    observedAt: observedAt,
-                    planType: planType
-                )
+            return CodexLiveQuotaSnapshot(
+                window: kind,
+                usedPercent: min(max(usedPercent, 0), 100),
+                resetAt: Date(timeIntervalSince1970: resetsAt),
+                observedAt: observedAt,
+                planType: planType
             )
         }
-    }
-
-    private struct ParsedSnapshot {
-        let windowMinutes: Int
-        let snapshot: CodexLiveQuotaSnapshot
-    }
-
-    nonisolated private static func iso8601Date(_ value: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
-    }
-
-    nonisolated private static func doubleValue(_ value: Any?) -> Double? {
-        if let value = value as? Double { return value }
-        if let value = value as? Int { return Double(value) }
-        if let value = value as? String { return Double(value) }
-        return nil
-    }
-
-    nonisolated private static func intValue(_ value: Any?) -> Int? {
-        if let value = value as? Int { return value }
-        if let value = value as? Double { return Int(value) }
-        if let value = value as? String { return Int(value) }
-        return nil
     }
 }
 
@@ -130,7 +97,8 @@ actor CodexLiveQuotaStore {
     }
 
     private struct WindowKey: Hashable {
-        let resetAtSecond: Int64
+        let window: CodexQuotaWindow
+        let resetAtSecond: TimeInterval
         let planType: String?
     }
 
@@ -149,6 +117,7 @@ actor CodexLiveQuotaStore {
     }
 
     func latestSnapshot(
+        for window: CodexQuotaWindow,
         matchingResetAt resetAt: Date,
         planType: String,
         now: Date
@@ -158,7 +127,8 @@ actor CodexLiveQuotaStore {
 
         return snapshots.values
             .filter {
-                CodexLiveQuotaResolver.isFresh($0, now: now) &&
+                $0.window == window &&
+                    CodexLiveQuotaResolver.isFresh($0, now: now) &&
                     CodexLiveQuotaResolver.resetMatches($0.resetAt, resetAt) &&
                     CodexLiveQuotaResolver.planMatches($0.planType, planType)
             }
@@ -230,7 +200,8 @@ actor CodexLiveQuotaStore {
 
     private func store(_ snapshot: CodexLiveQuotaSnapshot) {
         let key = WindowKey(
-            resetAtSecond: Int64(snapshot.resetAt.timeIntervalSince1970.rounded()),
+            window: snapshot.window,
+            resetAtSecond: snapshot.resetAt.timeIntervalSince1970.rounded(),
             planType: snapshot.planType
         )
         guard let existing = snapshots[key] else {

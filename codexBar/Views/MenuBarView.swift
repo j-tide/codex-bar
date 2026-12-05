@@ -4,13 +4,6 @@ import UserNotifications
 import Combine
 import UniformTypeIdentifiers
 
-enum PopupSpacing {
-    static let compact: CGFloat = 4
-    static let regular: CGFloat = 8
-    static let section: CGFloat = 12
-    static let block: CGFloat = 16
-}
-
 private struct PopupChromeHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
@@ -23,7 +16,7 @@ struct MenuBarView: View {
     var liveUpdates = true
     var onAppearanceChange: (String) -> Void = { _ in }
     var onOpenNotificationSettings: (@escaping (Bool) -> Void) -> Void = { completion in completion(false) }
-    @AppStorage("popupAppearance") private var popupAppearance = "system"
+    @AppStorage(PanelPreferences.appearanceKey) private var popupAppearance = PanelPreferences.defaultAppearance
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var preferredScheme: ColorScheme? {
@@ -193,7 +186,7 @@ struct MenuBarView: View {
                             AntigravityPanel(
                                 store: antigravity,
                                 now: now,
-                                visibleRefreshInterval: refreshFrequency.selection.visibleInterval,
+                                visibleRefreshInterval: refreshFrequency.selection.interval,
                                 pendingAddConfirmation: $pendingAntigravityAddConfirmation,
                                 pendingJSONImport: $pendingAntigravityJSONImport,
                                 onReauth: { reauthAntigravityAccount($0) },
@@ -390,7 +383,7 @@ struct MenuBarView: View {
                         HStack(alignment: .center, spacing: 2) {
                             Image(systemName: "timer")
                                 .font(.system(size: 11))
-                            Text(refreshFrequency.buttonLabel)
+                            Text(refreshFrequency.selection.label)
                                 .font(.system(size: 10, weight: .medium))
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
@@ -521,22 +514,22 @@ struct MenuBarView: View {
             // app-level timer. Opening the UI should not reread either file.
             Task { await appUpdater.checkForUpdates(silent: true) }
             while !Task.isCancelled {
-                let sleepSeconds = max(5, min(60, Int(refreshFrequency.selection.visibleInterval)))
+                let sleepSeconds = max(5, min(60, Int(refreshFrequency.selection.interval)))
                 try? await Task.sleep(for: .seconds(sleepSeconds))
                 guard !Task.isCancelled else { break }
                 let tickDate = Date()
                 now = tickDate
                 if platform == .antigravity {
-                    if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval {
+                    if tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.interval {
                         lastVisibleRefresh = tickDate
                         TokenStatsService.antigravity.refreshIfNeeded()
-                        Task { await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.visibleInterval) }
+                        Task { await antigravity.refresh(discoverIfEmpty: true, minimumInterval: refreshFrequency.selection.interval) }
                     }
                     continue
                 }
                 guard let active = store.accounts.first(where: { $0.isActive }),
                       !active.weeklyExhausted else { continue }
-                guard tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.visibleInterval else { continue }
+                guard tickDate.timeIntervalSince(lastVisibleRefresh) >= refreshFrequency.selection.interval else { continue }
                 lastVisibleRefresh = tickDate
                 Task {
                     await refreshAccount(active)
@@ -1058,58 +1051,5 @@ private struct StatusLightsToggleIcon: View {
         Circle()
             .fill(active ? color : Color.secondary.opacity(0.45))
             .frame(width: 5.2, height: 5.2)
-    }
-}
-
-struct CodexHookSetupRow: View {
-    let state: CodexHookInstallState
-    let installAction: () -> Void
-
-    private var title: String {
-        switch state {
-        case .needsUpdate:
-            return L.codexHookUpdateTitle
-        case .error:
-            return L.codexHookErrorTitle
-        case .checking, .missing, .installed:
-            return L.codexHookSetupTitle
-        }
-    }
-
-    private var buttonTitle: String {
-        state == .needsUpdate ? L.codexHookUpdateButton : L.codexHookInstallButton
-    }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: PopupSpacing.regular) {
-            Image(systemName: "point.3.connected.trianglepath.dotted")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.orange)
-                .frame(width: 18, height: 18)
-
-            VStack(alignment: .leading, spacing: PopupSpacing.compact) {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.primary)
-
-                Text(L.codexHookSetupDetail)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: PopupSpacing.regular)
-
-            Button(action: installAction) {
-                Text(buttonTitle)
-                    .font(.system(size: 10, weight: .semibold))
-            }
-            .buttonStyle(.borderless)
-            .focusable(false)
-            .foregroundColor(.accentColor)
-        }
-        .padding(.horizontal, PopupSpacing.section)
-        .padding(.vertical, PopupSpacing.regular)
     }
 }

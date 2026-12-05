@@ -33,13 +33,8 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
         self.cacheURL = cacheURL
     }
 
-    static var desktopRoot: URL {
-        let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { URL(fileURLWithPath: String(cString: $0)) }
-        return (home ?? FileManager.default.homeDirectoryForCurrentUser).appendingPathComponent(".gemini/antigravity/brain")
-    }
-
-    func snapshot(root: URL = desktopRoot, statSince: Date, dailySince: Date, now: Date = Date(),
-                  calendar: Calendar = .current) -> CodexStatsDB.Snapshot? {
+    func snapshot(root: URL = DesktopDataPaths.current.brain, statSince: Date, dailySince: Date, now: Date = Date(),
+                  calendar: Calendar = .current) -> TokenUsageSnapshot? {
         lock.lock()
         defer { lock.unlock() }
         let manager = FileManager.default
@@ -76,7 +71,12 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
                     session = Session(path: path, inode: inode)
                 }
                 if size != session.size || abs(stamp - session.modified) > 0.0001 {
-                    try read(url: url, size: size, into: &session)
+                    session.offset = try CompleteLineReader.read(url, from: session.offset, through: size) { line in
+                        guard let event = AntigravityUsageEvent.decode(line),
+                              event.status == nil || event.status == "DONE",
+                              let date = event.date, let tokens = event.total else { return }
+                        session.steps[event.stepIndex] = Count(date: date, tokens: tokens)
+                    }
                     session.size = size
                     session.modified = stamp
                     sessions[id] = session
@@ -94,15 +94,11 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
         }
 
         guard sessions.values.contains(where: { !$0.steps.isEmpty }) else { return nil }
-        var dayCache: [Int: String] = [:]
+        var dayCache: [UsageDayKey: String] = [:]
         func dayString(for date: Date) -> String {
-            let comps = calendar.dateComponents([.year, .month, .day], from: date)
-            let year = comps.year ?? 1970
-            let month = comps.month ?? 1
-            let day = comps.day ?? 1
-            let key = year &* 10_000 &+ month &* 100 &+ day
+            let key = UsageDayKey(date, calendar: calendar)
             if let cached = dayCache[key] { return cached }
-            let formatted = String(format: "%04d-%02d-%02d", year, month, day)
+            let formatted = key.string
             dayCache[key] = formatted
             return formatted
         }
@@ -125,33 +121,7 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
                 }
             }
         }
-        return CodexStatsDB.Snapshot(stat: .init(threadCount: active.count, totalTokens: current),
+        return TokenUsageSnapshot(stat: .init(threadCount: active.count, totalTokens: current),
                                      dailyTokens: totals, dailyThreads: threads)
-    }
-
-    private func read(url: URL, size: UInt64, into session: inout Session) throws {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        try handle.seek(toOffset: session.offset)
-        var unread = size - session.offset
-        var pending = Data()
-        while unread > 0 {
-            guard let chunk = try handle.read(upToCount: Int(min(unread, 128 * 1024))), !chunk.isEmpty else {
-                throw CocoaError(.fileReadUnknown)
-            }
-            unread -= UInt64(chunk.count)
-            pending.append(chunk)
-            var start = pending.startIndex
-            while let end = pending[start...].firstIndex(of: 10) {
-                if let event = AntigravityUsageEvent.decode(pending.subdata(in: start..<end)),
-                   event.status == nil || event.status == "DONE", let date = event.date, let tokens = event.total {
-                    session.steps[event.stepIndex] = Count(date: date, tokens: tokens)
-                }
-                start = pending.index(after: end)
-            }
-            let consumed = pending.distance(from: pending.startIndex, to: start)
-            session.offset += UInt64(consumed)
-            pending.removeFirst(consumed)
-        }
     }
 }

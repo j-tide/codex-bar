@@ -16,12 +16,7 @@ actor NativeOutputMonitor {
 
     init(platform: UsagePlatform, root: URL? = nil) {
         self.platform = platform
-        if let root { self.root = root }
-        else if platform == .antigravity { self.root = AntigravityUsageIndex.desktopRoot }
-        else {
-            let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { URL(fileURLWithPath: String(cString: $0)) }
-            self.root = (home ?? FileManager.default.homeDirectoryForCurrentUser).appendingPathComponent(".codex/sessions")
-        }
+        self.root = root ?? (platform == .antigravity ? DesktopDataPaths.current.brain : DesktopDataPaths.current.sessions)
     }
 
     func read(at now: Date = Date()) -> TokenOutputSpeed {

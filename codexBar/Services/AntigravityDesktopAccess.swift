@@ -3,19 +3,7 @@ import ApplicationServices
 import Foundation
 import Security
 
-nonisolated struct AntigravityScreenItem: Sendable {
-    let role: String
-    let labels: [String]
-    let actionable: Bool
-    let selected: Bool
-    var depth = 0
-    var url: URL?
-    func matches(_ options: [String]) -> Bool { labels.contains { AntigravityAccountLabels.matches($0, options) } }
-}
-
-nonisolated struct AntigravityScreen: Sendable {
-    let items: [AntigravityScreenItem]
-
+nonisolated extension AntigravityScreen {
     func button(_ names: [String]) -> Int? {
         items.firstIndex { $0.actionable && $0.matches(names) }
     }
@@ -140,7 +128,7 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         guard verifiedReceiver(app.processIdentifier) else { return nil }
         if target == "com.google.antigravity", let bundle = app.bundleURL {
             let pid = app.processIdentifier
-            let root = AntigravityUsageIndex.desktopRoot.deletingLastPathComponent()
+            let root = DesktopDataPaths.current.antigravity
             do {
                 return try activityIndex.snapshot(in: root, for: account, desktop: pid, viewedConversation: {
                     focusedConversationID(in: app)

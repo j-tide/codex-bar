@@ -24,7 +24,7 @@ struct CodexRadarView: View {
 }
 
 struct CodexRadarQualityContent: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     let report: CodexRadarIntelligenceReport?
     let isRefreshing: Bool
     let error: String?
@@ -61,7 +61,7 @@ struct RadarScorePanel: View {
         return min(max(0, maximumHeight), max(228, CodexRadarTableView.height(rowCount: rowCount) + chromeHeight + partialNoticeHeight + (hasTestWindow ? testWindowHeight : 0)))
     }
 
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     let matrix: CodexRadarMatrix
     let sourceLabel: String
     let sourceName: String
@@ -234,7 +234,7 @@ struct RadarScorePanel: View {
 
 /// Every catalog model remains visible; the parent bounds the viewport and scrolls tall tables.
 struct CodexRadarTableView: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     @Environment(\.colorScheme) private var colorScheme
     let matrix: CodexRadarMatrix
     var modelWidth: CGFloat = 76

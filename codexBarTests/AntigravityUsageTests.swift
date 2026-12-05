@@ -51,7 +51,7 @@ struct AntigravityUsageTests {
         try (previous + previous + next).write(to: file)
         try (previous + next + Data([10])).write(to: logs.appendingPathComponent("transcript_full.jsonl"))
         let reader = AntigravityUsageIndex()
-        func read() throws -> CodexStatsDB.Snapshot {
+        func read() throws -> TokenUsageSnapshot {
             try #require(reader.snapshot(root: root, statSince: today, dailySince: today.addingTimeInterval(-86400), now: today.addingTimeInterval(60), calendar: calendar))
         }
         #expect(try read().stat.totalTokens == 0)

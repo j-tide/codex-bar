@@ -327,7 +327,7 @@ final class AntigravityOAuthManager: NSObject, ObservableObject {
         let expiresIn = (json["expires_in"] as? NSNumber)?.doubleValue
         let expiresAt = expiresIn.map { Date().addingTimeInterval($0) }
 
-        var email = (AccountBuilder.decodeJWT(idToken)["email"] as? String)?
+        var email = TokenClaims(idToken).email?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if email == nil || email?.isEmpty == true {
             email = try await fetchUserEmail(accessToken: accessToken, session: session)

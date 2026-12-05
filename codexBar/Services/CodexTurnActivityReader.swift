@@ -128,14 +128,7 @@ actor CodexTurnActivityReader {
               ["task_started", "task_complete", "turn_aborted"].contains(kind),
               let turnID = payload["turn_id"] as? String, !turnID.isEmpty,
               let timestamp = root["timestamp"] as? String else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var date = formatter.date(from: timestamp)
-        if date == nil {
-            formatter.formatOptions = [.withInternetDateTime]
-            date = formatter.date(from: timestamp)
-        }
-        guard let date else { return nil }
+        guard let date = InternetTimestamp.date(from: timestamp) else { return nil }
         return Event(kind: kind, turnID: turnID, date: date)
     }
 

@@ -20,13 +20,8 @@ enum CodexReadStateReader {
               let token = tokens["access_token"] as? String else { return nil }
         let components = token.split(separator: ".", omittingEmptySubsequences: false)
         guard components.count == 3 else { return nil }
-        var payload = String(components[1]).replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
-        guard let data = Data(base64Encoded: payload),
-              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let principal = claims["https://api.openai.com/auth"] as? [String: Any],
-              let account = (principal["chatgpt_account_id"] ?? principal["account_id"]) as? String,
+        let principal = TokenClaims(encodedPayload: components[1]).auth
+        guard let account = (principal["chatgpt_account_id"] ?? principal["account_id"]) as? String,
               let user = (principal["user_id"] ?? principal["chatgpt_user_id"]) as? String,
               !account.isEmpty, !user.isEmpty else { return nil }
         // Mirrors Codex's SHA256(JSON.stringify([kind, accountId, userId])).
@@ -52,19 +47,13 @@ enum CodexReadStateReader {
             }
         }
         return CodexReadStateSnapshot(identityKey: identityKey,
-            unreadTaskKeys: Set(threadIDs.map { hash(Data($0.utf8)) }))
+            unreadTaskKeys: Set(threadIDs.map(CodexTaskMetadata.taskKey(for:))))
     }
 
     nonisolated static func hash(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    nonisolated static var defaultDirectory: URL {
-        if let directory = getpwuid(getuid())?.pointee.pw_dir {
-            return URL(fileURLWithPath: String(cString: directory)).appendingPathComponent(".codex")
-        }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
-    }
 }
 
 @MainActor
@@ -73,7 +62,7 @@ final class CodexReadStateMonitor {
     private var task: Task<Void, Never>?
     private(set) var snapshot: CodexReadStateSnapshot?
 
-    init(directory: URL = CodexReadStateReader.defaultDirectory) { self.directory = directory }
+    init(directory: URL = DesktopDataPaths.current.codex) { self.directory = directory }
 
     func start(onChange: @escaping () -> Void) {
         guard task == nil else { return }

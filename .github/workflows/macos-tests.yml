@@ -31,14 +31,19 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Check Swift dependency boundaries
+        run: python3 scripts/check-architecture.py
       - name: Test local contracts and Codex hook
         run: python3 -m unittest discover -s tests
       - name: Test macOS app
         run: |
           xcodebuild test -project codexBar.xcodeproj -scheme codexBar \
             -destination 'platform=macOS' -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/test-build" COMPILER_INDEX_STORE_ENABLE=YES \
             -resultBundlePath "$RUNNER_TEMP/current.xcresult" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+      - name: Check compiled source dependency graph
+        run: python3 scripts/check-swift-cycles.py "$RUNNER_TEMP/test-build/Index.noindex/DataStore"
       - name: Summarize XCTest results
         if: always()
         run: |

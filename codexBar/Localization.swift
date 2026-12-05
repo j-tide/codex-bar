@@ -37,18 +37,20 @@ final class LanguageSettings: ObservableObject {
 
 /// Bilingual string helper — detects system language at runtime, with user override.
 enum L {
+    nonisolated static let languageKey = "languageOverride"
+
     /// nil only appears for legacy preferences; UI always stores a concrete language.
     nonisolated static var languageOverride: Bool? {
         get {
             let d = UserDefaults.standard
-            guard d.object(forKey: "languageOverride") != nil else { return nil }
-            return d.bool(forKey: "languageOverride")
+            guard d.object(forKey: L.languageKey) != nil else { return nil }
+            return d.bool(forKey: L.languageKey)
         }
         set {
             if let v = newValue {
-                UserDefaults.standard.set(v, forKey: "languageOverride")
+                UserDefaults.standard.set(v, forKey: L.languageKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: "languageOverride")
+                UserDefaults.standard.removeObject(forKey: L.languageKey)
             }
         }
     }
@@ -64,15 +66,6 @@ enum L {
     }
 
     // MARK: - Status Bar
-    static var codexSessionOffline: String { zh ? "Codex 未连接" : "Codex offline" }
-    static var codexSessionReady: String { zh ? "Codex 已就绪" : "Codex ready" }
-    static var codexSessionRunningGeneric: String { zh ? "Codex 正在运行" : "Codex running" }
-    static func codexSessionRunning(_ phase: String) -> String {
-        zh ? "Codex 正在\(phase)" : "Codex running: \(phase)"
-    }
-    static var codexSessionNeedsAttention: String { zh ? "Codex 需要处理" : "Codex needs attention" }
-    static var codexSessionStatusUnreadable: String { zh ? "状态不可读取" : "Status unreadable" }
-    static var codexSessionStatusStale: String { zh ? "状态已过期" : "Status stale" }
     static var codexHookTooltipNeedsInstall: String {
         zh ? "需要安装并信任 Codex 钩子，红绿灯才能显示当前会话状态" : "Install and trust Codex hooks to show live conversation status"
     }
@@ -456,4 +449,65 @@ enum L {
 
     static var modelQualityReading: String { zh ? "正在读取 codexradar.com" : "Reading codexradar.com" }
     static var modelQualityNoData: String { zh ? "暂无模型智商数据" : "No Model IQ data" }
+}
+
+extension NativeAntigravityError: LocalizedError {
+    nonisolated var errorDescription: String? {
+        switch self {
+        case .missingDesktop: return L.zh ? "请先安装并打开 Antigravity 桌面应用。" : "Install and open Antigravity desktop."
+        case .accessibility: return L.zh ? "请在系统设置 → 隐私与安全性 → 辅助功能中允许 codex-bar（若已勾选，先选中点「-」移除再重新添加），再重试。" : "Allow codex-bar in System Settings → Privacy & Security → Accessibility (if already checked, remove with '-' and re-add), then retry."
+        case .accountView: return L.zh ? "请在 Antigravity 打开设置 → 账号，然后点击面板右上角的刷新按钮。" : "Open Settings → Account in Antigravity, then use Refresh at the top right of the panel."
+        case .needsLogin: return L.zh ? "请在 Antigravity 的 Google 登录页完成授权。" : "Complete Google sign-in in Antigravity."
+        case .identityChanged: return L.zh ? "桌面账号已改变，请重新核对后操作。" : "The desktop account changed. Check it before continuing."
+        case .unavailableQuota: return L.zh ? "尚未取得可核对的额度，请在 Antigravity 设置 → 模型查看额度后刷新。" : "Open Models in Antigravity Settings and refresh to read its quota."
+        case .commandTimedOut: return L.zh ? "读取 Antigravity 额度超时。" : "Reading Antigravity quota timed out."
+        case .activityUnavailable: return L.zh ? "暂时读不到 Antigravity 的本机会话状态。" : "Antigravity’s local conversation status is temporarily unavailable."
+        }
+    }
+}
+
+extension CodexRadarError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse:
+            return L.zh ? "CodexRadar 响应无效" : "Invalid CodexRadar response"
+        case .httpStatus(let status):
+            return L.zh ? "CodexRadar 服务暂不可用 (HTTP \(status))" : "CodexRadar unavailable (HTTP \(status))"
+        case .staleResponse:
+            return L.zh ? "数据源暂未更新，请稍后重试" : "Source data is stale. Try again later."
+        }
+    }
+}
+
+extension AppUpdateError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .invalidReleaseResponse:
+            return L.updateErrorInvalidResponse
+        case .badServerStatus(let status):
+            return L.updateErrorBadStatus(status)
+        case .noInstallableAsset:
+            return L.updateErrorNoAsset
+        case .downloadMissingFile:
+            return L.updateErrorDownloadMissingFile
+        case .digestMismatch:
+            return L.updateErrorDigestMismatch
+        case .appNotFoundInArchive:
+            return L.updateErrorAppNotFound
+        case .bundleIdentifierMismatch:
+            return L.updateErrorBundleIdentifierMismatch
+        case .stagedVersionMismatch:
+            return L.updateErrorStagedVersionMismatch
+        case .adHocDowngrade:
+            return L.updateErrorAdHocDowngrade
+        case .translocatedApp:
+            return L.updateErrorTranslocated
+        case .installLocationNotWritable(let path):
+            return L.updateErrorInstallLocationNotWritable(path)
+        case .toolFailed(let message):
+            return L.updateErrorToolFailed(message)
+        case .installerLaunchFailed(let reason):
+            return L.updateErrorInstallerLaunchFailed(reason)
+        }
+    }
 }

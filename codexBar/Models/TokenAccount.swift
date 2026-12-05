@@ -71,7 +71,7 @@ struct TokenAccount: Codable, Identifiable {
         refreshToken = try c.decode(String.self, forKey: .refreshToken)
         idToken = try c.decode(String.self, forKey: .idToken)
         let storedSubscriptionExpiry = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
-        expiresAt = AccountBuilder.subscriptionActiveUntil(idToken: idToken) ?? storedSubscriptionExpiry
+        expiresAt = TokenClaims(idToken).subscriptionActiveUntil ?? storedSubscriptionExpiry
         accessTokenExpiresAt = try c.decodeIfPresent(Date.self, forKey: .accessTokenExpiresAt)
         planType = try c.decodeIfPresent(String.self, forKey: .planType) ?? "free"
         lastChecked = try c.decodeIfPresent(Date.self, forKey: .lastChecked)
@@ -264,9 +264,7 @@ struct SubscriptionBilling: Codable, Equatable {
               !payload.id.isEmpty, !payload.plan_type.isEmpty else { return nil }
         var date: Date?
         if let value = payload.active_until {
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            date = formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+            date = InternetTimestamp.date(from: value)
             guard date != nil else { return nil }
         }
         return SubscriptionBilling(activeUntil: date, willRenew: payload.will_renew, checkedAt: checkedAt)

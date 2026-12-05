@@ -280,7 +280,7 @@ enum AppUpdateGalleryWindow {
     static func show() {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("--update-gallery-zh") {
-            UserDefaults.standard.setVolatileDomain(["languageOverride": true], forName: UserDefaults.argumentDomain)
+            UserDefaults.standard.setVolatileDomain([L.languageKey: true], forName: UserDefaults.argumentDomain)
         }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: PopupLayout.width, height: 650),

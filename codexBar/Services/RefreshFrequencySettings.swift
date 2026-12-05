@@ -18,7 +18,7 @@ enum RefreshFrequencyOption: String, CaseIterable, Identifiable {
         }
     }
 
-    var visibleInterval: TimeInterval {
+    var interval: TimeInterval {
         switch self {
         case .tenSeconds: return 10
         case .thirtySeconds: return 30
@@ -27,18 +27,6 @@ enum RefreshFrequencyOption: String, CaseIterable, Identifiable {
         }
     }
 
-    var backgroundInterval: TimeInterval {
-        switch self {
-        case .tenSeconds: return 10
-        case .thirtySeconds: return 30
-        case .oneMinute: return 60
-        case .twoMinutes: return 120
-        }
-    }
-
-    var helpDetail: String {
-        label
-    }
 }
 
 @MainActor
@@ -59,12 +47,8 @@ final class RefreshFrequencySettings: ObservableObject {
         }
     }
 
-    var buttonLabel: String {
-        selection.label
-    }
-
     var helpText: String {
-        L.refreshFrequencyHelp(selection.helpDetail)
+        L.refreshFrequencyHelp(selection.label)
     }
 
     func cycle() {
@@ -73,6 +57,5 @@ final class RefreshFrequencySettings: ObservableObject {
         let nextIndex = options.index(after: currentIndex)
         selection = nextIndex == options.endIndex ? options[0] : options[nextIndex]
         UserDefaults.standard.set(selection.rawValue, forKey: defaultsKey)
-        BackgroundRefresher.shared.start(interval: selection.backgroundInterval, runImmediately: false)
     }
 }

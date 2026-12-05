@@ -66,8 +66,10 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
         self.cacheURL = cacheURL
     }
 
-    func snapshot(roots: [URL], statSince: Date, dailySince: Date, now: Date = Date(),
-                  calendar: Calendar = Calendar(identifier: .gregorian)) -> CodexStatsDB.Snapshot? {
+    func snapshot(roots: [URL] = [DesktopDataPaths.current.sessions,
+                                  DesktopDataPaths.current.codex.appendingPathComponent("archived_sessions")],
+                  statSince: Date, dailySince: Date, now: Date = Date(),
+                  calendar: Calendar = Calendar(identifier: .gregorian)) -> TokenUsageSnapshot? {
         lock.lock()
         defer { lock.unlock() }
         if !loaded {
@@ -100,8 +102,11 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
                     state = FileState(inode: inode.uint64Value)
                 }
                 if state.size != size || state.modified != stamp {
-                    do { try read(url, through: size, into: &state) }
-                    catch { return nil }
+                    do {
+                        state.offset = try CompleteLineReader.read(url, from: state.offset, through: size) { line in
+                            if let event = state.parser.consume(line) { state.events.append(event) }
+                        }
+                    } catch { return nil }
                     state.size = size
                     state.modified = stamp
                     files[path] = state
@@ -118,11 +123,6 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
             try? encoded.write(to: cacheURL, options: .atomic)
         }
 
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
         var daily: [String: Int] = [:]
         var dailyThreads: [String: Set<String>] = [:]
         var seen: Set<String> = []
@@ -139,34 +139,12 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
                     threads.insert(state.parser.threadID.isEmpty ? path : state.parser.threadID)
                 }
                 if date >= calendar.startOfDay(for: dailySince) {
-                    let day = formatter.string(from: date)
+                    let day = UsageDayKey(date, calendar: calendar).string
                     daily[day, default: 0] += event.tokens
                     dailyThreads[day, default: []].insert(state.parser.threadID.isEmpty ? path : state.parser.threadID)
                 }
             }
         }
-        return CodexStatsDB.Snapshot(stat: .init(threadCount: threads.count, totalTokens: total), dailyTokens: daily, dailyThreads: dailyThreads)
-    }
-
-    private func read(_ url: URL, through size: UInt64, into state: inout FileState) throws {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        try handle.seek(toOffset: state.offset)
-        var readOffset = state.offset
-        var pending = Data()
-        let newline = Data([10])
-        while readOffset < size {
-            guard let chunk = try handle.read(upToCount: Int(min(1_048_576, size - readOffset))), !chunk.isEmpty else { break }
-            readOffset += UInt64(chunk.count)
-            pending.append(chunk)
-            var start = pending.startIndex
-            while let end = pending.range(of: newline, in: start..<pending.endIndex)?.lowerBound {
-                if let event = state.parser.consume(pending.subdata(in: start..<end)) { state.events.append(event) }
-                start = end + 1
-            }
-            if start > pending.startIndex { pending = Data(pending[start...]) }
-        }
-        // An incomplete tail is retried when the writer finishes its JSONL record.
-        state.offset = readOffset - UInt64(pending.count)
+        return TokenUsageSnapshot(stat: .init(threadCount: threads.count, totalTokens: total), dailyTokens: daily, dailyThreads: dailyThreads)
     }
 }

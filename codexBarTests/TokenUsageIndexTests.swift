@@ -7,7 +7,7 @@ final class TokenUsageIndexTests: XCTestCase {
     func testCachedCalendarWindowsKeepUniqueThreadCountsAcrossDays() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
-        let snapshot = CodexStatsDB.Snapshot(
+        let snapshot = TokenUsageSnapshot(
             stat: .init(threadCount: 1, totalTokens: 30),
             dailyTokens: ["2026-08-31": 1000, "2026-09-01": 100, "2026-09-07": 20, "2026-09-12": 30],
             dailyThreads: ["2026-08-31": ["old"], "2026-09-01": ["a"], "2026-09-07": ["a", "b"], "2026-09-12": ["b"]])
@@ -18,6 +18,18 @@ final class TokenUsageIndexTests: XCTestCase {
         XCTAssertEqual(snapshot.windowStat(since: week, calendar: calendar), .init(threadCount: 2, totalTokens: 50))
         XCTAssertEqual(snapshot.windowStat(since: month, calendar: calendar), .init(threadCount: 2, totalTokens: 150))
         XCTAssertEqual(snapshot.windowStat(since: today.addingTimeInterval(86400), calendar: calendar), .init())
+    }
+
+    func testUsageDayKeysAtLocalMidnightAndRepeatedDSTHour() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        for (stamp, expected) in [("2026-11-01T06:59:59Z", "2026-10-31"),
+                                  ("2026-11-01T07:00:00Z", "2026-11-01"),
+                                  ("2026-11-01T08:30:00Z", "2026-11-01"),
+                                  ("2026-11-01T09:30:00Z", "2026-11-01")] {
+            let date = try Date(stamp, strategy: .iso8601)
+            XCTAssertEqual(UsageDayKey(date, calendar: calendar).string, expected)
+        }
     }
 
     private func event(_ timestamp: String, total: Int, last: Int) -> Data {
@@ -51,7 +63,7 @@ final class TokenUsageIndexTests: XCTestCase {
         let tail = event("2026-09-11T16:02:00Z", total: 1150, last: 50)
         try (meta + old + new + tail.prefix(tail.count / 2)).write(to: file)
         try (meta + old + new).write(to: copy)
-        func read(_ index: CodexTokenUsageIndex) throws -> CodexStatsDB.Snapshot {
+        func read(_ index: CodexTokenUsageIndex) throws -> TokenUsageSnapshot {
             try XCTUnwrap(index.snapshot(roots: [root], statSince: today, dailySince: yesterday, now: now, calendar: calendar))
         }
         let index = CodexTokenUsageIndex(cacheURL: cache)

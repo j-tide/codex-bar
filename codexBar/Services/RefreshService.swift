@@ -65,8 +65,7 @@ final class RefreshService {
     func needsRefresh(_ account: TokenAccount) -> Bool {
         guard canRefreshWithoutUserInteraction(account) else { return false }
         let expiration = account.accessTokenExpiresAt
-            ?? (AccountBuilder.decodeJWT(account.accessToken)["exp"] as? Double)
-                .map { Date(timeIntervalSince1970: $0) }
+            ?? TokenClaims(account.accessToken).date(for: "exp")
         guard let expiration else { return true }
         return expiration.timeIntervalSinceNow < renewThreshold
     }
@@ -217,8 +216,7 @@ final class RefreshService {
         guard !idToken.isEmpty else { throw RefreshError.invalidResponse }
         let refreshToken = json["refresh_token"] as? String ?? snapshot.refreshToken
         guard !refreshToken.isEmpty else { throw RefreshError.invalidResponse }
-        let expiration = (AccountBuilder.decodeJWT(accessToken)["exp"] as? Double)
-            .map { Date(timeIntervalSince1970: $0) }
+        let expiration = TokenClaims(accessToken).date(for: "exp")
         return RefreshedTokens(
             accessToken: accessToken,
             refreshToken: refreshToken,

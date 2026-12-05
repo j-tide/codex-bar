@@ -2,7 +2,7 @@ import SwiftUI
 
 /// GitHub 风格贡献热力图：展示最近 N 周每天的 token 用量，绿点深浅按对数档位。
 struct ContributionHeatmap: View {
-    @AppStorage("languageOverride") private var chinese = L.systemIsChinese
+    @AppStorage(L.languageKey) private var chinese = L.systemIsChinese
     @Environment(\.popupReduceMotion) private var reduceMotion
     @Environment(\.popupLiveUpdates) private var liveUpdates
     @State private var revealed = false
@@ -28,14 +28,6 @@ struct ContributionHeatmap: View {
         let column: Int
         let row: Int
     }
-
-    private static let fmt: DateFormatter = {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
 
     private static let zhTooltipDateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -113,7 +105,7 @@ struct ContributionHeatmap: View {
         let today = Calendar(identifier: .gregorian).startOfDay(for: Date())
         let cells = columns.enumerated().flatMap { column, days in
             days.enumerated().map { row, day in
-                let key = Self.fmt.string(from: day)
+                let key = UsageDayKey(day).string
                 return HeatmapDrawing.Cell(date: day, key: key, column: column, row: row,
                     level: level(daily[key] ?? 0), isFuture: day > today)
             }

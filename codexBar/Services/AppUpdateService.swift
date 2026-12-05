@@ -5,19 +5,6 @@ import Foundation
 import Security
 import UserNotifications
 
-struct AppUpdateRelease: Equatable {
-    let tagName: String
-    let title: String
-    let assetName: String
-    let assetURL: URL
-    let assetSize: Int64
-    let assetDigest: String?
-
-    var displayName: String {
-        title.isEmpty ? tagName : title
-    }
-}
-
 struct AppUpdateCompletion: Equatable {
     let tagName: String
     let currentVersion: String
@@ -54,10 +41,6 @@ final class AppUpdateService: ObservableObject {
     @Published private(set) var completedUpdate: AppUpdateCompletion?
     private var latestRelease: AppUpdateRelease?
 
-    private static let latestReleaseURL = URL(string: "https://api.github.com/repos/j-tide/codex-bar/releases/latest")!
-    private static let releasesAtomURL = URL(string: "https://github.com/j-tide/codex-bar/releases.atom")!
-    private static let latestReleasePageURL = URL(string: "https://github.com/j-tide/codex-bar/releases/latest")!
-    private static let githubBaseURL = URL(string: "https://github.com")!
     private static let pendingInstallTagKey = "codexbar.pendingInstallTag"
     private static let pendingInstallNotifiedKey = "codexbar.pendingInstallNotifiedTag"
     private let defaults = UserDefaults.standard
@@ -110,11 +93,7 @@ final class AppUpdateService: ObservableObject {
         }
 
         do {
-            let response = try await fetchLatestRelease()
-            guard let release = response.installableRelease else {
-                throw AppUpdateError.noInstallableAsset
-            }
-
+            let release = try await GitHubReleaseClient(currentBundleVersion: currentBundleVersion).latest()
             latestRelease = release
             if Self.isRelease(release.tagName, newerThanBundleBuild: currentBundleVersion) {
                 if let stagedUpdate, stagedUpdate.release.tagName == release.tagName {
@@ -242,146 +221,6 @@ final class AppUpdateService: ObservableObject {
         )
         completedUpdate = completion
         notifyCompletedInstallIfNeeded(completion)
-    }
-
-    private func fetchLatestRelease() async throws -> GitHubReleaseResponse {
-        do {
-            return try await fetchLatestReleaseFromAPI()
-        } catch {
-            return try await fetchLatestReleaseFromWeb()
-        }
-    }
-
-    private func fetchLatestReleaseFromAPI() async throws -> GitHubReleaseResponse {
-        var request = URLRequest(url: Self.latestReleaseURL)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AppUpdateError.invalidReleaseResponse
-        }
-        guard (200..<300).contains(httpResponse.statusCode) else {
-            throw AppUpdateError.badServerStatus(httpResponse.statusCode)
-        }
-
-        return try JSONDecoder().decode(GitHubReleaseResponse.self, from: data)
-    }
-
-    private func fetchLatestReleaseFromWeb() async throws -> GitHubReleaseResponse {
-        do {
-            return try await fetchLatestReleaseFromAtom()
-        } catch {
-            return try await fetchLatestReleaseFromLatestPage()
-        }
-    }
-
-    private func fetchLatestReleaseFromAtom() async throws -> GitHubReleaseResponse {
-        var request = URLRequest(url: Self.releasesAtomURL)
-        request.timeoutInterval = 20
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200..<300).contains(httpResponse.statusCode),
-              let xml = String(data: data, encoding: .utf8),
-              let href = Self.firstMatch(
-                in: xml,
-                pattern: #"<link rel="alternate"[^>]+href="([^"]+/releases/tag/[^"]+)""#
-              ),
-              let htmlURL = URL(string: href),
-              let tagName = Self.releaseTagName(from: htmlURL) else {
-            throw AppUpdateError.invalidReleaseResponse
-        }
-
-        let asset = try await fetchInstallableAssetFromWeb(tagName: tagName)
-        return GitHubReleaseResponse(
-            tagName: tagName,
-            name: "codex-bar \(tagName)",
-            assets: [asset]
-        )
-    }
-
-    private func fetchLatestReleaseFromLatestPage() async throws -> GitHubReleaseResponse {
-        var latestRequest = URLRequest(url: Self.latestReleasePageURL)
-        latestRequest.timeoutInterval = 20
-        latestRequest.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
-
-        let (_, latestResponse) = try await URLSession.shared.data(for: latestRequest)
-        guard let httpResponse = latestResponse as? HTTPURLResponse,
-              (200..<400).contains(httpResponse.statusCode),
-              let finalURL = httpResponse.url,
-              let tagName = Self.releaseTagName(from: finalURL) else {
-            throw AppUpdateError.invalidReleaseResponse
-        }
-
-        let asset = try await fetchInstallableAssetFromWeb(tagName: tagName)
-        return GitHubReleaseResponse(
-            tagName: tagName,
-            name: "codex-bar \(tagName)",
-            assets: [asset]
-        )
-    }
-
-    private func fetchInstallableAssetFromWeb(tagName: String) async throws -> GitHubReleaseAsset {
-        let escapedTag = tagName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? tagName
-        guard let assetsURL = URL(string: "https://github.com/j-tide/codex-bar/releases/expanded_assets/\(escapedTag)") else {
-            throw AppUpdateError.invalidReleaseResponse
-        }
-
-        var request = URLRequest(url: assetsURL)
-        request.timeoutInterval = 20
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200..<300).contains(httpResponse.statusCode),
-              let html = String(data: data, encoding: .utf8) else {
-            throw AppUpdateError.invalidReleaseResponse
-        }
-
-        let (assetURL, digest) = try Self.installableWebAsset(in: html)
-        let size = await fetchAssetSize(at: assetURL)
-        return GitHubReleaseAsset(
-            name: assetURL.lastPathComponent,
-            size: size,
-            browserDownloadURL: assetURL,
-            digest: digest
-        )
-    }
-
-    /// GitHub renders one list item per asset. Never pair a ZIP URL with
-    /// a page-wide digest: another asset (such as the DMG) may appear first.
-    static func installableWebAsset(in html: String) throws -> (url: URL, digest: String?) {
-        let rows = try NSRegularExpression(pattern: #"(?is)<li\b[^>]*>.*?</li\s*>"#)
-        let range = NSRange(html.startIndex..<html.endIndex, in: html)
-        for match in rows.matches(in: html, range: range) {
-            guard let rowRange = Range(match.range, in: html) else { continue }
-            let row = String(html[rowRange])
-            guard let href = firstMatch(in: row,
-                pattern: #"href="([^"]*/releases/download/[^"]*/codexAppBar-[^"]+\.zip)""#) else { continue }
-            guard let url = URL(string: href, relativeTo: githubBaseURL)?.absoluteURL else {
-                throw AppUpdateError.invalidReleaseResponse
-            }
-            let digest = firstMatch(in: row, pattern: #"(sha256:[a-fA-F0-9]{64})"#)
-            return (url, digest)
-        }
-        throw AppUpdateError.noInstallableAsset
-    }
-
-    private func fetchAssetSize(at url: URL) async -> Int64 {
-        var request = URLRequest(url: url)
-        request.httpMethod = "HEAD"
-        request.timeoutInterval = 20
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
-
-        guard let (_, response) = try? await URLSession.shared.data(for: request),
-              let httpResponse = response as? HTTPURLResponse,
-              (200..<400).contains(httpResponse.statusCode),
-              httpResponse.expectedContentLength > 0 else {
-            return 0
-        }
-        return httpResponse.expectedContentLength
     }
 
     private func downloadArchive(for release: AppUpdateRelease) async throws -> URL {
@@ -745,113 +584,5 @@ final class AppUpdateService: ObservableObject {
             if left < right { return .orderedAscending }
         }
         return .orderedSame
-    }
-
-    private static func releaseTagName(from url: URL) -> String? {
-        let components = url.pathComponents
-        guard let tagIndex = components.firstIndex(of: "tag"),
-              components.indices.contains(tagIndex + 1) else {
-            return nil
-        }
-        let tagName = components[tagIndex + 1]
-        return tagName.isEmpty ? nil : tagName
-    }
-
-    private static func firstMatch(in text: String, pattern: String) -> String? {
-        guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = expression.firstMatch(in: text, range: range) else { return nil }
-        let captureIndex = match.numberOfRanges > 1 ? 1 : 0
-        guard let captureRange = Range(match.range(at: captureIndex), in: text) else { return nil }
-        return String(text[captureRange])
-    }
-}
-
-private struct GitHubReleaseResponse: Decodable {
-    let tagName: String
-    let name: String?
-    let assets: [GitHubReleaseAsset]
-
-    var installableRelease: AppUpdateRelease? {
-        let selectedAsset = assets.first { asset in
-            asset.name.hasPrefix("codexAppBar-") && asset.name.hasSuffix(".zip")
-        } ?? assets.first { $0.name.hasSuffix(".zip") }
-
-        guard let asset = selectedAsset else { return nil }
-        return AppUpdateRelease(
-            tagName: tagName,
-            title: name ?? tagName,
-            assetName: asset.name,
-            assetURL: asset.browserDownloadURL,
-            assetSize: asset.size,
-            assetDigest: asset.digest
-        )
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case tagName = "tag_name"
-        case name
-        case assets
-    }
-}
-
-private struct GitHubReleaseAsset: Decodable {
-    let name: String
-    let size: Int64
-    let browserDownloadURL: URL
-    let digest: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case name
-        case size
-        case browserDownloadURL = "browser_download_url"
-        case digest
-    }
-}
-
-private enum AppUpdateError: LocalizedError {
-    case invalidReleaseResponse
-    case badServerStatus(Int)
-    case noInstallableAsset
-    case downloadMissingFile
-    case digestMismatch
-    case appNotFoundInArchive
-    case bundleIdentifierMismatch
-    case stagedVersionMismatch
-    case adHocDowngrade
-    case translocatedApp
-    case installLocationNotWritable(String)
-    case toolFailed(String)
-    case installerLaunchFailed(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidReleaseResponse:
-            return L.updateErrorInvalidResponse
-        case .badServerStatus(let status):
-            return L.updateErrorBadStatus(status)
-        case .noInstallableAsset:
-            return L.updateErrorNoAsset
-        case .downloadMissingFile:
-            return L.updateErrorDownloadMissingFile
-        case .digestMismatch:
-            return L.updateErrorDigestMismatch
-        case .appNotFoundInArchive:
-            return L.updateErrorAppNotFound
-        case .bundleIdentifierMismatch:
-            return L.updateErrorBundleIdentifierMismatch
-        case .stagedVersionMismatch:
-            return L.updateErrorStagedVersionMismatch
-        case .adHocDowngrade:
-            return L.updateErrorAdHocDowngrade
-        case .translocatedApp:
-            return L.updateErrorTranslocated
-        case .installLocationNotWritable(let path):
-            return L.updateErrorInstallLocationNotWritable(path)
-        case .toolFailed(let message):
-            return L.updateErrorToolFailed(message)
-        case .installerLaunchFailed(let reason):
-            return L.updateErrorInstallerLaunchFailed(reason)
-        }
     }
 }

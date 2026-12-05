@@ -19,6 +19,7 @@ xcrun swiftc \
   -O \
   -framework AppKit \
   -framework UserNotifications \
+  "$SRCROOT/codexBar/Support/NotificationIPC.swift" \
   "$SRCROOT/NotificationHelper/NotificationHelperApp.swift" \
   -o "$helper/Contents/MacOS/CodexAppBarNotifier"
 
