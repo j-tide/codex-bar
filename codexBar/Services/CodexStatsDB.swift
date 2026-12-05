@@ -1,37 +1,8 @@
 import Foundation
 import SQLite3
 
-/// Read-only Codex metadata access. Calendar usage comes from timestamped rollout
-/// increments; threads.tokens_used is a lifetime counter and cannot be grouped by updated_at.
+/// Read-only access to Codex thread metadata and sidebar order.
 struct CodexStatsDB {
-    struct WindowStat: Equatable, Sendable {
-        var threadCount: Int
-        var totalTokens: Int
-
-        nonisolated init(threadCount: Int = 0, totalTokens: Int = 0) {
-            self.threadCount = threadCount
-            self.totalTokens = totalTokens
-        }
-    }
-
-    struct Snapshot: Sendable {
-        let stat: WindowStat
-        let dailyTokens: [String: Int]
-        let dailyThreads: [String: Set<String>]
-
-        nonisolated func windowStat(since: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> WindowStat {
-            let formatter = DateFormatter()
-            formatter.calendar = calendar
-            formatter.timeZone = calendar.timeZone
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "yyyy-MM-dd"
-            let start = formatter.string(from: since)
-            let total = dailyTokens.filter { $0.key >= start }.values.reduce(0, +)
-            let threads = dailyThreads.filter { $0.key >= start }.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-            return WindowStat(threadCount: threads.count, totalTokens: total)
-        }
-    }
-
     nonisolated private static var dbPaths: [String] {
         let codexHome = DesktopDataPaths.current.codex
         return [
@@ -188,13 +159,5 @@ struct CodexStatsDB {
         let metadata = database ?? indexed
         let stateURL = DesktopDataPaths.current.codex.appendingPathComponent(".codex-global-state.json")
         return CodexSidebarOrder.applying(to: metadata, stateData: try? Data(contentsOf: stateURL))
-    }
-
-    /// threads.tokens_used is lifetime usage, not usage on updated_at's day.
-    nonisolated static func snapshot(statSince: Date, dailySince: Date) -> Snapshot? {
-        let home = DesktopDataPaths.current.codex
-        return CodexTokenUsageIndex.shared.snapshot(
-            roots: [DesktopDataPaths.current.sessions, home.appendingPathComponent("archived_sessions")],
-            statSince: statSince, dailySince: dailySince)
     }
 }

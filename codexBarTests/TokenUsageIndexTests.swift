@@ -7,7 +7,7 @@ final class TokenUsageIndexTests: XCTestCase {
     func testCachedCalendarWindowsKeepUniqueThreadCountsAcrossDays() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
-        let snapshot = CodexStatsDB.Snapshot(
+        let snapshot = TokenUsageSnapshot(
             stat: .init(threadCount: 1, totalTokens: 30),
             dailyTokens: ["2026-08-31": 1000, "2026-09-01": 100, "2026-09-07": 20, "2026-09-12": 30],
             dailyThreads: ["2026-08-31": ["old"], "2026-09-01": ["a"], "2026-09-07": ["a", "b"], "2026-09-12": ["b"]])
@@ -51,7 +51,7 @@ final class TokenUsageIndexTests: XCTestCase {
         let tail = event("2026-09-11T16:02:00Z", total: 1150, last: 50)
         try (meta + old + new + tail.prefix(tail.count / 2)).write(to: file)
         try (meta + old + new).write(to: copy)
-        func read(_ index: CodexTokenUsageIndex) throws -> CodexStatsDB.Snapshot {
+        func read(_ index: CodexTokenUsageIndex) throws -> TokenUsageSnapshot {
             try XCTUnwrap(index.snapshot(roots: [root], statSince: today, dailySince: yesterday, now: now, calendar: calendar))
         }
         let index = CodexTokenUsageIndex(cacheURL: cache)

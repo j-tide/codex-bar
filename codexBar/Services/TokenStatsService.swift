@@ -43,13 +43,13 @@ final class TokenStatsService: ObservableObject {
     init(platform: UsagePlatform) { self.platform = platform }
 
     @Published var range: TokenStatsRange = .today
-    @Published var stat: CodexStatsDB.WindowStat?
+    @Published var stat: TokenUsageWindow?
     @Published var daily: [String: Int] = [:]   // 热力图：近 16 周每日 token
     @Published var loading = false
 
     private var currentTask: Task<Void, Never>?
     private var lastSuccessfulRefresh = Date.distantPast
-    private var cachedSnapshot: CodexStatsDB.Snapshot?
+    private var cachedSnapshot: TokenUsageSnapshot?
 
     func refreshIfNeeded() {
         guard !loading, Date().timeIntervalSince(lastSuccessfulRefresh) >= 15 else { return }
@@ -73,7 +73,7 @@ final class TokenStatsService: ObservableObject {
         currentTask = Task(priority: .userInitiated) { [weak self] in
             let snapshot = await Task.detached(priority: .userInitiated) {
                 switch platform {
-                case .codex: CodexStatsDB.snapshot(statSince: since, dailySince: heatSince)
+                case .codex: CodexTokenUsageIndex.shared.snapshot(statSince: since, dailySince: heatSince)
                 case .antigravity: AntigravityUsageIndex.shared.snapshot(statSince: since, dailySince: heatSince)
                 }
             }.value

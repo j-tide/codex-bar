@@ -34,7 +34,7 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
     }
 
     func snapshot(root: URL = DesktopDataPaths.current.brain, statSince: Date, dailySince: Date, now: Date = Date(),
-                  calendar: Calendar = .current) -> CodexStatsDB.Snapshot? {
+                  calendar: Calendar = .current) -> TokenUsageSnapshot? {
         lock.lock()
         defer { lock.unlock() }
         let manager = FileManager.default
@@ -120,7 +120,7 @@ nonisolated final class AntigravityUsageIndex: @unchecked Sendable {
                 }
             }
         }
-        return CodexStatsDB.Snapshot(stat: .init(threadCount: active.count, totalTokens: current),
+        return TokenUsageSnapshot(stat: .init(threadCount: active.count, totalTokens: current),
                                      dailyTokens: totals, dailyThreads: threads)
     }
 

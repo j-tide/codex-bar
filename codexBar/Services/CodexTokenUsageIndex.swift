@@ -66,8 +66,10 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
         self.cacheURL = cacheURL
     }
 
-    func snapshot(roots: [URL], statSince: Date, dailySince: Date, now: Date = Date(),
-                  calendar: Calendar = Calendar(identifier: .gregorian)) -> CodexStatsDB.Snapshot? {
+    func snapshot(roots: [URL] = [DesktopDataPaths.current.sessions,
+                                  DesktopDataPaths.current.codex.appendingPathComponent("archived_sessions")],
+                  statSince: Date, dailySince: Date, now: Date = Date(),
+                  calendar: Calendar = Calendar(identifier: .gregorian)) -> TokenUsageSnapshot? {
         lock.lock()
         defer { lock.unlock() }
         if !loaded {
@@ -145,7 +147,7 @@ nonisolated final class CodexTokenUsageIndex: @unchecked Sendable {
                 }
             }
         }
-        return CodexStatsDB.Snapshot(stat: .init(threadCount: threads.count, totalTokens: total), dailyTokens: daily, dailyThreads: dailyThreads)
+        return TokenUsageSnapshot(stat: .init(threadCount: threads.count, totalTokens: total), dailyTokens: daily, dailyThreads: dailyThreads)
     }
 
     private func read(_ url: URL, through size: UInt64, into state: inout FileState) throws {
