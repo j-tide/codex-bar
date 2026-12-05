@@ -118,7 +118,7 @@ A community project, unaffiliated with OpenAI. Some features depend on internal 
 
 [Issues](https://github.com/j-tide/codex-bar/issues) and pull requests are welcome. For UI changes, check both languages and both themes.
 
-[Development](docs/guide.en.md#development) · [Code map and releases](docs/guide.en.md#code-map-and-releases) · [Notification behavior](docs/notification-prompts.md)
+[Development](docs/guide.en.md#development) · [Code map and releases](docs/guide.en.md#code-map-and-releases) · [Notification behavior](docs/notification-prompts.md) · [Architecture map (Chinese)](docs/architecture/map.md)
 
 ---
 

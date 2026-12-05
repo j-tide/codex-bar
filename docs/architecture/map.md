@@ -1,6 +1,6 @@
 # codex-bar 架构地图
 
-审计基线 `f2c20ff`。生产系统包含一个 macOS 应用 target、嵌入包中的通知 helper、安装到 Codex 的 Python hook。Xcode 使用同步目录和默认 MainActor 隔离，Swift 文件夹是逻辑边界。发布名、安装路径、数据位置及 bundle 标识具有跨版本兼容要求。下图箭头表示调用或读取方向。
+起点为 `f2c20ff`。生产系统包含一个 macOS 应用 target、嵌入包中的通知 helper、安装到 Codex 的 Python hook。Xcode 使用同步目录和默认 MainActor 隔离，Swift 文件夹是逻辑边界。发布名、安装路径、数据位置及 bundle 标识具有跨版本兼容要求。下图箭头表示调用或读取方向。
 
 ```mermaid
 flowchart TD
@@ -41,7 +41,41 @@ flowchart TD
 | 通知与更新 | TaskNotificationService 管理授权和去重；NotificationBridge 与 helper 跨进程通信。AppUpdateService 管理检查、下载、校验、安装和状态转换 | NotificationCenter、helper URL 路由和更新包签名是系统边界。见 TaskCenterCore、AppUpdateAsset、Python release signing |
 | 构建与运维 | Xcode target、helper 构建脚本、restart-local、release、package-dmg 各自负责产物生命周期 | PR CI 构建、签名验证、Python + Xcode 测试。调试副本、发布版本、签名身份选择和 AX 授权相互关联 |
 
-## 规范偏离与处理依据
+## 当前代码入口与检查
+
+[完整文件依赖图](dependencies.dot) 使用调用文件指向声明文件。节点覆盖 app target 下全部 Swift 源文件，边来自编译器记录的本仓库符号引用。运行时的通知投递、URL 回调、外部进程、Python hook 和数据文件交互见上方架构图。按功能并行修改时，可先从以下所有者开始。
+
+| 改动 | 首选入口 | 行为证据 |
+| --- | --- | --- |
+| 额度接口增加字段或变更窗口 | WhamAPI 构建请求；WhamPayload 解码；CodexQuotaWindow 统一秒和分钟。WhamService 编排刷新顺序和修订提交 | WeeklyQuotaTests、AccountRefreshRaceTests |
+| 桌面身份字段、任务未读作用域 | TokenClaims 读取本地声明；AccountBuilder 保留账号键优先级；CodexReadStateReader 校验三段格式和本地身份作用域 | CodexReadStateTests、OAuthLifecycleTests |
+| 用量或会话日志格式 | 各平台解析器维护去重规则；CompleteLineReader 返回最后完整行偏移；UsageDayKey 和 TokenUsageSnapshot 供索引与 UI 共用 | CompleteLineReaderTests、两平台 Usage 测试、TokenUsageHistoryTests |
+| 菜单布局、读数、偏好 | PopupLayout、MetricFormat、CodexStatusPalette；PanelPreferences 管理共享持久化键，LanguageSettings 与 RefreshFrequencySettings 发布各自状态 | CompactPopoverTests、MenuBarGlassPanelTests、PanelPreferencesTests |
+| 源数据与本地文件路径 | DesktopDataPaths 提供共享桌面目录；两个 usage index 分别管理 v1 缓存；CodexStatsDB 只读线程元数据 | DesktopDataPathsTests、TokenUsageIndexTests、AntigravityUsageTests |
+| 评分和更新来源 | CodexRadarFourTaskResults 解释当前网站评分；GeminiRadarRound 解释另一套数据；GitHubReleaseClient 负责 API、Atom 和网页回退 | Radar 系列、GeminiRadarTests、AppUpdateAssetTests |
+| 通知、日志与系统权限 | 两个进程共同编译 NotificationIPC；Logger 的分类在 AppLog；TaskNotificationService 控制授权与内容，桌面 AX 权限由适配器报告 | NotificationIPCTests、TaskCenterCoreTests、NativeDesktopWindowTests |
+| 版本、构建与安装 | app target 的 build settings 定义产物，build-notifier-helper 构建内嵌 helper。发布脚本选择签名身份；AppUpdateService 检查待安装产物 | AppVersionTests、AppUpdateAssetTests、Python 发布与本地重启测试 |
+
+### 复现
+
+在 macOS 和项目支持的 Xcode 上，从仓库根目录执行。索引检查需要刚构建的同一份 checkout；模块名、符号身份和目录均从实际编译产物取得。
+
+```sh
+python3 scripts/check-architecture.py
+python3 -m unittest discover -s tests
+
+build_dir="$(mktemp -d)"
+xcodebuild test -project codexBar.xcodeproj -scheme codexBar \
+  -destination 'platform=macOS' -parallel-testing-enabled NO \
+  -derivedDataPath "$build_dir" COMPILER_INDEX_STORE_ENABLE=YES \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+python3 scripts/check-swift-cycles.py "$build_dir/Index.noindex/DataStore" \
+  --dot "$build_dir/dependencies.dot"
+```
+
+CI 会检查 Models 的直接导入，独立编译 Models，再排除视图和 app 入口编译服务及支撑代码。完整测试构建结束后，检查脚本读取该构建的完整索引，缺少文件或出现文件间引用环会报告相关文件并退出。单个文件内的类型关系和跨进程的运行时依赖采用契约测试验证。
+
+## 基线偏离与处理依据
 
 | 范围 | 核对结果 | 验证依据 |
 | --- | --- | --- |
@@ -53,4 +87,3 @@ flowchart TD
 | 权限与可观测性 | 桌面 AX、通知、更新签名各自具有系统级前提。错误公开程度取决于来源；缓存读取和后台探测允许降级 | 维护用户可见失败/缓存态与无正文、无凭证的通知/索引契约 |
 | 模型评分技术方案 | 当前网络路径已经切换为四项评测，旧 RadarBench 解析仍被历史夹具和布局测试使用 | 核对请求契约和历史格式的实际消费者 |
 | 模块与 CI | 单 target 的完整构建发现不了同 target 内的依赖倒置。UI 组合、数据访问和领域需要可执行的编译边界 | PR 的架构检查与完整 app 测试互补 |
-

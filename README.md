@@ -118,7 +118,7 @@ Codex Radar 第三方评分 · 30 天用量曲线 · 16 周热力图 · 区间�
 
 欢迎提交 [Issue](https://github.com/j-tide/codex-bar/issues) 或 Pull Request。界面改动请同时检查中英文和浅深主题。
 
-[本地开发](docs/guide.zh-CN.md#本地开发) · [代码导航与发布](docs/guide.zh-CN.md#代码导航与发布) · [通知说明](docs/notification-prompts.md)
+[本地开发](docs/guide.zh-CN.md#本地开发) · [代码导航与发布](docs/guide.zh-CN.md#代码导航与发布) · [通知说明](docs/notification-prompts.md) · [架构地图](docs/architecture/map.md)
 
 ---
 
