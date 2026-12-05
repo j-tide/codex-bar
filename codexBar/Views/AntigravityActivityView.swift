@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AntigravityActivityView: View {
     @Environment(\.popupLiveUpdates) private var liveUpdates
+    @Environment(\.popupIsVisible) private var popupIsVisible
     @ObservedObject var activityCenter = AntigravityTaskCenter.shared
     @ObservedObject var notifications = TaskNotificationService.shared
     let account: AntigravityLoginIdentity?
@@ -50,8 +51,8 @@ struct AntigravityActivityView: View {
                 }
             }
         }
-        .task(id: isSwitchingAccount) {
-            guard liveUpdates, !isSwitchingAccount, account != nil else { return }
+        .task(id: popupIsVisible && !isSwitchingAccount && account != nil) {
+            guard liveUpdates, popupIsVisible, !isSwitchingAccount, account != nil else { return }
             await activityCenter.refreshOnce()
         }
     }

@@ -17,6 +17,9 @@ nonisolated struct AntigravityActivityIndex {
         let status: String
         let notFullyIdle: Int64
         let modifiedTime: Int64
+
+        var isBackground: Bool { status == "CASCADE_RUN_STATUS_IDLE" && notFullyIdle == 1 }
+        var isActive: Bool { status == "CASCADE_RUN_STATUS_RUNNING" || isBackground }
     }
 
     private struct ObservedSession {
@@ -44,6 +47,7 @@ nonisolated struct AntigravityActivityIndex {
     }
 
     mutating func snapshot(in root: URL, for account: AntigravityLoginIdentity, desktop pid: pid_t,
+                           viewedConversation: () -> UUID? = { nil },
                            holdsPresence: (URL) -> Bool?) throws -> AntigravityActivitySnapshot {
         let rows = try Self.readRows(in: root)
         if desktopPID != pid {
@@ -52,7 +56,7 @@ nonisolated struct AntigravityActivityIndex {
             desktopPID = pid
         }
         let presence = root.appendingPathComponent("presence", isDirectory: true)
-        let hasActiveRows = rows.contains { $0.status == "CASCADE_RUN_STATUS_RUNNING" || ($0.status == "CASCADE_RUN_STATUS_IDLE" && $0.notFullyIdle == 1) }
+        let hasActiveRows = rows.contains(where: \.isActive)
         if hasActiveRows, !FileManager.default.fileExists(atPath: presence.path) { throw ReadError.unsupported }
 
         var owners: [UUID: AntigravityLoginIdentity] = [:]
@@ -62,9 +66,7 @@ nonisolated struct AntigravityActivityIndex {
 
         for row in rows {
             rowsByID[row.id] = row
-            let isRunning = row.status == "CASCADE_RUN_STATUS_RUNNING"
-            let isBackground = row.status == "CASCADE_RUN_STATUS_IDLE" && row.notFullyIdle == 1
-            guard isRunning || isBackground else { continue }
+            guard row.isActive else { continue }
 
             let file = presence.appendingPathComponent(row.id.uuidString.lowercased() + ".lock")
             guard let held = holdsPresence(file) else { throw ReadError.unavailable }
@@ -75,15 +77,20 @@ nonisolated struct AntigravityActivityIndex {
             nextObserved[row.id] = ObservedSession(owner: owner, title: row.title)
             unreadCompleted.removeValue(forKey: row.id)
             if owner == account {
-                activeItems.append(.init(id: row.id, title: row.title, phase: isBackground ? .background : .running))
+                activeItems.append(.init(id: row.id, title: row.title, phase: row.isBackground ? .background : .running))
             }
         }
 
         // Promote previously observed active conversations that transitioned cleanly to IDLE into unread ready state.
         for (id, previous) in observedActive where nextObserved[id] == nil {
-            guard let row = rowsByID[id],
-                  row.status == "CASCADE_RUN_STATUS_IDLE",
-                  row.notFullyIdle == 0 else { continue }
+            guard let row = rowsByID[id] else { continue }
+            if row.isActive {
+                // The worker can release its presence lock before the summary records completion.
+                owners[id] = previous.owner
+                nextObserved[id] = previous
+                continue
+            }
+            guard row.status == "CASCADE_RUN_STATUS_IDLE", row.notFullyIdle == 0 else { continue }
             if readTimestamps[id] != row.modifiedTime {
                 let title = row.title.isEmpty ? previous.title : row.title
                 unreadCompleted[id] = CompletedSession(owner: previous.owner, title: title, modifiedTime: row.modifiedTime)
@@ -108,6 +115,10 @@ nonisolated struct AntigravityActivityIndex {
         activeOwners = owners
         observedActive = nextObserved
 
+        if unreadCompleted.values.contains(where: { $0.owner == account }),
+           let viewed = viewedConversation(), unreadCompleted[viewed]?.owner == account {
+            markRead(viewed)
+        }
         let readyEntries = unreadCompleted
             .filter { $0.value.owner == account }
             .sorted {
@@ -198,11 +209,8 @@ nonisolated struct AntigravityActivityIndex {
             // libproc can return -1 without errno when no child holds the file.
             return [0, ENOENT, ESRCH].contains(lookupError) ? false : nil
         }
-        let worker = bundle.appendingPathComponent("Contents/Resources/bin/language_server").resolvingSymlinksInPath().path
         return holders.prefix(Int(bytes) / MemoryLayout<pid_t>.stride).contains { pid in
-            var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-            guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
-            return URL(fileURLWithPath: String(cString: path)).resolvingSymlinksInPath().path == worker
+            AntigravityDesktopAccess.isLanguageServer(pid, in: bundle)
         }
     }
 }

@@ -43,6 +43,17 @@ struct AntigravityConversationActivityTests {
         #expect(finished.runningConversations == [])
     }
 
+    @Test func focusedConversationRequiresTheDesktopConversationPage() throws {
+        let page = try #require(URL(string: "https://127.0.0.1:59128/c/\(first)?project=demo"))
+        let settings = try #require(URL(string: page.absoluteString + "&settingsOpen=true"))
+        let sidebar = try #require(URL(string: "https://127.0.0.1:59128/?conversation=\(first)"))
+        let external = try #require(URL(string: "https://example.test/c/\(first)"))
+        #expect(AntigravityScreen.focusedConversationID(at: page) == first)
+        #expect(AntigravityScreen.focusedConversationID(at: settings) == nil)
+        #expect(AntigravityScreen.focusedConversationID(at: sidebar) == nil)
+        #expect(AntigravityScreen.focusedConversationID(at: external) == nil)
+    }
+
     @Test func requiresTheSidebarAndSkipsRowsWithAmbiguousStatus() {
         let web = node("AXWebArea", 0, url: "http://127.0.0.1:59128/")
         #expect(AntigravityScreen(items: [web]).runningConversations == nil)

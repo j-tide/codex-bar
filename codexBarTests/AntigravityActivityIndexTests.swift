@@ -41,11 +41,16 @@ struct AntigravityActivityIndexTests {
         let first = try #require(AntigravityLoginIdentity("first@example.test"))
         let next = try #require(AntigravityLoginIdentity("next@example.test"))
         var index = AntigravityActivityIndex()
-        func live(_ url: URL) -> Bool? { UUID(uuidString: url.deletingPathExtension().lastPathComponent) != stale }
+        var released: Set<UUID> = [stale]
+        func live(_ url: URL) -> Bool? {
+            UUID(uuidString: url.deletingPathExtension().lastPathComponent).map { !released.contains($0) }
+        }
         let items = try index.running(in: root, for: first, desktop: 123, holdsPresence: live)
         #expect(items == [.init(id: foreground, title: "Running"), .init(id: background, title: "Still running a command", phase: .background)])
         let newID = try add("New account")
         #expect(try index.running(in: root, for: next, desktop: 123, holdsPresence: live).map(\.id) == [newID])
+        released.insert(foreground)
+        #expect(try index.running(in: root, for: first, desktop: 123, holdsPresence: live).map(\.id) == [background])
         try execute("UPDATE conversation_summaries SET status = 'CASCADE_RUN_STATUS_IDLE', not_fully_idle = 0")
         #expect(try index.running(in: root, for: next, desktop: 123, holdsPresence: live).isEmpty)
         let completedSnapshot = try index.snapshot(in: root, for: first, desktop: 123, holdsPresence: live)
@@ -54,9 +59,24 @@ struct AntigravityActivityIndexTests {
             .init(id: background, title: "Still running a command", phase: .ready),
         ])
         #expect(completedSnapshot.completedEvents[foreground] == 5)
-        index.markRead(foreground)
-        let afterRead = try index.snapshot(in: root, for: first, desktop: 123, holdsPresence: live)
+        _ = try index.snapshot(in: root, for: next, desktop: 123, viewedConversation: { foreground }, holdsPresence: live)
+        #expect(try index.snapshot(in: root, for: first, desktop: 123, holdsPresence: live) == completedSnapshot)
+
+        let afterRead = try index.snapshot(in: root, for: first, desktop: 123,
+                                           viewedConversation: { foreground }, holdsPresence: live)
         #expect(afterRead.items == [.init(id: background, title: "Still running a command", phase: .ready)])
+        #expect(afterRead.completedEvents[foreground] == nil)
+        #expect(try index.snapshot(in: root, for: first, desktop: 123, holdsPresence: live) == afterRead)
+        index.markRead(background)
+        #expect(try index.snapshot(in: root, for: first, desktop: 123, holdsPresence: live).items.isEmpty)
+
+        released.remove(foreground)
+        try execute("UPDATE conversation_summaries SET status = 'CASCADE_RUN_STATUS_RUNNING', last_modified_time = 30 WHERE conversation_id = '\(foreground)'")
+        _ = try index.snapshot(in: root, for: first, desktop: 123, viewedConversation: { foreground }, holdsPresence: live)
+        try execute("UPDATE conversation_summaries SET status = 'CASCADE_RUN_STATUS_IDLE', last_modified_time = 31 WHERE conversation_id = '\(foreground)'")
+        let nextCompletion = try index.snapshot(in: root, for: first, desktop: 123, holdsPresence: live)
+        #expect(nextCompletion.completedEvents[foreground] == 31)
+
         try execute("DROP TABLE conversation_summaries")
         #expect(throws: AntigravityActivityIndex.ReadError.unsupported) {
             try index.running(in: root, for: next, desktop: 123, holdsPresence: live)

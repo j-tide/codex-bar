@@ -151,7 +151,9 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
             let pid = app.processIdentifier
             let root = AntigravityUsageIndex.desktopRoot.deletingLastPathComponent()
             do {
-                return try activityIndex.snapshot(in: root, for: account, desktop: pid) { file in
+                return try activityIndex.snapshot(in: root, for: account, desktop: pid, viewedConversation: {
+                    focusedConversationID(in: app)
+                }) { file in
                     AntigravityActivityIndex.holdsPresence(file, desktopPID: pid, bundle: bundle)
                 }
             } catch AntigravityActivityIndex.ReadError.unsupported {
@@ -164,6 +166,32 @@ actor AntigravityDesktopAccess: AntigravityAccountSurface {
         return try read(app, activityOnly: true).view.runningConversations.map {
             AntigravityActivitySnapshot(items: $0, completedEvents: [:])
         }
+    }
+
+    private func focusedConversationID(in app: NSRunningApplication) -> UUID? {
+        guard app.isActive, !app.isHidden, AXIsProcessTrusted() else { return nil }
+        let root = accessibilityRoot(for: app)
+        func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+            var object: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, attribute as CFString, &object) == .success ? object : nil
+        }
+        guard let focused = value(root, kAXFocusedWindowAttribute),
+              CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
+        let window = unsafeBitCast(focused, to: AXUIElement.self)
+        guard (value(window, kAXMinimizedAttribute) as? NSNumber)?.boolValue != true else { return nil }
+
+        var pending = [window]
+        for _ in 0..<32 {
+            guard let element = pending.popLast() else { break }
+            if value(element, kAXRoleAttribute) as? String == "AXWebArea" {
+                if let url = value(element, kAXURLAttribute) as? URL, AntigravityScreen.isDesktopURL(url) {
+                    return app.isActive ? AntigravityScreen.focusedConversationID(at: url) : nil
+                }
+            } else if let children = value(element, kAXChildrenAttribute) as? [AXUIElement] {
+                pending.append(contentsOf: children.reversed())
+            }
+        }
+        return nil
     }
 
     func markActivityRead(_ id: UUID) {

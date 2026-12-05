@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import CryptoKit
 import Foundation
@@ -5,6 +6,8 @@ import UserNotifications
 
 @MainActor
 final class AntigravityTaskCenter: ObservableObject {
+    typealias SnapshotReader = (AntigravityLoginIdentity) async throws -> AntigravityActivitySnapshot?
+    typealias NotificationSender = (UNNotificationRequest, @escaping (Error?) -> Void) -> Void
     static let shared = AntigravityTaskCenter()
 
     @Published private(set) var items: [AntigravityConversationActivity] = []
@@ -15,11 +18,29 @@ final class AntigravityTaskCenter: ObservableObject {
 
     private var pollTask: Task<Void, Never>?
     private var accountCancellable: AnyCancellable?
+    private var activationCancellable: AnyCancellable?
+    private var displayedAccount: AntigravityLoginIdentity?
+    private var refreshSequence = 0
     private var notifiedEventKeys: Set<String> = []
+    private var deliveryAttempts: [String: Int] = [:]
     private let pollInterval: Duration
+    private let store: AntigravityStore
+    private let readSnapshot: SnapshotReader
+    private let notificationsEnabled: @MainActor () -> Bool
+    private let sendNotification: NotificationSender
 
-    init(pollInterval: Duration = .seconds(4)) {
+    init(pollInterval: Duration = .seconds(4),
+         store: AntigravityStore = .shared,
+         readSnapshot: @escaping SnapshotReader = { try await AntigravityDesktopAccess.shared.activitySnapshot(for: $0) },
+         notificationsEnabled: @escaping @MainActor () -> Bool = { TaskNotificationService.shared.isEnabled },
+         sendNotification: @escaping NotificationSender = { request, completion in
+             NotificationBridge.shared.add(request, route: "antigravity-task", completion: completion)
+         }) {
         self.pollInterval = pollInterval
+        self.store = store
+        self.readSnapshot = readSnapshot
+        self.notificationsEnabled = notificationsEnabled
+        self.sendNotification = sendNotification
     }
 
     var runningCount: Int { items.filter { $0.phase == .running || $0.phase == .background }.count }
@@ -62,12 +83,27 @@ final class AntigravityTaskCenter: ObservableObject {
 
     func start() {
         guard pollTask == nil else { return }
-        accountCancellable = AntigravityStore.shared.$verified
+        accountCancellable = store.$verified
+            .combineLatest(store.$login)
+            .map { identity, login in login == .idle ? identity : nil }
             .removeDuplicates()
             .dropFirst()
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    await self?.refreshOnce()
+                    guard let self, self.pollTask != nil else { return }
+                    await self.refreshOnce()
+                }
+            }
+        activationCancellable = NSWorkspace.shared.notificationCenter
+            .publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .filter {
+                let app = $0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                return app?.bundleIdentifier == "com.google.antigravity"
+            }
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.pollTask != nil else { return }
+                    await self.refreshOnce()
                 }
             }
         pollTask = Task { [weak self, pollInterval] in
@@ -84,46 +120,55 @@ final class AntigravityTaskCenter: ObservableObject {
         pollTask = nil
         accountCancellable?.cancel()
         accountCancellable = nil
+        activationCancellable?.cancel()
+        activationCancellable = nil
+        refreshSequence &+= 1
     }
 
     func refreshOnce() async {
-        let store = AntigravityStore.shared
-        guard store.login == .idle, let account = store.currentAccount?.identity else {
+        guard !Task.isCancelled else { return }
+        let account = activityAccount
+        refreshSequence &+= 1
+        let sequence = refreshSequence
+        if displayedAccount != account {
+            displayedAccount = account
             items = []
             loadError = nil
             needsAccessibilityPermission = false
             sidebarUnavailable = false
-            return
+            hasLoadedOnce = false
         }
+        guard let account else { return }
+        let result: Result<AntigravityActivitySnapshot?, Error>
         do {
-            let snapshot = try await AntigravityDesktopAccess.shared.activitySnapshot(for: account)
-            hasLoadedOnce = true
-            needsAccessibilityPermission = false
-            loadError = nil
-            if let snapshot {
-                sidebarUnavailable = false
-                items = snapshot.items
-                dispatchCompletionNotifications(for: snapshot.completedEvents)
-            } else {
-                sidebarUnavailable = true
-                items = []
-            }
-        } catch NativeAntigravityError.accessibility {
-            hasLoadedOnce = true
-            needsAccessibilityPermission = true
-            sidebarUnavailable = false
-            loadError = nil
-            items = []
+            result = .success(try await readSnapshot(account))
         } catch {
-            hasLoadedOnce = true
+            result = .failure(error)
+        }
+        guard !Task.isCancelled, sequence == refreshSequence, activityAccount == account else { return }
+        hasLoadedOnce = true
+        switch result {
+        case .success(let snapshot):
             needsAccessibilityPermission = false
+            loadError = nil
+            sidebarUnavailable = snapshot == nil
+            items = snapshot?.items ?? []
+            dispatchCompletionNotifications(for: snapshot?.completedEvents ?? [:])
+        case .failure(let error):
+            let needsPermission = error as? NativeAntigravityError == .accessibility
+            needsAccessibilityPermission = needsPermission
             sidebarUnavailable = false
-            loadError = error.localizedDescription
+            loadError = needsPermission ? nil : error.localizedDescription
             items = []
         }
     }
 
+    private var activityAccount: AntigravityLoginIdentity? {
+        store.login == .idle ? store.currentAccount?.identity : nil
+    }
+
     func markRead(_ id: UUID) {
+        refreshSequence &+= 1
         items.removeAll { $0.id == id && $0.phase == .ready }
         Task {
             await AntigravityDesktopAccess.shared.markActivityRead(id)
@@ -138,11 +183,16 @@ final class AntigravityTaskCenter: ObservableObject {
     }
 
     private func dispatchCompletionNotifications(for completedEvents: [UUID: Int64]) {
-        guard TaskNotificationService.shared.isEnabled, !completedEvents.isEmpty else { return }
-        for (id, modifiedTime) in completedEvents {
+        let keys = Set(completedEvents.map { id, modifiedTime in
             let rawKey = "antigravity:\(id.uuidString):\(modifiedTime)"
-            let digest = SHA256.hash(data: Data(rawKey.utf8)).map { String(format: "%02x", $0) }.joined()
-            guard notifiedEventKeys.insert(digest).inserted else { continue }
+            return SHA256.hash(data: Data(rawKey.utf8)).map { String(format: "%02x", $0) }.joined()
+        })
+        deliveryAttempts = deliveryAttempts.filter { keys.contains($0.key) }
+        guard notificationsEnabled() else { return }
+        for digest in keys {
+            guard deliveryAttempts[digest, default: 0] < 3,
+                  notifiedEventKeys.insert(digest).inserted else { continue }
+            deliveryAttempts[digest, default: 0] += 1
             let content = UNMutableNotificationContent()
             content.title = L.taskCompletedNotificationTitle
             content.body = L.taskCompletedNotificationBody
@@ -152,7 +202,16 @@ final class AntigravityTaskCenter: ObservableObject {
                 content: content,
                 trigger: nil
             )
-            NotificationBridge.shared.add(request, route: "antigravity-task") { _ in }
+            sendNotification(request) { [weak self] error in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if error == nil {
+                        self.deliveryAttempts.removeValue(forKey: digest)
+                    } else {
+                        self.notifiedEventKeys.remove(digest)
+                    }
+                }
+            }
         }
     }
 }

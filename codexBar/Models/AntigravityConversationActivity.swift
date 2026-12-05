@@ -75,7 +75,14 @@ extension AntigravityScreen {
         return start..<(items.indices[start...].first { items[$0].depth <= items[index].depth } ?? items.endIndex)
     }
 
-    private nonisolated static func isDesktopURL(_ url: URL) -> Bool {
+    nonisolated static func focusedConversationID(at url: URL) -> UUID? {
+        guard isDesktopURL(url),
+              URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .contains(where: { $0.name == "settingsOpen" && $0.value == "true" }) != true else { return nil }
+        return conversationID(url, matching: url)
+    }
+
+    nonisolated static func isDesktopURL(_ url: URL) -> Bool {
         (url.scheme == "http" || url.scheme == "https") && ["localhost", "127.0.0.1", "::1", "[::1]"].contains(url.host ?? "")
     }
 
