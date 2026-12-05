@@ -543,7 +543,7 @@ struct MenuBarView: View {
     private var header: some View {
         HStack(spacing: 10) {
             HStack(spacing: 7) {
-                Image(nsImage: NSApplication.shared.applicationIconImage)
+                Image(.panelLogo)
                     .resizable().interpolation(.high)
                     .scaledToFit().frame(width: 28, height: 28)
                     .accessibilityHidden(true)
