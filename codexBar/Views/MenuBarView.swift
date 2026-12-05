@@ -4,13 +4,6 @@ import UserNotifications
 import Combine
 import UniformTypeIdentifiers
 
-enum PopupSpacing {
-    static let compact: CGFloat = 4
-    static let regular: CGFloat = 8
-    static let section: CGFloat = 12
-    static let block: CGFloat = 16
-}
-
 private struct PopupChromeHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
