@@ -408,7 +408,7 @@ final class TaskActivityRepository {
 
         let attributes = try? fileManager.attributesOfItem(atPath: legacyStatusURL.path)
         let modifiedAt = attributes?[.modificationDate] as? Date
-        let updatedAt = payload.updatedAt.flatMap(TaskActivityDateCoding.date(from:)) ?? modifiedAt ?? date
+        let updatedAt = payload.updatedAt.flatMap(InternetTimestamp.date(from:)) ?? modifiedAt ?? date
         guard date.timeIntervalSince(updatedAt) < Self.retentionInterval else { return nil }
 
         return TaskActivityRecord(

@@ -60,9 +60,7 @@ struct AccountBuilder {
     static func subscriptionActiveUntil(idToken: String) -> Date? {
         let auth = decodeJWT(idToken)["https://api.openai.com/auth"] as? [String: Any]
         guard let value = auth?["chatgpt_subscription_active_until"] as? String else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+        return InternetTimestamp.date(from: value)
     }
 
     /// 解码 JWT payload（不验签）

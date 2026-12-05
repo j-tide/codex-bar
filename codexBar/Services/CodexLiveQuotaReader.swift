@@ -25,7 +25,7 @@ enum CodexLiveQuotaParser {
         guard let root = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               root["type"] as? String == "event_msg",
               let timestamp = root["timestamp"] as? String,
-              let observedAt = iso8601Date(timestamp),
+              let observedAt = InternetTimestamp.date(from: timestamp),
               let payload = root["payload"] as? [String: Any],
               payload["type"] as? String == "token_count",
               let rateLimits = payload["rate_limits"] as? [String: Any],
@@ -58,12 +58,6 @@ enum CodexLiveQuotaParser {
     private struct ParsedSnapshot {
         let windowMinutes: Int
         let snapshot: CodexLiveQuotaSnapshot
-    }
-
-    nonisolated private static func iso8601Date(_ value: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
     }
 
     nonisolated private static func doubleValue(_ value: Any?) -> Double? {

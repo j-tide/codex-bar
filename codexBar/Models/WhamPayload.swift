@@ -216,23 +216,9 @@ enum WhamPayload {
             return Date(timeIntervalSince1970: seconds)
         }
         if let string = value as? String {
-            for formatter in iso8601DateFormatters {
-                if let date = formatter.date(from: string) {
-                    return date
-                }
-            }
+            return InternetTimestamp.date(from: string)
         }
         return nil
-    }
-
-    private static var iso8601DateFormatters: [ISO8601DateFormatter] {
-        let standard = ISO8601DateFormatter()
-        standard.formatOptions = [.withInternetDateTime]
-
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-
-        return [standard, fractional]
     }
 
     private static func doubleValue(_ value: Any?) -> Double? {

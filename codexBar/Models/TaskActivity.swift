@@ -97,7 +97,7 @@ struct TaskActivityRecord: Codable, Equatable, Identifiable, Sendable {
         isStale = false
 
         let dateString = try container.decode(String.self, forKey: .updatedAt)
-        guard let parsedDate = TaskActivityDateCoding.date(from: dateString) else {
+        guard let parsedDate = InternetTimestamp.date(from: dateString) else {
             throw DecodingError.dataCorruptedError(
                 forKey: .updatedAt,
                 in: container,
@@ -117,7 +117,7 @@ struct TaskActivityRecord: Codable, Equatable, Identifiable, Sendable {
         try container.encode(phase, forKey: .phase)
         try container.encode(projectName, forKey: .projectName)
         try container.encodeIfPresent(model, forKey: .model)
-        try container.encode(TaskActivityDateCoding.string(from: updatedAt), forKey: .updatedAt)
+        try container.encode(InternetTimestamp.string(from: updatedAt), forKey: .updatedAt)
         try container.encode(source, forKey: .source)
     }
 
@@ -203,29 +203,5 @@ struct TaskCenterSnapshot: Equatable, Sendable {
             return lhs.updatedAt > rhs.updatedAt
         }
         return lhs.taskKey < rhs.taskKey
-    }
-}
-
-enum TaskActivityDateCoding {
-    private static let fractional: ISO8601DateFormatter = {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional
-    }()
-    private static let standard: ISO8601DateFormatter = {
-        let standard = ISO8601DateFormatter()
-        standard.formatOptions = [.withInternetDateTime]
-        return standard
-    }()
-
-    static func date(from value: String) -> Date? {
-        if let date = fractional.date(from: value) {
-            return date
-        }
-        return standard.date(from: value)
-    }
-
-    static func string(from date: Date) -> String {
-        fractional.string(from: date)
     }
 }

@@ -100,8 +100,7 @@ final class CodexRadarService: ObservableObject {
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             let value = try container.decode(String.self)
-            if let date = DateFormatters.iso8601WithFractionalSeconds.date(from: value)
-                ?? DateFormatters.iso8601.date(from: value) {
+            if let date = InternetTimestamp.date(from: value) {
                 return date
             }
             throw DecodingError.dataCorruptedError(
@@ -131,20 +130,6 @@ enum CodexRadarError: LocalizedError {
             return L.zh ? "CodexRadar 暂无可用评分数据" : "CodexRadar model quality is unavailable"
         }
     }
-}
-
-private enum DateFormatters {
-    static let iso8601WithFractionalSeconds: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    static let iso8601: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
 }
 
 struct CodexRadarSnapshot: Decodable {

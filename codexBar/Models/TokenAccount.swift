@@ -290,9 +290,7 @@ struct SubscriptionBilling: Codable, Equatable {
               !payload.id.isEmpty, !payload.plan_type.isEmpty else { return nil }
         var date: Date?
         if let value = payload.active_until {
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            date = formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+            date = InternetTimestamp.date(from: value)
             guard date != nil else { return nil }
         }
         return SubscriptionBilling(activeUntil: date, willRenew: payload.will_renew, checkedAt: checkedAt)
