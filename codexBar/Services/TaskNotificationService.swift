@@ -181,7 +181,7 @@ final class TaskNotificationService: ObservableObject {
             let error = error as NSError
             let detail = "\(error.localizedDescription) (\(error.domain) \(error.code))"
             authorizationIssue = .requestFailed(detail)
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "codexbar", category: "TaskNotifications")
+            Logger.taskNotifications
                 .error("Notification authorization failed: \(detail, privacy: .public)")
             return false
         case .success(let granted):
@@ -259,7 +259,7 @@ final class TaskNotificationService: ObservableObject {
         notificationClient.add(request) { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
-                let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "codexbar", category: "TaskNotifications")
+                let logger = Logger.taskNotifications
                 guard let error else {
                     self.deliveryAttempts.removeValue(forKey: dedupeKey)
                     logger.notice("Notification accepted: state=\(record.state.rawValue, privacy: .public)")

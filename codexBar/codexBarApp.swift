@@ -159,7 +159,7 @@ private final class AppStatusBarController: NSObject {
         if ProcessInfo.processInfo.arguments.contains("--open-notification-settings") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 self?.openNotificationSettings { success in
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "codexbar", category: "TaskNotifications")
+                    Logger.taskNotifications
                         .notice("Settings handoff completed: success=\(success)")
                 }
             }
@@ -168,7 +168,7 @@ private final class AppStatusBarController: NSObject {
             Task { @MainActor in
                 let service = TaskNotificationService.shared
                 await service.refreshAuthorizationStatusNow()
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "codexbar", category: "TaskNotifications")
+                Logger.taskNotifications
                     .notice("Notification status check: enabled=\(service.isEnabled), status=\(service.authorizationStatus.rawValue)")
                 if ProcessInfo.processInfo.arguments.contains("--test-task-notification") {
                     let id = SystemTaskNotificationClient.identifierPrefix + "diagnostic-" + UUID().uuidString
@@ -182,7 +182,7 @@ private final class AppStatusBarController: NSObject {
                     ) { error in
                         let received = error == nil
                         let detail = error?.localizedDescription ?? "accepted"
-                        Logger(subsystem: Bundle.main.bundleIdentifier ?? "codexbar", category: "TaskNotifications")
+                        Logger.taskNotifications
                             .notice("Diagnostic notification accepted: \(received), detail=\(detail, privacy: .public)")
                     }
                 }
@@ -194,7 +194,7 @@ private final class AppStatusBarController: NSObject {
                 Task { @MainActor in
                     let service = TaskNotificationService.shared
                     let enabled = await service.enable()
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "codexbar", category: "TaskNotifications")
+                    Logger.taskNotifications
                         .notice("Permission verification completed: enabled=\(enabled), status=\(service.authorizationStatus.rawValue)")
                 }
             }

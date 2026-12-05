@@ -32,7 +32,7 @@ final class NotificationSettingsOpener {
                         self.openRoot(appURL, completion: completion)
                     } else {
                         self.isOpening = false
-                        Logger(subsystem: Bundle.main.bundleIdentifier ?? "codexbar", category: "TaskNotifications")
+                        Logger.taskNotifications
                             .notice("Notification Settings launch verified, pid=\(app.processIdentifier)")
                         completion(true)
                     }
