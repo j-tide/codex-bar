@@ -1,15 +1,5 @@
 import Foundation
 
-struct CodexRadarTestInterval: Decodable {
-    let displayZH: String
-    let displayEN: String
-
-    enum CodingKeys: String, CodingKey {
-        case displayZH = "display_zh"
-        case displayEN = "display_en"
-    }
-}
-
 /// The public dataset behind Codex Radar's current homepage intelligence table.
 struct CodexRadarFourTaskResults: Decodable {
     let schema: String
@@ -112,7 +102,7 @@ struct CodexRadarFourTaskResults: Decodable {
         return CodexRadarIntelligenceReport(
             modelIQ: CodexRadarModelIQ(latest: nil, comparisons: Dictionary(uniqueKeysWithValues: comparisons)),
             selectionCount: selections.count, maximumScore: scoreMax,
-            isPartial: incomplete, testInterval: authorTestInterval
+            isPartial: incomplete, source: .fourTasks, testInterval: authorTestInterval
         )
     }
 }

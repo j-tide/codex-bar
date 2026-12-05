@@ -430,3 +430,17 @@ enum CodexRadarPresentation {
         return lhs.sourceID < rhs.sourceID
     }
 }
+
+extension CodexRadarIntelligenceReport {
+    var sourceName: String {
+        switch source {
+        case .radarBench: return "RadarBench"
+        case .fourTasks: return L.radarFourTasks
+        }
+    }
+
+    var testWindow: String? {
+        guard let testInterval else { return nil }
+        return L.zh ? testInterval.displayZH : testInterval.displayEN
+    }
+}

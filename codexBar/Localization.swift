@@ -471,3 +471,16 @@ extension NativeAntigravityError: LocalizedError {
         }
     }
 }
+
+extension CodexRadarError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse:
+            return L.zh ? "CodexRadar 响应无效" : "Invalid CodexRadar response"
+        case .httpStatus(let status):
+            return L.zh ? "CodexRadar 服务暂不可用 (HTTP \(status))" : "CodexRadar unavailable (HTTP \(status))"
+        case .staleResponse:
+            return L.zh ? "数据源暂未更新，请稍后重试" : "Source data is stale. Try again later."
+        }
+    }
+}
