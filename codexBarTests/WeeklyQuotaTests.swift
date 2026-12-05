@@ -3,7 +3,7 @@ import XCTest
 
 final class WeeklyQuotaTests: XCTestCase {
     func testNewSingleWindowResponseUsesPrimaryAsWeekly() throws {
-        let result = try WhamService.shared.parseUsage([
+        let result = try WhamPayload.parseUsage([
             "plan_type": "pro",
             "rate_limit": [
                 "primary_window": window(used: 23, seconds: 604_800, resetAt: 1_800_000_000),
@@ -18,7 +18,7 @@ final class WeeklyQuotaTests: XCTestCase {
     }
 
     func testPlusDualWindowResponseRestoresFiveHourAndWeeklyQuota() throws {
-        let result = try WhamService.shared.parseUsage([
+        let result = try WhamPayload.parseUsage([
             "plan_type": "plus",
             "rate_limit": [
                 "primary_window": window(used: 61, seconds: 18_000, resetAt: 1_700_000_000),
@@ -33,7 +33,7 @@ final class WeeklyQuotaTests: XCTestCase {
     }
 
     func testWindowPositionDoesNotDefinePlusQuotaSemantics() throws {
-        let result = try WhamService.shared.parseUsage([
+        let result = try WhamPayload.parseUsage([
             "plan_type": "plus",
             "rate_limit": [
                 "primary_window": window(used: 17, seconds: 604_800, resetAt: 1_800_000_000),
@@ -46,7 +46,7 @@ final class WeeklyQuotaTests: XCTestCase {
     }
 
     func testProIgnoresFiveHourWindowAndKeepsWeeklyOnly() throws {
-        let result = try WhamService.shared.parseUsage([
+        let result = try WhamPayload.parseUsage([
             "plan_type": "pro",
             "rate_limit": [
                 "primary_window": window(used: 91, seconds: 18_000, resetAt: 1_700_000_000),
@@ -62,7 +62,7 @@ final class WeeklyQuotaTests: XCTestCase {
     func testEveryProTierKeepsWeeklyQuotaAndDiscardsFiveHourUsage() throws {
         for planType in ["prolite", "pro_5x", "codex-pro-5x",
                          "pro10x", "codex_pro_10x", "pro25x", "codex pro 25x"] {
-            let result = try WhamService.shared.parseUsage([
+            let result = try WhamPayload.parseUsage([
                 "plan_type": planType,
                 "rate_limit": [
                     "primary_window": window(used: 91, seconds: 18_000, resetAt: 1_700_000_000),
@@ -85,7 +85,7 @@ final class WeeklyQuotaTests: XCTestCase {
     }
 
     func testLegacyDualWindowResponseUsesSecondaryAsWeekly() throws {
-        let result = try WhamService.shared.parseUsage([
+        let result = try WhamPayload.parseUsage([
             "rate_limit": [
                 "primary_window": window(used: 91, seconds: 18_000, resetAt: 1_700_000_000),
                 "secondary_window": window(used: 42, seconds: 604_800, resetAt: 1_800_000_000)
@@ -98,7 +98,7 @@ final class WeeklyQuotaTests: XCTestCase {
     }
 
     func testWindowPositionDoesNotDefineWeeklySemantics() throws {
-        let result = try WhamService.shared.parseUsage([
+        let result = try WhamPayload.parseUsage([
             "rate_limit": [
                 "primary_window": window(used: 17, seconds: 604_800, resetAt: 1_800_000_000),
                 "secondary_window": window(used: 88, seconds: 18_000, resetAt: 1_700_000_000)
@@ -109,7 +109,7 @@ final class WeeklyQuotaTests: XCTestCase {
     }
 
     func testMissingWeeklyWindowFailsInsteadOfReturningZero() {
-        XCTAssertThrowsError(try WhamService.shared.parseUsage([
+        XCTAssertThrowsError(try WhamPayload.parseUsage([
             "rate_limit": [
                 "primary_window": window(used: 55, seconds: 18_000, resetAt: 1_700_000_000),
                 "secondary_window": NSNull()
@@ -120,7 +120,7 @@ final class WeeklyQuotaTests: XCTestCase {
     }
 
     func testUsedPercentIsClamped() throws {
-        let result = try WhamService.shared.parseUsage([
+        let result = try WhamPayload.parseUsage([
             "plan_type": "plus",
             "rate_limit": [
                 "primary_window": window(used: -10, seconds: 18_000, resetAt: 1_700_000_000),
