@@ -9,7 +9,7 @@ final class AppUpdateAssetTests: XCTestCase {
     private func row(_ suffix: String, digest: String?) -> String {
         """
         <li data-view-component="true" class="Box-row">
-          <div><a href="/j-tide/codex-bar/releases/download/v2026.09.14/codexAppBar-v2026.09.14-release.\(suffix)"><span>Download</span></a></div>
+          <div><a href="/j-tide/gauge/releases/download/v2026.09.14/codexAppBar-v2026.09.14-release.\(suffix)"><span>Download</span></a></div>
           <div><span>\(digest ?? "")</span></div>
         </li>
         """
@@ -21,7 +21,7 @@ final class AppUpdateAssetTests: XCTestCase {
         for html in [dmg + zip, zip + dmg] {
             let asset = try GitHubReleaseClient.installableWebAsset(in: "<ul>\(html)</ul>")
             XCTAssertEqual(asset.url.absoluteString,
-                "https://github.com/j-tide/codex-bar/releases/download/v2026.09.14/codexAppBar-v2026.09.14-release.zip")
+                "https://github.com/j-tide/gauge/releases/download/v2026.09.14/codexAppBar-v2026.09.14-release.zip")
             XCTAssertEqual(asset.digest, zipHash)
         }
     }
@@ -42,13 +42,13 @@ final class AppUpdateAssetTests: XCTestCase {
 
     func testReleaseDiscoveryKeepsFallbackOrderAndPairsTheDigestWithTheZIP() async throws {
         let tag = "v2026.09.14"
-        let base = "https://github.com/j-tide/codex-bar/releases"
+        let base = "https://github.com/j-tide/gauge/releases"
         for atomAvailable in [true, false] {
             var requests: [String] = []
             let client = ReleaseTestTransport { request in
                 let url = try XCTUnwrap(request.url)
                 requests.append(url.lastPathComponent)
-                XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "codex-bar/123")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Gauge/123")
                 let finalURL: URL
                 let body: String
                 if url.host == "api.github.com" { throw URLError(.notConnectedToInternet) }

@@ -1,6 +1,6 @@
 # README visual assets
 
-The READMEs use the app's existing mint mark and native macOS interface. All accounts, task titles, quotas, subscription dates, token totals, and model scores in the screenshots are demonstration data. They are not live account information or published benchmark results.
+The READMEs use the Gauge glass dial and native macOS interface. All accounts, task titles, quotas, subscription dates, token totals, and model scores in the screenshots are demonstration data. They are not live account information or published benchmark results.
 
 ## Native screenshots
 
@@ -17,13 +17,14 @@ When updating screenshots, use sample data and capture the native window composi
 
 ## Brand assets
 
-`brand-*.svg` and `download-*.svg` provide scalable wordmarks and download links. Their mark and mint/graphite palette follow the existing app icon and OAuth page. Regenerate them from the repository root:
+`brand-*.svg` and `download-*.svg` provide scalable wordmarks and download links. The wordmarks embed the Gauge app icon rendered from the layered Icon Composer source in `codexBar/AppIcon.icon`. Regenerate them from the repository root:
 
 ```sh
+scripts/generate-app-icon.sh
 python3 scripts/generate-readme-brand.py
 ```
 
-The original app icon is also shown in the README footer directly from `codexBar/Assets.xcassets/AppIcon.appiconset/icon_64.png`.
+The app icon is also shown in the README footer directly from `codexBar/Assets.xcassets/AppIcon.appiconset/icon_64.png`.
 
 ## Presentation
 

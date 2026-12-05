@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>codex-bar</string>
+	<string>Gauge</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -227,7 +227,7 @@ final class AppUpdateService: ObservableObject {
         let downloadDirectory = try makeUpdateDirectory(named: "download")
         let destinationURL = downloadDirectory.appendingPathComponent(release.assetName)
         var request = URLRequest(url: release.assetURL)
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Gauge/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
 
         return try await withCheckedThrowingContinuation { continuation in
             let task = URLSession.shared.downloadTask(with: request) { [weak self] temporaryURL, response, error in
@@ -379,7 +379,7 @@ final class AppUpdateService: ObservableObject {
         log_file="$4"
 
         {
-          echo "codex-bar updater started: $(date)"
+          echo "Gauge updater started: $(date)"
 
           i=0
           while kill -0 "$app_pid" 2>/dev/null; do
@@ -405,7 +405,7 @@ final class AppUpdateService: ObservableObject {
             /usr/bin/open "$current_app"
             rm -rf "$backup_app"
             rm -rf "$(dirname "$new_app")"
-            echo "codex-bar updater finished: $(date)"
+            echo "Gauge updater finished: $(date)"
           else
             echo "Copy failed; restoring previous app"
             rm -rf "$current_app"

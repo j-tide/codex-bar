@@ -4,9 +4,9 @@ struct GitHubReleaseClient {
     let currentBundleVersion: String
     var httpClient: HTTPDataClient = URLSessionHTTPDataClient()
 
-    private static let latestReleaseURL = URL(string: "https://api.github.com/repos/j-tide/codex-bar/releases/latest")!
-    private static let releasesAtomURL = URL(string: "https://github.com/j-tide/codex-bar/releases.atom")!
-    private static let latestReleasePageURL = URL(string: "https://github.com/j-tide/codex-bar/releases/latest")!
+    private static let latestReleaseURL = URL(string: "https://api.github.com/repos/j-tide/gauge/releases/latest")!
+    private static let releasesAtomURL = URL(string: "https://github.com/j-tide/gauge/releases.atom")!
+    private static let latestReleasePageURL = URL(string: "https://github.com/j-tide/gauge/releases/latest")!
     private static let githubBaseURL = URL(string: "https://github.com")!
 
     func latest() async throws -> AppUpdateRelease {
@@ -24,7 +24,7 @@ struct GitHubReleaseClient {
     private func fetchLatestReleaseFromAPI() async throws -> GitHubReleaseResponse {
         var request = URLRequest(url: Self.latestReleaseURL)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Gauge/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await httpClient.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -40,7 +40,7 @@ struct GitHubReleaseClient {
     private func fetchLatestReleaseFromAtom() async throws -> GitHubReleaseResponse {
         var request = URLRequest(url: Self.releasesAtomURL)
         request.timeoutInterval = 20
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Gauge/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await httpClient.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse,
@@ -58,7 +58,7 @@ struct GitHubReleaseClient {
         let asset = try await fetchInstallableAssetFromWeb(tagName: tagName)
         return GitHubReleaseResponse(
             tagName: tagName,
-            name: "codex-bar \(tagName)",
+            name: "Gauge \(tagName)",
             assets: [asset]
         )
     }
@@ -66,7 +66,7 @@ struct GitHubReleaseClient {
     private func fetchLatestReleaseFromLatestPage() async throws -> GitHubReleaseResponse {
         var latestRequest = URLRequest(url: Self.latestReleasePageURL)
         latestRequest.timeoutInterval = 20
-        latestRequest.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
+        latestRequest.setValue("Gauge/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
 
         let (_, latestResponse) = try await httpClient.data(for: latestRequest)
         guard let httpResponse = latestResponse as? HTTPURLResponse,
@@ -79,20 +79,20 @@ struct GitHubReleaseClient {
         let asset = try await fetchInstallableAssetFromWeb(tagName: tagName)
         return GitHubReleaseResponse(
             tagName: tagName,
-            name: "codex-bar \(tagName)",
+            name: "Gauge \(tagName)",
             assets: [asset]
         )
     }
 
     private func fetchInstallableAssetFromWeb(tagName: String) async throws -> GitHubReleaseAsset {
         let escapedTag = tagName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? tagName
-        guard let assetsURL = URL(string: "https://github.com/j-tide/codex-bar/releases/expanded_assets/\(escapedTag)") else {
+        guard let assetsURL = URL(string: "https://github.com/j-tide/gauge/releases/expanded_assets/\(escapedTag)") else {
             throw AppUpdateError.invalidReleaseResponse
         }
 
         var request = URLRequest(url: assetsURL)
         request.timeoutInterval = 20
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Gauge/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await httpClient.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse,
@@ -134,7 +134,7 @@ struct GitHubReleaseClient {
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         request.timeoutInterval = 20
-        request.setValue("codex-bar/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Gauge/\(currentBundleVersion)", forHTTPHeaderField: "User-Agent")
 
         guard let (_, response) = try? await httpClient.data(for: request),
               let httpResponse = response as? HTTPURLResponse,

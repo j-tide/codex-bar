@@ -95,8 +95,8 @@ private struct AccessibilitySetupView: View {
         let icon = NSWorkspace.shared.icon(forFile: appURL.path)
         VStack(alignment: .leading, spacing: 16) {
             Text(L.zh
-                 ? "把下方图标拖到「系统设置 → 隐私与安全性 → 辅助功能」列表，再打开 codex-bar 的开关。"
-                 : "Drag the icon below into the Accessibility list in System Settings → Privacy & Security, then turn on codex-bar.")
+                 ? "把下方图标拖到「系统设置 → 隐私与安全性 → 辅助功能」列表，再打开 Gauge 的开关。"
+                 : "Drag the icon below into the Accessibility list in System Settings → Privacy & Security, then turn on Gauge.")
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 12) {
@@ -106,7 +106,7 @@ private struct AccessibilitySetupView: View {
                     .frame(width: 48, height: 48)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("codex-bar").font(.headline)
+                    Text("Gauge").font(.headline)
                     Text(L.zh ? "拖动到辅助功能列表" : "Drag to the Accessibility list")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

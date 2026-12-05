@@ -26,7 +26,7 @@ struct AntigravityActivityView: View {
                     status(checkingAccount ? (L.zh ? "正在核对 Antigravity 当前账号" : "Checking the current Antigravity account")
                            : (L.zh ? "核对当前 Antigravity 账号后可查看对话" : "Check the current Antigravity account to see conversations"))
                 } else if activityCenter.needsAccessibilityPermission {
-                    status(L.zh ? "允许当前运行的 codex-bar 读取 Antigravity 窗口。" : "Allow this copy of codex-bar to read the Antigravity window.",
+                    status(L.zh ? "允许当前运行的 Gauge 读取 Antigravity 窗口。" : "Allow this copy of Gauge to read the Antigravity window.",
                            title: L.zh ? "需要辅助功能权限" : "Accessibility access needed")
                     Button(L.zh ? "设置辅助功能" : "Set Up Accessibility", action: AntigravityAccessibilityPrompt.show)
                         .popupGlassButton(compact: true)

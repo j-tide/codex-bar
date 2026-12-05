@@ -173,8 +173,8 @@ private final class AppStatusBarController: NSObject {
                 if ProcessInfo.processInfo.arguments.contains("--test-task-notification") {
                     let id = SystemTaskNotificationClient.identifierPrefix + "diagnostic-" + UUID().uuidString
                     let content = UNMutableNotificationContent()
-                    content.title = L.zh ? "codex-bar 通知测试" : "codex-bar notification test"
-                    content.body = L.zh ? "看到绿色图标即表示新通知通道生效。" : "A green icon confirms that the new notification channel is active."
+                    content.title = L.zh ? "Gauge 通知测试" : "Gauge notification test"
+                    content.body = L.zh ? "看到玻璃表盘图标即表示新通知通道生效。" : "A glass dial icon confirms that the new notification channel is active."
                     content.sound = .default
                     NotificationBridge.shared.add(
                         UNNotificationRequest(identifier: id, content: content, trigger: nil),
@@ -287,7 +287,7 @@ private final class AppStatusBarController: NSObject {
         let lights = add(L.zh ? "显示任务状态" : "Show Task Status", #selector(toggleStatusFromMenu))
         lights.state = quotaDisplay?.showStatusLights == true ? .on : .off
         menu.addItem(.separator())
-        _ = add(L.quit + " codex-bar…", #selector(quitFromMenu))
+        _ = add(L.quit + " Gauge…", #selector(quitFromMenu))
         NSMenu.popUpContextMenu(menu, with: event, for: button)
     }
 
@@ -435,7 +435,7 @@ private final class AppStatusBarController: NSObject {
             details = !store.accounts.isEmpty ? summary.details + "\n\nCodex · " + tasks : summary.details
         }
         button.toolTip = details
-        button.setAccessibilityLabel("codex-bar · " + quotaDisplay.amountMode.label + " · " + summary.lines.map(\.text).joined(separator: " · "))
+        button.setAccessibilityLabel("Gauge · " + quotaDisplay.amountMode.label + " · " + summary.lines.map(\.text).joined(separator: " · "))
         button.setAccessibilityHelp(details)
     }
 
@@ -489,7 +489,7 @@ private final class AppStatusBarController: NSObject {
                 NSApplication.shared.activate(ignoringOtherApps: true)
                 let alert = NSAlert()
                 alert.messageText = L.zh ? "无法打开通知设置" : "Could not open Notification Settings"
-                alert.informativeText = L.zh ? "请打开系统设置 → 通知，找到绿色图标的 codex-bar。" : "Open System Settings → Notifications and find codex-bar with the green icon."
+                alert.informativeText = L.zh ? "请打开系统设置 → 通知，找到玻璃表盘图标的 Gauge。" : "Open System Settings → Notifications and find Gauge with the glass dial icon."
                 PopupModalPresenter.run { alert.runModal() }
             }
         }

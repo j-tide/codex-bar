@@ -17,7 +17,7 @@ class RestartLocalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.fixture_directory = tempfile.TemporaryDirectory()
-        cls.fixture = Path(cls.fixture_directory.name) / "codexAppBar.app"
+        cls.fixture = Path(cls.fixture_directory.name) / "Gauge.app"
         contents = cls.fixture / "Contents"
         (contents / "MacOS").mkdir(parents=True)
         (contents / "Resources").mkdir()
@@ -50,7 +50,7 @@ class RestartLocalTests(unittest.TestCase):
         self.script = self.root / "scripts/restart-local.sh"
         shutil.copy2(REPOSITORY_ROOT / "scripts/restart-local.sh", self.script)
         self.derived = Path(self.temporary_directory.name) / "temporary build"
-        self.source_app = self.derived / "Build/Products/Debug/codexAppBar.app"
+        self.source_app = self.derived / "Build/Products/Debug/Gauge.app"
         self.source_app.parent.mkdir(parents=True)
         shutil.copytree(self.fixture, self.source_app)
         self.trace = Path(self.temporary_directory.name) / "commands.jsonl"
@@ -179,7 +179,7 @@ class RestartLocalTests(unittest.TestCase):
 
     def test_relative_derived_data_resolves_from_repository(self):
         relative = Path("custom build")
-        destination = self.root / relative / "Build/Products/Debug/codexAppBar.app"
+        destination = self.root / relative / "Build/Products/Debug/Gauge.app"
         destination.parent.mkdir(parents=True)
         shutil.copytree(self.fixture, destination)
         result = self.invoke("--run-only", "--derived-data", str(relative))

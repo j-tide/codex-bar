@@ -87,7 +87,7 @@ enum L {
     static var codexHookInstallButton: String { zh ? "安装钩子" : "Install Hooks" }
     static var codexHookUpdateButton: String { zh ? "更新钩子" : "Update Hooks" }
     static var codexHookInstallConfirmTitle: String {
-        zh ? "安装 codex-bar 钩子？" : "Install codex-bar hooks?"
+        zh ? "安装 Gauge 钩子？" : "Install Gauge hooks?"
     }
     static func codexHookInstallConfirmInfo(_ path: String) -> String {
         zh
@@ -123,8 +123,8 @@ enum L {
     }
     static var taskAttentionNotificationPermissionDenied: String {
         zh
-            ? "通知未启用。请在系统设置中允许绿色图标的 codex-bar 发送通知。"
-            : "Notifications are off. In System Settings, allow notifications for codex-bar with the green icon."
+            ? "通知未启用。请在系统设置中允许玻璃表盘图标的 Gauge 发送通知。"
+            : "Notifications are off. In System Settings, allow notifications for Gauge with the glass dial icon."
     }
     static var taskAttentionNotificationTitle: String { zh ? "Codex 需要处理" : "Codex needs attention" }
     static var taskCompletedNotificationTitle: String { zh ? "Codex 任务已完成" : "Codex task completed" }
@@ -248,15 +248,15 @@ enum L {
     }
     static var updateInstalling: String { zh ? "正在安装更新" : "Installing update" }
     static var updateInstallingDetail: String {
-        zh ? "codex-bar 将自动退出并重新打开。" : "codex-bar will quit and reopen automatically."
+        zh ? "Gauge 将自动退出并重新打开。" : "Gauge will quit and reopen automatically."
     }
     static func updateInstallConfirmTitle(_ version: String) -> String {
         zh ? "安装 \(version)？" : "Install \(version)?"
     }
     static var updateInstallConfirmInfo: String {
         zh
-            ? "安装时会退出并替换 codex-bar，完成后自动重新打开。"
-            : "Installing will quit and replace codex-bar, then reopen it automatically."
+            ? "安装时会退出并替换 Gauge，完成后自动重新打开。"
+            : "Installing will quit and replace Gauge, then reopen it automatically."
     }
     static var updateInstallConfirmButton: String { zh ? "安装并重启" : "Install & Relaunch" }
     static var updateUpToDate: String { zh ? "已是最新版本" : "Already up to date" }
@@ -265,7 +265,7 @@ enum L {
     }
     static var updateFailedTitle: String { zh ? "更新失败" : "Update failed" }
     static var updateNotificationTitle: String {
-        zh ? "codex-bar 有新版本" : "codex-bar update available"
+        zh ? "Gauge 有新版本" : "Gauge update available"
     }
     static func updateNotificationBody(_ name: String) -> String {
         zh ? "\(name) 已发布，点按打开菜单并安装。" : "\(name) is available. Click to open the menu and install it."
@@ -280,7 +280,7 @@ enum L {
         zh ? "关闭更新完成提示" : "Dismiss update completed"
     }
     static var updateInstalledNotificationTitle: String {
-        zh ? "codex-bar 更新完成" : "codex-bar update complete"
+        zh ? "Gauge 更新完成" : "Gauge update complete"
     }
     static func updateInstalledNotificationBody(_ version: String) -> String {
         zh ? "已升级至 \(version)。" : "Updated to \(version)."
@@ -292,7 +292,7 @@ enum L {
         zh ? "GitHub 请求失败：HTTP \(status)" : "GitHub request failed: HTTP \(status)"
     }
     static var updateErrorNoAsset: String {
-        zh ? "最新 release 中没有可安装的 codexAppBar zip" : "The latest release has no installable codexAppBar zip"
+        zh ? "最新 release 中没有可安装的 Gauge ZIP" : "The latest release has no installable Gauge ZIP"
     }
     static var updateErrorDownloadMissingFile: String {
         zh ? "下载完成但找不到临时文件" : "Download finished but the temporary file is missing"
@@ -301,7 +301,7 @@ enum L {
         zh ? "下载包 SHA-256 校验不一致" : "Downloaded package SHA-256 did not match"
     }
     static var updateErrorAppNotFound: String {
-        zh ? "压缩包中没有找到 codexAppBar.app" : "Could not find codexAppBar.app in the archive"
+        zh ? "压缩包中没有找到应用" : "Could not find the app in the archive"
     }
     static var updateErrorBundleIdentifierMismatch: String {
         zh ? "下载的 App 标识与当前 App 不一致" : "Downloaded app identifier does not match this app"
@@ -455,7 +455,7 @@ extension NativeAntigravityError: LocalizedError {
     nonisolated var errorDescription: String? {
         switch self {
         case .missingDesktop: return L.zh ? "请先安装并打开 Antigravity 桌面应用。" : "Install and open Antigravity desktop."
-        case .accessibility: return L.zh ? "请在系统设置 → 隐私与安全性 → 辅助功能中允许 codex-bar（若已勾选，先选中点「-」移除再重新添加），再重试。" : "Allow codex-bar in System Settings → Privacy & Security → Accessibility (if already checked, remove with '-' and re-add), then retry."
+        case .accessibility: return L.zh ? "请在系统设置 → 隐私与安全性 → 辅助功能中允许 Gauge（若已勾选，先选中点「-」移除再重新添加），再重试。" : "Allow Gauge in System Settings → Privacy & Security → Accessibility (if already checked, remove with '-' and re-add), then retry."
         case .accountView: return L.zh ? "请在 Antigravity 打开设置 → 账号，然后点击面板右上角的刷新按钮。" : "Open Settings → Account in Antigravity, then use Refresh at the top right of the panel."
         case .needsLogin: return L.zh ? "请在 Antigravity 的 Google 登录页完成授权。" : "Complete Google sign-in in Antigravity."
         case .identityChanged: return L.zh ? "桌面账号已改变，请重新核对后操作。" : "The desktop account changed. Check it before continuing."

@@ -5,8 +5,8 @@ PROJECT="codexBar.xcodeproj"
 SCHEME="codexBar"
 CONFIGURATION="Release"
 ARCHIVE_PATH="build/codexBar.xcarchive"
-APP_RELATIVE_PATH="Products/Applications/codexAppBar.app"
-DEFAULT_REPO="j-tide/codex-bar"
+APP_RELATIVE_PATH="Products/Applications/Gauge.app"
+DEFAULT_REPO="j-tide/gauge"
 
 REPO="$DEFAULT_REPO"
 TAG=""
@@ -195,7 +195,7 @@ Usage: scripts/release.sh [options]
 
 Options:
   --tag TAG          指定日期版本 tag；格式为 vYYYY.MM.DD[.N]，冲突时自动递增为 .1/.2
-  --repo OWNER/REPO  GitHub 仓库；默认 j-tide/codex-bar
+  --repo OWNER/REPO  GitHub 仓库；默认 j-tide/gauge
   --notes-file FILE  使用自定义中文 release notes 文件
   --sign-identity ID 指定签名证书（如哈希或名称，或 '-' 使用 ad-hoc；也可设 CODEXBAR_RELEASE_SIGN_IDENTITY / CODEXBAR_SIGNING_IDENTITY）
   --yes             跳过交互确认
@@ -567,11 +567,12 @@ fi
 bundle_version="$date_suffix"
 marketing_version="${release_year}.${release_month}.${release_day}"
 public_version="$TAG"
+# Older installed versions match this ZIP prefix on GitHub’s web fallback.
 asset_name="codexAppBar-${public_version}-release.zip"
 asset_path="dist/${asset_name}"
 # Keep the ZIP before the DMG in GitHub's filename ordering. Older clients
 # pair the ZIP URL with the first page digest, so they need ZIP first to upgrade.
-dmg_name="codexAppBar-${public_version}-setup.dmg"
+dmg_name="Gauge-${public_version}-setup.dmg"
 dmg_path="dist/${dmg_name}"
 app_path="${ARCHIVE_PATH}/${APP_RELATIVE_PATH}"
 
@@ -640,7 +641,7 @@ if [[ "$DRY_RUN" != 1 ]]; then
 fi
 
 run_progress "ZIP 完整性校验中" "ZIP 校验完成" unzip -t "$asset_path"
-run_progress "DMG 打包及校验中" "DMG 打包及校验完成" bash scripts/package-dmg.sh "$app_path" "$dmg_path" "codex-bar $public_version"
+run_progress "DMG 打包及校验中" "DMG 打包及校验完成" bash scripts/package-dmg.sh "$app_path" "$dmg_path" "Gauge $public_version"
 
 sha256="dry-run"
 dmg_sha256="dry-run"
@@ -666,13 +667,13 @@ confirm "确认创建 tag、推送并发布 GitHub Release？" || {
   cancel_release
 }
 
-run_progress "创建 tag 中" "tag 已创建" git tag -a "$TAG" -m "codex-bar $TAG"
+run_progress "创建 tag 中" "tag 已创建" git tag -a "$TAG" -m "Gauge $TAG"
 run_progress "推送 main 中" "main 已推送" git push origin "$current_branch"
 run_progress "推送 tag 中" "tag 已推送" git push origin "$TAG"
 
 run_progress "发布 GitHub Release 中" "GitHub Release 已发布" gh release create "$TAG" "$asset_path" "$dmg_path" \
   --repo "$REPO" \
-  --title "codex-bar $TAG" \
+  --title "Gauge $TAG" \
   --notes-file "$notes_tmp" \
   --latest
 

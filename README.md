@@ -2,22 +2,22 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand-zh-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand-zh-light.svg">
-  <img src="docs/assets/brand-zh-light.svg" width="900" alt="codex-bar — 任务、额度、用量。抬眼就知道。">
+  <img src="docs/assets/brand-zh-light.svg" width="900" alt="Gauge — 任务、额度、用量。抬眼就知道。">
 </picture>
 </h1>
 
 <p align="center">在 macOS 菜单栏查看 Codex 与 Antigravity 的额度、模型评分和本机用量。</p>
 
 <p align="center">
-  <a href="https://github.com/j-tide/codex-bar/releases/latest"><img src="docs/assets/download-zh.svg" width="224" height="48" alt="下载 macOS 版"></a>
+  <a href="https://github.com/j-tide/gauge/releases/latest"><img src="docs/assets/download-zh.svg" width="224" height="48" alt="下载 macOS 版"></a>
 </p>
 
 <p align="center">
-  <a href="#快速开始">快速开始</a> · <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="https://github.com/j-tide/codex-bar/issues">反馈问题</a> · <a href="README_EN.md">English</a>
+  <a href="#快速开始">快速开始</a> · <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="https://github.com/j-tide/gauge/issues">反馈问题</a> · <a href="README_EN.md">English</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/j-tide/codex-bar/releases/latest"><img src="https://img.shields.io/github/v/release/j-tide/codex-bar?style=flat&amp;label=release&amp;color=16705f" alt="最新版本"></a>
+  <a href="https://github.com/j-tide/gauge/releases/latest"><img src="https://img.shields.io/github/v/release/j-tide/gauge?style=flat&amp;label=release&amp;color=16705f" alt="最新版本"></a>
   <img src="https://img.shields.io/badge/macOS-15.6%2B-667b75?style=flat" alt="macOS 15.6 或更高版本">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-667b75?style=flat" alt="MIT License"></a>
 </p>
@@ -27,7 +27,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-zh-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-zh-light.png">
-  <img src="docs/assets/overview-zh-light.png" width="900" alt="codex-bar 原生双列面板：任务活动、账号额度、模型评分与 Token 用量">
+  <img src="docs/assets/overview-zh-light.png" width="900" alt="Gauge 原生双列面板：任务活动、账号额度、模型评分与 Token 用量">
 </picture>
 
 <p align="center"><sub>原生 SwiftUI · 浅色 / 深色 · 中文 / English<br>截图使用示例数据，账号、任务与评分仅用于展示。</sub></p>
@@ -100,7 +100,7 @@ Codex Radar 第三方评分 · 30 天用量曲线 · 16 周热力图 · 区间�
 
 ## 快速开始
 
-1. **安装**：从 [Releases](https://github.com/j-tide/codex-bar/releases/latest) 下载 DMG，将应用拖入 Applications。也提供 ZIP 包。
+1. **安装**：从 [Releases](https://github.com/j-tide/gauge/releases/latest) 下载 DMG，将应用拖入 Applications。也提供 ZIP 包。
 2. **登录**：打开菜单栏面板，点击「添加」完成 OAuth 登录，或导入已有账号。
 3. **连接任务**：按提示安装 hooks；需要系统通知时，再开启任务提醒。
 
@@ -114,15 +114,15 @@ Codex Radar 第三方评分 · 30 天用量曲线 · 16 周热力图 · 区间�
 
 社区项目，与 OpenAI 无隶属关系；部分能力依赖 Codex 内部文件与非公开接口。
 
-## 一起完善 codex-bar
+## 一起完善 Gauge
 
-欢迎提交 [Issue](https://github.com/j-tide/codex-bar/issues) 或 Pull Request。界面改动请同时检查中英文和浅深主题。
+欢迎提交 [Issue](https://github.com/j-tide/gauge/issues) 或 Pull Request。界面改动请同时检查中英文和浅深主题。
 
 [本地开发](docs/guide.zh-CN.md#本地开发) · [代码导航与发布](docs/guide.zh-CN.md#代码导航与发布) · [通知说明](docs/notification-prompts.md) · [架构地图](docs/architecture/map.md)
 
 ---
 
 <p align="center">
-  <img src="codexBar/Assets.xcassets/AppIcon.appiconset/icon_64.png" width="32" height="32" alt="codex-bar logo"><br>
+  <img src="codexBar/Assets.xcassets/AppIcon.appiconset/icon_64.png" width="32" height="32" alt="Gauge logo"><br>
   <sub>基于 <a href="https://github.com/xmasdong/codexbar">xmasdong/codexbar</a> 发展 · 评分数据来自 <a href="https://codexradar.com/">Codex Radar</a> · <a href="LICENSE">MIT License</a></sub>
 </p>

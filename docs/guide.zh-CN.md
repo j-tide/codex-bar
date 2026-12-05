@@ -21,15 +21,15 @@
 
 点击弹窗右上角的 Codex / Antigravity 切换平台，顶部菜单栏的额度进度条会随之切换。上次更新时间显示在切换按钮左侧。底栏的「已用 / 剩余」控制进度条显示的数值。
 
-在 Antigravity 页底栏点「添加」。codex-bar 会打开官方桌面的账号设置，识别当前账号，或发起官方 Google 登录。若缺少辅助功能权限，按面板提示在系统设置中允许 codex-bar，授权后会继续刚才的操作。点已保存账号的「切换」会调用本机 Antigravity Tools；请先在 Tools 中添加并授权目标账号。官方桌面显示目标邮箱后，codex-bar 才会将它标为当前账号。[Google 登录说明](https://antigravity.google/docs/install/)
+在 Antigravity 页底栏点「添加」。Gauge 会打开官方桌面的账号设置，识别当前账号，或发起官方 Google 登录。若缺少辅助功能权限，按面板提示在系统设置中允许 Gauge，授权后会继续刚才的操作。点已保存账号的「切换」会调用本机 Antigravity Tools；请先在 Tools 中添加并授权目标账号。官方桌面显示目标邮箱后，Gauge 才会将它标为当前账号。[Google 登录说明](https://antigravity.google/docs/install/)
 
 Antigravity 页左上角从官方桌面的会话侧栏读取当前窗口可见的进行中对话。切换账号期间暂停显示，窗口和侧栏可读取后会自动更新。
 
 在 Antigravity 页底栏点「导入」，可选择 Antigravity Tools 导出的账号 JSON 文件，也可直接粘贴 JSON。账号卡片以邮箱前缀作为显示名，下一行显示完整邮箱。重复邮箱会合并。「查看中」表示正在展开这张卡片，官方桌面核对成功的账号会标记为「当前账号」。待读取的额度显示为「—」。
 
-若浏览器给出一次性授权码，在原登录窗口填写。codex-bar 检测到受支持的授权码输入框时，也可在面板使用「一次性授权码 → 提交授权码」。授权码仅在本次提交使用。待桌面显示目标邮箱，面板才会更新「桌面当前」。取消将停止本次检测；已在官方客户端完成的操作以桌面实际状态为准。
+若浏览器给出一次性授权码，在原登录窗口填写。Gauge 检测到受支持的授权码输入框时，也可在面板使用「一次性授权码 → 提交授权码」。授权码仅在本次提交使用。待桌面显示目标邮箱，面板才会更新「桌面当前」。取消将停止本次检测；已在官方客户端完成的操作以桌面实际状态为准。
 
-额度按账号和模型组展示。点击右上角刷新时，codex-bar 会先尝试读取官方 agy 的额度。若读取失败且有辅助功能权限，会打开 Antigravity 桌面核对登录账号，再读取模型页的额度。组内窗口可用信息、重置时间和采样时间随来源显示；备用账号显示上次读数。选择图钉即可改变菜单栏关注组。[官方额度面板](https://antigravity.google/docs/cli/commands/usage) · [官方状态行字段](https://antigravity.google/docs/cli/statusline/)
+额度按账号和模型组展示。点击右上角刷新时，Gauge 会先尝试读取官方 agy 的额度。若读取失败且有辅助功能权限，会打开 Antigravity 桌面核对登录账号，再读取模型页的额度。组内窗口可用信息、重置时间和采样时间随来源显示；备用账号显示上次读数。选择图钉即可改变菜单栏关注组。[官方额度面板](https://antigravity.google/docs/cli/commands/usage) · [官方状态行字段](https://antigravity.google/docs/cli/statusline/)
 
 左下显示当前平台的模型智商，右下显示本机 Token 用量。当前速度只使用连续生成样本，完成后有可信生成时间时可显示上次均速。
 
@@ -39,12 +39,12 @@ Antigravity 页左上角从官方桌面的会话侧栏读取当前窗口可见�
 
 需要 **macOS 15.6 或更高版本**。与本机 Codex 桌面应用配合使用；账号额度和模型评分需要网络连接。
 
-从 [Releases](https://github.com/j-tide/codex-bar/releases/latest) 选择安装包：
+从 [Releases](https://github.com/j-tide/gauge/releases/latest) 选择安装包：
 
 | 安装包 | 安装方式 |
 | :--- | :--- |
-| **DMG** · 推荐 | 下载 `codexAppBar-*-setup.dmg`，打开后将应用拖入 **Applications**。 |
-| **ZIP** | 下载 `codexAppBar-*-release.zip`，解压后将 `codexAppBar.app` 移入 **Applications**。 |
+| **DMG** · 推荐 | 下载 `Gauge-*-setup.dmg`，打开后将应用拖入 **Applications**。 |
+| **ZIP** | 下载 `codexAppBar-*-release.zip`，解压后将 `Gauge.app` 移入 **Applications**。 |
 
 启动后，点击 macOS 菜单栏中的图标打开面板。后续可在应用内更新。
 
@@ -56,9 +56,9 @@ Antigravity 页左上角从官方桌面的会话侧栏读取当前窗口可见�
 </details>
 
 <details>
-<summary>为什么安装包仍叫 codexAppBar？</summary>
+<summary>从 codex-bar 升级</summary>
 
-项目和应用显示名已更名为 **codex-bar**。为兼容现有安装与自动更新，应用包名 `codexAppBar.app`、发布附件前缀、Bundle ID 和本地数据路径沿用原有命名。旧版本也可能仍显示 CodexAppBar。
+旧版更新器通过 `codexAppBar-*-release.zip` 识别升级包。从旧版更新后，应用显示为 **Gauge**，文件可能仍叫 `codexAppBar.app`。退出应用后，可在访达将它改名为 `Gauge.app`。账号和设置会继续沿用。
 
 </details>
 
@@ -83,7 +83,7 @@ Antigravity 页左上角从官方桌面的会话侧栏读取当前窗口可见�
 
 ## 数据与隐私
 
-codex-bar 在本机运行，不需要自建后端。它读取本地 Codex 状态，并直接访问账号接口、Codex Radar 和 GitHub Releases。
+Gauge 在本机运行，不需要自建后端。它读取本地 Codex 状态，并直接访问账号接口、Codex Radar 和 GitHub Releases。
 
 | 数据 | 来源与用途 |
 | :--- | :--- |
@@ -92,7 +92,7 @@ codex-bar 在本机运行，不需要自建后端。它读取本地 Codex 状态
 | 任务活动 | `~/.codex/codexbar/sessions/` 中的 hook 状态，结合本地 SQLite、任务索引与 `.codex-global-state.json` 解析标题、排序和未读状态。 |
 | Token 统计 | 从本地 SQLite 定位会话日志，按 JSONL 中带时间戳的用量增量统计；索引缓存位于 `~/Library/Caches/codexAppBar/`，不保存提示词、回复或凭证。 |
 | 模型评分与重置窗口提示 | [Codex Radar](https://codexradar.com/) 的公开数据；评分是第三方评测，重置窗口提示不替代账号实际额度。 |
-| 应用更新 | 本仓库的 [GitHub Releases](https://github.com/j-tide/codex-bar/releases)。 |
+| 应用更新 | 本仓库的 [GitHub Releases](https://github.com/j-tide/gauge/releases)。 |
 
 **请像保护密码一样保护账号文件。** 账号池和导出的 JSON 包含登录凭证，不要提交到仓库、上传到 Issue 或附在截图中。任务通知不携带对话内容；本地用量索引只缓存统计所需的数据。
 
@@ -126,8 +126,8 @@ codex-bar 在本机运行，不需要自建后端。它读取本地 Codex 状态
 使用带 **macOS 26 SDK 的 Xcode 26 或更新版本**；应用部署目标仍为 macOS 15.6。界面基于 SwiftUI / AppKit，统计使用系统 SQLite。
 
 ```sh
-git clone https://github.com/j-tide/codex-bar.git
-cd codex-bar
+git clone https://github.com/j-tide/gauge.git
+cd gauge
 open codexBar.xcodeproj
 ```
 

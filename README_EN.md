@@ -2,22 +2,22 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand-en-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand-en-light.svg">
-  <img src="docs/assets/brand-en-light.svg" width="900" alt="codex-bar — Your Codex, at a glance.">
+  <img src="docs/assets/brand-en-light.svg" width="900" alt="Gauge — Activity, quotas, and usage at a glance.">
 </picture>
 </h1>
 
 <p align="center">View Codex and Antigravity quotas, model scores, and local token usage in the macOS menu bar.</p>
 
 <p align="center">
-  <a href="https://github.com/j-tide/codex-bar/releases/latest"><img src="docs/assets/download-en.svg" width="252" height="48" alt="Download for macOS"></a>
+  <a href="https://github.com/j-tide/gauge/releases/latest"><img src="docs/assets/download-en.svg" width="252" height="48" alt="Download for macOS"></a>
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> · <a href="docs/guide.en.md">User guide</a> · <a href="https://github.com/j-tide/codex-bar/issues">Report an issue</a> · <a href="README.md">简体中文</a>
+  <a href="#quick-start">Quick start</a> · <a href="docs/guide.en.md">User guide</a> · <a href="https://github.com/j-tide/gauge/issues">Report an issue</a> · <a href="README.md">简体中文</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/j-tide/codex-bar/releases/latest"><img src="https://img.shields.io/github/v/release/j-tide/codex-bar?style=flat&amp;label=release&amp;color=16705f" alt="Latest release"></a>
+  <a href="https://github.com/j-tide/gauge/releases/latest"><img src="https://img.shields.io/github/v/release/j-tide/gauge?style=flat&amp;label=release&amp;color=16705f" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-15.6%2B-667b75?style=flat" alt="macOS 15.6 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-667b75?style=flat" alt="MIT License"></a>
 </p>
@@ -27,7 +27,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-en-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-en-light.png">
-  <img src="docs/assets/overview-en-light.png" width="900" alt="The native codex-bar panel with tasks, account quotas, model scores, and token usage">
+  <img src="docs/assets/overview-en-light.png" width="900" alt="The native Gauge panel with tasks, account quotas, model scores, and token usage">
 </picture>
 
 <p align="center"><sub>Native SwiftUI · Light / dark · English / Chinese<br>Screenshots use sample accounts, tasks, usage, and scores.</sub></p>
@@ -100,7 +100,7 @@ Third-party Codex Radar scores · 30-day usage curve · 16-week heatmap · Disti
 
 ## Quick start
 
-1. **Install**: download the DMG from [Releases](https://github.com/j-tide/codex-bar/releases/latest), then drag the app into Applications. A ZIP is also available.
+1. **Install**: download the DMG from [Releases](https://github.com/j-tide/gauge/releases/latest), then drag the app into Applications. A ZIP is also available.
 2. **Sign in**: open the menu bar panel and click **Add** to complete OAuth, or import an existing account.
 3. **Connect tasks**: follow the hook installation prompt. Enable task reminders if you want system notifications.
 
@@ -114,15 +114,15 @@ Task activity and usage come from local Codex files. Quotas, scores, and updates
 
 A community project, unaffiliated with OpenAI. Some features depend on internal Codex files and unofficial APIs.
 
-## Help shape codex-bar
+## Help shape Gauge
 
-[Issues](https://github.com/j-tide/codex-bar/issues) and pull requests are welcome. For UI changes, check both languages and both themes.
+[Issues](https://github.com/j-tide/gauge/issues) and pull requests are welcome. For UI changes, check both languages and both themes.
 
 [Development](docs/guide.en.md#development) · [Code map and releases](docs/guide.en.md#code-map-and-releases) · [Notification behavior](docs/notification-prompts.md) · [Architecture map (Chinese)](docs/architecture/map.md)
 
 ---
 
 <p align="center">
-  <img src="codexBar/Assets.xcassets/AppIcon.appiconset/icon_64.png" width="32" height="32" alt="codex-bar logo"><br>
+  <img src="codexBar/Assets.xcassets/AppIcon.appiconset/icon_64.png" width="32" height="32" alt="Gauge logo"><br>
   <sub>Built on <a href="https://github.com/xmasdong/codexbar">xmasdong/codexbar</a> · Scores by <a href="https://codexradar.com/">Codex Radar</a> · <a href="LICENSE">MIT License</a></sub>
 </p>

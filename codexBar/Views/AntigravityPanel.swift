@@ -344,8 +344,8 @@ struct AntigravityPanel: View {
                 tint: CodexStatusPalette.warning,
                 title: L.zh ? "需要辅助功能权限" : "Accessibility access needed",
                 detail: L.zh
-                    ? "允许 codex-bar 打开 Antigravity 登录页并提交浏览器返回的授权码。"
-                    : "Allow codex-bar to open Antigravity sign-in and submit your authorization code.",
+                    ? "允许 Gauge 打开 Antigravity 登录页并提交浏览器返回的授权码。"
+                    : "Allow Gauge to open Antigravity sign-in and submit your authorization code.",
                 cancelTitle: nil,
                 confirmTitle: L.zh ? "设置辅助功能" : "Set Up Accessibility",
                 confirmTint: CodexStatusPalette.warning,

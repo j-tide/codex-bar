@@ -1,0 +1,53 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.51,0.85,0.98,1",
+          "extended-srgb:0.29,0.42,0.82,1"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.15,0.33,0.52,1",
+          "extended-srgb:0.06,0.08,0.27,1"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Gauge",
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "Dial.svg",
+          "name": "Arc and needle"
+        }
+      ],
+      "lighting": "individual",
+      "shadow": { "kind": "neutral", "opacity": 0.34 },
+      "specular": true,
+      "translucency": { "enabled": true, "value": 0.32 }
+    },
+    {
+      "name": "Lens",
+      "blur-material": 0.24,
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "Lens.svg",
+          "name": "Clear lens"
+        }
+      ],
+      "lighting": "individual",
+      "shadow": { "kind": "neutral", "opacity": 0.22 },
+      "specular": true,
+      "translucency": { "enabled": true, "value": 0.72 }
+    }
+  ],
+  "supported-platforms": { "squares": "shared" }
+}

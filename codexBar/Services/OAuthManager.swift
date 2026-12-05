@@ -304,7 +304,7 @@ final class LocalCallbackServer {
               let url = URLComponents(string: "http://localhost" + path[1]), url.path == callbackPath,
               url.queryItems?.first(where: { $0.name == "state" })?.value == expectedState,
               let code = url.queryItems?.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
-            respond(fd, status: "400 Bad Request", body: "This authorization link is no longer valid. Return to codex-bar and use the latest page.")
+            respond(fd, status: "400 Bad Request", body: "This authorization link is no longer valid. Return to Gauge and use the latest page.")
             return
         }
         let html = OAuthCallbackPage.html(chinese: L.zh)

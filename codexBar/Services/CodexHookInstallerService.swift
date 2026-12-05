@@ -52,49 +52,49 @@ final class CodexHookInstallerService: ObservableObject {
             event: "SessionStart",
             matcher: "compact",
             scriptArguments: ["SessionStart", "compact"],
-            statusMessage: "Marking codex-bar processing"
+            statusMessage: "Marking Gauge processing"
         ),
         CodexHookSpec(
             event: "SessionStart",
             matcher: "startup|resume|clear",
             scriptArguments: ["SessionStart"],
-            statusMessage: "Syncing codex-bar status"
+            statusMessage: "Syncing Gauge status"
         ),
         CodexHookSpec(
             event: "UserPromptSubmit",
             matcher: nil,
             scriptArguments: ["UserPromptSubmit"],
-            statusMessage: "Marking codex-bar running"
+            statusMessage: "Marking Gauge running"
         ),
         CodexHookSpec(
             event: "PreCompact",
             matcher: nil,
             scriptArguments: ["PreCompact"],
-            statusMessage: "Syncing codex-bar status"
+            statusMessage: "Syncing Gauge status"
         ),
         CodexHookSpec(
             event: "PostCompact",
             matcher: nil,
             scriptArguments: ["PostCompact"],
-            statusMessage: "Syncing codex-bar status"
+            statusMessage: "Syncing Gauge status"
         ),
         CodexHookSpec(
             event: "Interrupt",
             matcher: nil,
             scriptArguments: ["Interrupt"],
-            statusMessage: "Syncing codex-bar status"
+            statusMessage: "Syncing Gauge status"
         ),
         CodexHookSpec(
             event: "SessionEnd",
             matcher: nil,
             scriptArguments: ["SessionEnd"],
-            statusMessage: "Syncing codex-bar status"
+            statusMessage: "Syncing Gauge status"
         ),
         CodexHookSpec(
             event: "Stop",
             matcher: nil,
             scriptArguments: ["Stop"],
-            statusMessage: "Marking codex-bar ready"
+            statusMessage: "Marking Gauge ready"
         )
     ]
 

@@ -29,7 +29,7 @@ Choose **Import** in the Antigravity footer and choose an account JSON export fr
 
 If the browser returns an authorization code, enter it in the original official sign-in window. When a supported code field is detected, the panel also offers **Authorization code → Submit code**. A code is used only for the current submission. The app marks an account active after the desktop shows the target email. Cancel stops the local attempt. Changes already applied in the desktop remain governed by its observed state.
 
-Choose **Refresh** at the top right to check the quota through the official agy CLI. If the CLI read fails and Accessibility access is available, codex-bar opens Antigravity desktop to verify the account and read its Models settings. Quotas are tied to the account, model group, reset time and observation time. Inactive accounts retain their last observations. Pin a group for the menu bar. [Official quota panel](https://antigravity.google/docs/cli/commands/usage) · [Status line fields](https://antigravity.google/docs/cli/statusline/)
+Choose **Refresh** at the top right to check the quota through the official agy CLI. If the CLI read fails and Accessibility access is available, Gauge opens Antigravity desktop to verify the account and read its Models settings. Quotas are tied to the account, model group, reset time and observation time. Inactive accounts retain their last observations. Pin a group for the menu bar. [Official quota panel](https://antigravity.google/docs/cli/commands/usage) · [Status line fields](https://antigravity.google/docs/cli/statusline/)
 
 Model intelligence appears at bottom left, and local token usage at bottom right. Live speed uses consecutive generation samples. A completed request can provide a last average when output and timing are both available.
 
@@ -39,12 +39,12 @@ Model intelligence appears at bottom left, and local token usage at bottom right
 
 Requires **macOS 15.6 or later**. Designed to work with the Codex desktop app on this Mac. Account quotas and model scores require an internet connection.
 
-Choose a package from [Releases](https://github.com/j-tide/codex-bar/releases/latest):
+Choose a package from [Releases](https://github.com/j-tide/gauge/releases/latest):
 
 | Package | Installation |
 | :--- | :--- |
-| **DMG** · Recommended | Download `codexAppBar-*-setup.dmg`, open it, and drag the app into **Applications**. |
-| **ZIP** | Download `codexAppBar-*-release.zip`, unzip it, and move `codexAppBar.app` into **Applications**. |
+| **DMG** · Recommended | Download `Gauge-*-setup.dmg`, open it, and drag the app into **Applications**. |
+| **ZIP** | Download `codexAppBar-*-release.zip`, unzip it, and move `Gauge.app` into **Applications**. |
 
 Launch the app, then click its menu bar icon to open the panel. Future updates are available in the app.
 
@@ -56,9 +56,9 @@ The release script prefers an available `Developer ID Application` or `Apple Dev
 </details>
 
 <details>
-<summary>Why are the packages still named codexAppBar?</summary>
+<summary>Updating from codex-bar</summary>
 
-The project and app display name are now **codex-bar**. The `codexAppBar.app` bundle filename, release asset prefix, bundle identifiers, and local data paths retain their existing names for installation and updater compatibility. Older releases may still display CodexAppBar.
+The updater recognizes the existing `codexAppBar-*-release.zip` filename. Updates from older builds may keep the installed file named `codexAppBar.app`; the app displays as **Gauge**. You can quit the app and rename that file to `Gauge.app` in Finder. Account data and settings carry over.
 
 </details>
 
@@ -83,7 +83,7 @@ Use the footer to switch **English / Chinese**, **light / dark appearance**, **u
 
 ## Data and privacy
 
-codex-bar runs on your Mac without a separate backend. It reads local Codex state and connects directly to account endpoints, Codex Radar, and GitHub Releases.
+Gauge runs on your Mac without a separate backend. It reads local Codex state and connects directly to account endpoints, Codex Radar, and GitHub Releases.
 
 | Data | Source and purpose |
 | :--- | :--- |
@@ -92,7 +92,7 @@ codex-bar runs on your Mac without a separate backend. It reads local Codex stat
 | Task activity | Hook state in `~/.codex/codexbar/sessions/`, combined with local SQLite, the task index, and `.codex-global-state.json` for titles, ordering, and unread state. |
 | Token statistics | Local SQLite locates session logs; timestamped JSONL usage increments drive the totals. The index cache in `~/Library/Caches/codexAppBar/` does not store prompts, replies, or credentials. |
 | Model scores and reset-window hints | Public data from [Codex Radar](https://codexradar.com/). Scores are third-party evaluations; reset-window hints do not replace your account's actual quota. |
-| App updates | This repository's [GitHub Releases](https://github.com/j-tide/codex-bar/releases). |
+| App updates | This repository's [GitHub Releases](https://github.com/j-tide/gauge/releases). |
 
 **Treat account files like passwords.** The account pool and exported JSON contain login credentials. Do not commit them, attach them to issues, or expose them in screenshots. Task notifications exclude conversation content; the local usage index caches only the data needed for statistics.
 
@@ -126,8 +126,8 @@ When the network or an upstream endpoint is unavailable, the interface may keep 
 Use **Xcode 26 or later with the macOS 26 SDK**. The app's deployment target remains macOS 15.6. The interface uses SwiftUI / AppKit, with system SQLite for local metadata.
 
 ```sh
-git clone https://github.com/j-tide/codex-bar.git
-cd codex-bar
+git clone https://github.com/j-tide/gauge.git
+cd gauge
 open codexBar.xcodeproj
 ```
 
